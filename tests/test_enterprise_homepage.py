@@ -31,7 +31,6 @@ It is not a support tier or a support add-on. It adds enterprise capabilities in
 - **Observe** — SLOs, error budgets, burn rates, operational decisions, and automation
 - **Unified Infrastructure** — configuration, service discovery, internal DNS, and higher-level platform services
 
-The package is currently in architecture design and technical validation. It is not generally available.
 """
 
 
@@ -102,11 +101,13 @@ class HomepageFunnelTest(unittest.TestCase):
         ):
             self.assertNotIn(forbidden.lower(), checked)
 
-        self.assertIn(
-            "Sponsorship does not include an Alopex Enterprise product license, "
-            "SLA, or commercial support.",
-            INDEX,
-        )
+        for disclaimer in (
+            "Sponsorship does not include",
+            "may change as the work progresses",
+            "not generally available",
+            "architecture design",
+        ):
+            self.assertNotIn(disclaimer.lower(), INDEX.lower())
 
     def test_page_and_navigation_prioritize_oss_before_secondary_routes(self) -> None:
         self.assertLess(
