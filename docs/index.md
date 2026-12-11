@@ -181,6 +181,10 @@ It is not a support tier or a support add-on. It adds enterprise capabilities in
 
 The package is currently in architecture design and technical validation. It is not generally available.
 
+Alopex Enterprise ships in order: company sign-in and audit records first, then encryption at rest, then column encryption and key management. [Read the scope →](https://asopi.tech/en/services/alopex-enterprise/roadmap?utm_source=docs&utm_medium=docs&utm_campaign=enterprise_scope)
+
+With the $99 tier you get Alopex Enterprise: full access to its source code. Check what is inside the product with your own hands, and try whether it fits your company before you choose.
+
 [Discuss an Enterprise use case](https://asopi.tech/en/services/alopex-enterprise?utm_source=alopex_db_docs&utm_medium=documentation&utm_campaign=enterprise_package_20260804&utm_content=docs_enterprise_section_en){ .md-button .md-button--primary data-analytics-event="docs_enterprise_cta_click" }
 
 ---
@@ -562,7 +566,7 @@ GitHub Sponsors funds continued open-source development across AlopexDB, jv-lang
 
 - **$3 / month — OSS Support** — support ongoing development, updates, and future releases
 - **$12 / month — Early Access** — see experiments, design drafts, internal notes, and prototypes for AlopexDB, jv-lang, GraphRAG, and more long before public release
-- **$99 / month — Enterprise-focused Early Access** — follow enterprise-focused enhancements across the asopitech ecosystem and explore pre-release capabilities aimed at security and deployment
+- **$99 / month — Alopex Enterprise** — With the $99 tier you get Alopex Enterprise: full access to its source code. Check what is inside the product with your own hands, and try whether it fits your company before you choose. You are invited to the private Alopex Enterprise repository, where you can read the roadmap, the research notes, the proof-of-concept code, and the monthly roadmap and decision record at any time, as the work moves forward ([read the public scope first](https://asopi.tech/en/services/alopex-enterprise/roadmap?utm_source=docs&utm_medium=docs_sponsor&utm_campaign=enterprise_scope))
 
 Sponsorship does not include an Alopex Enterprise product license, SLA, or commercial support. The current benefits and eligibility rules are defined on GitHub Sponsors and may change as the work progresses.
 
