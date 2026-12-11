@@ -31,7 +31,6 @@ It is not a support tier or a support add-on. It adds enterprise capabilities in
 - **Observe** — SLOs, error budgets, burn rates, operational decisions, and automation
 - **Unified Infrastructure** — configuration, service discovery, internal DNS, and higher-level platform services
 
-The package is currently in architecture design and technical validation. It is not generally available.
 """
 
 
@@ -72,10 +71,9 @@ class HomepageFunnelTest(unittest.TestCase):
         for expected in (
             "$3 / month — OSS Support",
             "$12 / month — Early Access",
-            "$99 / month — Enterprise-focused Early Access",
+            "$99 / month — Alopex Enterprise",
             "experiments, design drafts, internal notes, and prototypes",
-            "enterprise-focused enhancements across the asopitech ecosystem",
-            "security and deployment",
+            "With the $99 tier you get Alopex Enterprise: full access to its source code.",
         ):
             self.assertIn(expected, sponsor)
 
@@ -88,18 +86,28 @@ class HomepageFunnelTest(unittest.TestCase):
         self.assertNotIn("utm_", SPONSOR_URL)
 
     def test_no_page_promises_more_than_github_sponsors(self) -> None:
+        # "full access to its source code" and "private Alopex Enterprise repository"
+        # are the approved $99 tier promise. Any other "full access" stays forbidden.
+        checked = INDEX.lower()
+        for approved in (
+            "full access to its source code",
+            "private alopex enterprise repository",
+        ):
+            checked = checked.replace(approved, "")
         for forbidden in (
             "private Enterprise repositories",
             "full access",
             "Enterprise Access",
         ):
-            self.assertNotIn(forbidden.lower(), INDEX.lower())
+            self.assertNotIn(forbidden.lower(), checked)
 
-        self.assertIn(
-            "Sponsorship does not include an Alopex Enterprise product license, "
-            "SLA, or commercial support.",
-            INDEX,
-        )
+        for disclaimer in (
+            "Sponsorship does not include",
+            "may change as the work progresses",
+            "not generally available",
+            "architecture design",
+        ):
+            self.assertNotIn(disclaimer.lower(), INDEX.lower())
 
     def test_page_and_navigation_prioritize_oss_before_secondary_routes(self) -> None:
         self.assertLess(
