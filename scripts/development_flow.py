@@ -30,6 +30,11 @@ SERIES_STYLES = (
 DEFAULT_PR_START = "2025-12-30"
 DEFAULT_CI_START = "2026-06-28"
 DEFINITION_VERSION = 1
+REVIEW_REQUEST_LIMIT = 200
+FAILED_JOB_GROUPS = (
+    "Change scope", "Process contract", "Rustfmt", "Clippy", "Test Suite",
+    "Build", "Code Coverage", "Security Audit", "SQL transaction model",
+)
 CLOSING_RE_TEMPLATE = r"(?i)\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\s+#{number}\b"
 
 
@@ -232,6 +237,103 @@ def _compute_open_eod(prs_by_number, day):
     return count
 
 
+def failed_job_group(name):
+    """Map public CI job names to a fixed set of publishable groups."""
+    for group in FAILED_JOB_GROUPS:
+        if name == group or name.startswith(group + " ("):
+            return group
+    return "Other"
+
+
+def first_external_review(reviews, pr):
+    """Return the first submitted human review from someone other than the author.
+
+    None means no qualifying review. An unidentifiable submitted reviewer makes
+    the result unavailable, since it could be the first qualifying review.
+    """
+    author = ((pr.get("user") or {}).get("login") or "").casefold()
+    times = []
+    for review in reviews:
+        submitted = review.get("submitted_at")
+        if not submitted or review.get("state") == "PENDING":
+            continue
+        user = review.get("user") or {}
+        if user.get("type") == "Bot":
+            continue
+        login = (user.get("login") or "").casefold()
+        if not login or not author or user.get("type") != "User":
+            raise ValueError("Review author cannot be classified")
+        if login == author:
+            continue
+        timestamp = instant(submitted)
+        if timestamp < instant(pr["created_at"]) or (
+            pr.get("merged_at") and timestamp > instant(pr["merged_at"])
+        ):
+            continue
+        times.append(timestamp)
+    return min(times) if times else None
+
+
+def collect_review_metrics(fetch, open_prs, merged_prs, now, days, request_limit=REVIEW_REQUEST_LIMIT):
+    """Collect first-review latency and current queue without storing reviewer identities.
+
+    Open non-draft PRs are prioritized by age. A failed request or exhausted
+    budget leaves remaining PRs unknown, preserving the distinction from no review.
+    """
+    budget = RequestBudget(fetch, request_limit)
+    daily = {day: {"hours": [], "without_review": 0, "unknown": 0} for day in days}
+    queue = {"draft": 0, "awaiting_first_review": 0, "reviewed": 0, "unknown": 0}
+    waiting = []
+    candidates = []
+    for pr in sorted(open_prs.values(), key=lambda p: p["created_at"]):
+        if pr.get("draft"):
+            queue["draft"] += 1
+        else:
+            candidates.append(("open", pr))
+    for pr in sorted(merged_prs, key=lambda p: p["merged_at"], reverse=True):
+        if pr["merged_at"][:10] in daily:
+            candidates.append(("merged", pr))
+
+    unavailable = False
+    for kind, pr in candidates:
+        review = None
+        known = not unavailable
+        if known:
+            try:
+                reviews = list(pages(budget, f"pulls/{pr['number']}/reviews", {}))
+                review = first_external_review(reviews, pr)
+            except (BudgetExhausted, RuntimeError, OSError, http.client.HTTPException):
+                unavailable = True
+                known = False
+            except (ValueError, KeyError, TypeError):
+                known = False
+        if kind == "open":
+            if not known:
+                queue["unknown"] += 1
+            elif review is None:
+                queue["awaiting_first_review"] += 1
+                age = max(0.0, (now - instant(pr["created_at"])).total_seconds() / 3600)
+                waiting.append({"number": pr["number"], "age_hours": _round4(age)})
+            else:
+                queue["reviewed"] += 1
+        else:
+            row = daily[pr["merged_at"][:10]]
+            if not known:
+                row["unknown"] += 1
+            elif review is None:
+                row["without_review"] += 1
+            else:
+                row["hours"].append(_round4((review - instant(pr["created_at"])).total_seconds() / 3600))
+    return {
+        "daily": daily,
+        "queue": {
+            **queue,
+            "oldest": sorted(waiting, key=lambda p: (-p["age_hours"], p["number"]))[:10],
+        },
+        "requests_used": budget.used,
+    }
+
+
 def _collect_day_ci(fetch, day, now, include_waiting=False, require_computability=False):
     """Collect CI run, job-hour, and native-wait metrics for a single UTC day."""
     runs = list(pages(fetch, "actions/runs", {"created": day}, "workflow_runs"))
@@ -243,6 +345,8 @@ def _collect_day_ci(fetch, day, now, include_waiting=False, require_computabilit
     waiting_samples = {}
     all_dedup_jobs = []
     core_runs = 0
+    failed_jobs = Counter()
+    failed_jobs_complete = True
 
     for run in {r["id"]: r for r in runs}.values():
         counts["repo_runs"] += 1
@@ -256,6 +360,8 @@ def _collect_day_ci(fetch, day, now, include_waiting=False, require_computabilit
         counts["failed"] += run.get("conclusion") == "failure"
 
         jobs = list(pages(fetch, f"actions/runs/{run['id']}/jobs", {"filter": "all"}, "jobs"))
+        if not jobs:
+            failed_jobs_complete = False
         scopes = {
             j.get("run_attempt", 1): instant(j["completed_at"])
             for j in jobs
@@ -264,6 +370,8 @@ def _collect_day_ci(fetch, day, now, include_waiting=False, require_computabilit
         dedup_jobs = _dedup_run_jobs(jobs)
         all_dedup_jobs.extend(dedup_jobs)
         for job in dedup_jobs:
+            if job.get("conclusion") in ("failure", "timed_out", "startup_failure"):
+                failed_jobs[failed_job_group(job.get("name") or "")] += 1
             wait = build_wait(job, scopes.get(job.get("run_attempt", 1)), now)
             if wait:
                 cat, dur = wait
@@ -325,10 +433,11 @@ def _collect_day_ci(fetch, day, now, include_waiting=False, require_computabilit
         "steps_computable": steps_computable,
         "scope_computable": scope_computable,
         "core_runs": core_runs,
+        "failed_jobs_by_group": dict(failed_jobs) if failed_jobs_complete else None,
     }
 
 
-def collect_snapshot(now, fetch=get):
+def collect_snapshot(now, fetch=get, include_review_metrics=False):
     """Collect the 7-day daily window and live point-in-time observation."""
     if now.tzinfo is None:
         now = now.replace(tzinfo=UTC)
@@ -360,6 +469,11 @@ def collect_snapshot(now, fetch=get):
     ages = [(now - instant(p["created_at"])).total_seconds() / 3600 for p in open_prs.values()]
     all_known_prs = {**seen_prs, **open_prs}
     open_eod = {d: _compute_open_eod(all_known_prs, d) for d in days}
+    review_metrics = None
+    if include_review_metrics:
+        review_metrics = collect_review_metrics(
+            fetch, open_prs, [p for p in seen_prs.values() if p.get("merged_at")], now, days
+        )
 
     waits = {}
     daily_records = {}
@@ -404,6 +518,7 @@ def collect_snapshot(now, fetch=get):
                 "source": "observed",
                 "cancelled_unallocated_core_jobs": counts[day]["unassigned"],
                 "core_job_hours": _round4(counts[day]["hours"]),
+                "failed_by_group": res["failed_jobs_by_group"],
             },
             "native_wait": {
                 "definition": DEFINITION_VERSION,
@@ -421,6 +536,15 @@ def collect_snapshot(now, fetch=get):
                 },
             },
         }
+        if review_metrics is not None:
+            review_day = review_metrics["daily"][day]
+            daily_records[day]["pr_review"] = {
+                "definition": 1,
+                "source": "observed",
+                "first_review_hours": review_day["hours"],
+                "without_review": review_day["without_review"],
+                "unknown": review_day["unknown"],
+            }
 
     # Include today's partial UTC cohort strictly for waiting-now queue observations.
     today = end.date().isoformat()
@@ -446,6 +570,8 @@ def collect_snapshot(now, fetch=get):
         "open_at_least_7d": sum(a >= 168 for a in ages),
         "waiting_now_by_runner": waiting_by_runner,
     }
+    if review_metrics is not None:
+        observation["pr_review"] = {"definition": 1, **review_metrics["queue"]}
     return {
         "now": now,
         "days": days,
@@ -695,7 +821,7 @@ def collect_to_store(data_dir, now=None, fetch=get):
         now = datetime.now(UTC)
     existing_daily = load_daily(data_dir)
     existing_obs = load_observations(data_dir)
-    snap = collect_snapshot(now, fetch)
+    snap = collect_snapshot(now, fetch, include_review_metrics=True)
     events = collect_events(fetch)
 
     mutable_start = snap["days"][0]
@@ -821,6 +947,7 @@ def backfill(
             "source": "reconstructed",
             "cancelled_unallocated_core_jobs": c["unassigned"],
             "core_job_hours": _round4(c["hours"]) if res["steps_computable"] else None,
+            "failed_by_group": res["failed_jobs_by_group"],
         }
         if res["core_runs"] == 0:
             if any_prior_native_wait:
@@ -1809,6 +1936,101 @@ def _overview(daily_by_date, daily_dates, weeks):
     return lines
 
 
+def _metric_bars(items):
+    """Render labelled bars with visible counts and no color-only meaning."""
+    peak = max((count for _, count in items), default=0) or 1
+    lines = ['<div class="flow-metric-breakdown">']
+    for label, count in items:
+        lines.append(
+            f'<div class="flow-bar-row"><span>{html.escape(label)}</span>'
+            f'<span class="flow-bar-track" aria-hidden="true"><span class="flow-bar" '
+            f'style="width:{100 * count / peak:.2f}%"></span></span><span>{int(count)}</span></div>'
+        )
+    return lines + ["</div>"]
+
+
+def _review_and_failure_summary(daily_by_date, observations):
+    """Render measured review queues and CI failure locations with coverage."""
+    latest = observations[-1] if observations else {}
+    queue = latest.get("pr_review")
+    days = sorted(daily_by_date)[-7:]
+    reviews = [(d, daily_by_date[d]["pr_review"]) for d in days if daily_by_date[d].get("pr_review") is not None]
+    failures = [
+        (d, (daily_by_date[d].get("ci_jobs") or {}).get("failed_by_group"))
+        for d in days
+        if (daily_by_date[d].get("ci_jobs") or {}).get("failed_by_group") is not None
+    ]
+    lines = ["## Review queue and CI failures", ""]
+    if queue is None:
+        lines.extend(["First-review queue has not been collected yet.", ""])
+    else:
+        lines.extend([
+            f"**Open PRs at {html.escape(latest['observed_at'])}**",
+            "",
+            *_metric_bars([
+                ("Draft", queue["draft"]),
+                ("Awaiting first external review", queue["awaiting_first_review"]),
+                ("Reviewed at least once", queue["reviewed"]),
+                ("Unknown", queue["unknown"]),
+            ]),
+            "",
+            "First external review means a submitted review by a human other than the PR author. "
+            "Reviewed PRs may still require changes or another review. Unknown includes unavailable API results or the request limit.",
+            "",
+        ])
+        if queue["oldest"]:
+            links = [
+                f"[#{int(p['number'])}]({REPO_WEB}/pull/{int(p['number'])}) "
+                f"({float(p['age_hours']):.1f} h since creation)"
+                for p in queue["oldest"]
+            ]
+            lines.extend(["Oldest known PRs awaiting a first review: " + " · ".join(links), ""])
+    if reviews:
+        samples = [v for _, row in reviews for v in row["first_review_hours"]]
+        med, tail = latency_stats(samples)
+        missing = sum(row["without_review"] for _, row in reviews)
+        unknown = sum(row["unknown"] for _, row in reviews)
+        result = f"{med:.1f} / {tail:.1f} h" if samples else "—"
+        lines.extend([
+            f"**Creation to first external review, merged PRs** · {reviews[0][0]} to {reviews[-1][0]}",
+            "",
+            f"Median / P90 {result} · {len(samples)} measured · {missing} without a qualifying review · "
+            f"{unknown} unknown · {len(reviews)}/{len(days)} days collected.",
+            "",
+            "Elapsed time includes draft time. This measure does not isolate reviewer working time.",
+            "",
+        ])
+    else:
+        lines.extend(["Merged PR review latency has not been collected yet.", ""])
+    if failures:
+        totals = Counter()
+        for _, groups in failures:
+            totals.update(groups)
+        lines.extend([
+            f"**Failed CI jobs by job group** · {failures[0][0]} to {failures[-1][0]} · "
+            f"{len(failures)}/{len(days)} days collected",
+            "",
+        ])
+        groups = [
+            (group, count) for group, count in sorted(totals.items(), key=lambda item: (-item[1], item[0]))
+            if group in FAILED_JOB_GROUPS or group == "Other"
+        ]
+        if groups:
+            lines.extend(_metric_bars(groups))
+        if not totals:
+            lines.append("No failed jobs in the collected days.")
+        lines.extend([
+            "",
+            "Counts include failed, timed-out and startup-failed jobs in the core CI workflow, "
+            "grouped by job name. A job group identifies the location of failure; its root cause requires investigation. "
+            f"[Open core CI runs]({REPO_WEB}/actions/workflows/ci.yml).",
+            "",
+        ])
+    else:
+        lines.extend(["CI failure groups have not been collected yet.", ""])
+    return lines
+
+
 def render_from_store(daily_by_date, observations, events, now=None):
     """Render docs/development/flow.md purely from persisted JSON/JSONL records."""
     dates = sorted(daily_by_date)
@@ -1855,7 +2077,7 @@ def render_from_store(daily_by_date, observations, events, now=None):
     daily_buckets = [{"start": d, "end": d} for d in daily_dates]
     weeks = _aggregate_weeks(daily_by_date)
     weekly_buckets = [{"start": w["start"], "end": min(w["end"], dates[-1])} for w in weeks]
-    lines[2:2] = _overview(daily_by_date, daily_dates, weeks)
+    lines[2:2] = _overview(daily_by_date, daily_dates, weeks) + _review_and_failure_summary(daily_by_date, observations)
 
     def d_point(d, val, label, unit="", extra=""):
         if val is None:
@@ -2254,7 +2476,7 @@ def render(now=None, fetch=get, data_dir=None):
         )
     if now is None:
         now = datetime.now(UTC)
-    snap = collect_snapshot(now, fetch)
+    snap = collect_snapshot(now, fetch, include_review_metrics=True)
     return render_from_store(snap["daily_records"], [snap["observation"]], [], now=snap["now"])
 
 

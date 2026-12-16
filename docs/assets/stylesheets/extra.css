@@ -543,3 +543,16 @@ body:has(#flow-range-history:checked) .flow-range-history { display: block; }
     .flow-range-control { display: none !important; }
     .flow-range-history { display: block; }
 }
+
+.flow-metric-breakdown { margin: 0.6rem 0 1rem; }
+.flow-metric-breakdown .flow-bar-row {
+    grid-template-columns: minmax(8rem, 15rem) minmax(2rem, 1fr) 3rem;
+    gap: 0.6rem;
+}
+.flow-metric-breakdown .flow-bar { background: var(--flow-series-1); }
+@media (max-width: 480px) {
+    .flow-metric-breakdown .flow-bar-row {
+        grid-template-columns: minmax(6rem, 1fr) minmax(2rem, 1fr) 2rem;
+        gap: 0.3rem;
+    }
+}
