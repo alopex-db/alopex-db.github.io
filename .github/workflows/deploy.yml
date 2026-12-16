@@ -32,7 +32,7 @@ concurrency:
 
 jobs:
   collect:
-    if: github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.mode != 'render-only')
+    if: github.event_name == 'push' || github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.mode != 'render-only')
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -78,7 +78,7 @@ jobs:
 
   build:
     needs: [collect]
-    if: always() && !cancelled() && (needs.collect.result == 'success' || needs.collect.result == 'skipped')
+    if: always() && !cancelled() && needs.collect.result != 'cancelled'
     runs-on: ubuntu-latest
     permissions:
       contents: read
