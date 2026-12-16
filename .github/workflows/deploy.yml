@@ -78,7 +78,7 @@ jobs:
 
   build:
     needs: [collect]
-    if: always() && (needs.collect.result == 'success' || needs.collect.result == 'skipped')
+    if: always() && !cancelled() && (needs.collect.result == 'success' || needs.collect.result == 'skipped')
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -129,7 +129,8 @@ jobs:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     runs-on: ubuntu-latest
-    needs: build
+    needs: [build]
+    if: always() && !cancelled() && needs.build.result == 'success'
     permissions:
       contents: read
       pages: write
