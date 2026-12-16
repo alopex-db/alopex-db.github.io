@@ -454,3 +454,156 @@ body[data-md-color-scheme="slate"] {
     font-size: 0.76rem;
     color: var(--flow-muted);
 }
+
+/* A shared period controls both the overview and every chart. */
+.flow-range-history { display: none; }
+body:has(#flow-range-history:checked) .flow-range-daily { display: none; }
+body:has(#flow-range-history:checked) .flow-range-history { display: block; }
+
+.md-typeset .flow-range-control {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem 1rem;
+    border: 1px solid var(--flow-border);
+    border-radius: 0.4rem;
+    padding: 0.35rem 0.7rem 0.55rem;
+}
+.flow-range-control legend { color: var(--flow-muted); font-size: 0.75rem; }
+.flow-range-control label { cursor: pointer; }
+.flow-range-control input { accent-color: var(--flow-series-1); }
+.flow-period-label, .flow-help, .flow-inspect {
+    color: var(--flow-muted);
+    font-size: 0.76rem;
+}
+
+.flow-help, .flow-clear, .flow-live, .flow-inspect { display: none; }
+.flow-js .flow-help, .flow-js .flow-inspect { display: block; }
+.flow-js .flow-clear {
+    display: inline-block;
+    color: var(--flow-text);
+    background: var(--flow-bg);
+    border: 1px solid var(--flow-border);
+    border-radius: 0.35rem;
+    padding: 0.3rem 0.6rem;
+    cursor: pointer;
+}
+.flow-js .flow-live {
+    display: block;
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+}
+.flow-chart:focus-visible { outline: 2px solid var(--flow-series-1); outline-offset: 3px; }
+.flow-crosshair {
+    visibility: hidden;
+    stroke: var(--flow-event);
+    stroke-width: 1.5;
+    stroke-dasharray: 3 3;
+    pointer-events: none;
+}
+.flow-crosshair.is-selected { visibility: visible; }
+.flow-inspect { min-height: 1.4em; margin: 0.3rem 0 0; }
+
+.flow-event { margin: 0.45rem 0; padding: 0.55rem; border: 1px solid var(--flow-border); border-radius: 0.4rem; scroll-margin-top: 5rem; }
+.flow-event summary { cursor: pointer; color: var(--flow-text); font-weight: 600; }
+.flow-comparisons { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.65rem; }
+.flow-comparison { padding: 0.5rem; border: 1px solid var(--flow-border); border-radius: 0.3rem; font-size: 0.72rem; }
+.flow-bar-row { display: grid; grid-template-columns: 3.1rem minmax(1.5rem, 1fr) auto; gap: 0.3rem; align-items: center; margin-top: 0.3rem; }
+.flow-bar-track { display: block; background: var(--flow-grid); height: 0.55rem; border-radius: 0.15rem; overflow: hidden; }
+.flow-bar { display: block; height: 100%; background: var(--flow-series-1); }
+.flow-bar-row:last-child .flow-bar { background: var(--flow-series-2); }
+
+@media (max-width: 700px) {
+    .flow-comparisons { grid-template-columns: 1fr; }
+}
+@supports not selector(:has(*)) {
+    .flow-range-control { display: none !important; }
+    .flow-range-history { display: block; }
+}
+
+.flow-metric-breakdown { margin: 0.6rem 0 1rem; }
+.flow-metric-breakdown .flow-bar-row {
+    grid-template-columns: minmax(8rem, 15rem) minmax(2rem, 1fr) 3rem;
+    gap: 0.6rem;
+}
+.flow-metric-breakdown .flow-bar { background: var(--flow-series-1); }
+@media (max-width: 480px) {
+    .flow-metric-breakdown .flow-bar-row {
+        grid-template-columns: minmax(6rem, 1fr) minmax(2rem, 1fr) 2rem;
+        gap: 0.3rem;
+    }
+}
+
+/* Operational status is the first view. History remains available on demand. */
+.md-typeset .flow-queue-stats {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 0.5rem;
+    margin: 0.7rem 0 1rem;
+}
+.flow-queue-stats > div {
+    padding: 0.65rem;
+    border: 1px solid var(--flow-border);
+    border-radius: 0.4rem;
+    background: var(--flow-bg);
+}
+.flow-queue-stats dt { font-size: 0.75rem; line-height: 1.35; color: var(--flow-muted); }
+.md-typeset .flow-queue-stats dd { margin: 0.2rem 0 0; font-size: 1.5rem; font-weight: 700; }
+.flow-queue-stats .flow-queue-primary { border: 2px solid var(--flow-series-1); }
+.flow-list-label, .flow-ci-total strong { font-weight: 700; }
+.md-typeset .flow-queue-list {
+    margin: 0.4rem 0 0.8rem;
+    padding-left: 1.6rem;
+    max-height: 18rem;
+    overflow-y: auto;
+}
+.md-typeset .flow-queue-list li {
+    padding: 0.3rem 0.4rem;
+    border-bottom: 1px solid var(--flow-border);
+}
+.flow-queue-list li .flow-age-value { float: right; color: var(--flow-muted); font-size: 0.8rem; }
+.flow-age-track, .flow-rate-track {
+    display: block;
+    height: 0.18rem;
+    background: var(--flow-grid);
+    border-radius: 0.15rem;
+    overflow: hidden;
+}
+.flow-age-track { clear: both; margin-top: 0.2rem; }
+.flow-age-bar, .flow-rate-bar {
+    display: block;
+    height: 100%;
+    background: var(--flow-series-1);
+}
+.flow-rate-track { margin-top: 0.25rem; min-width: 3rem; }
+.flow-definition, .flow-history {
+    border: 1px solid var(--flow-border);
+    border-radius: 0.4rem;
+    padding: 0.55rem 0.75rem;
+    margin: 0.65rem 0;
+}
+.flow-definition summary, .flow-history > summary { cursor: pointer; font-weight: 600; }
+.flow-history[open] { padding-bottom: 1rem; }
+.md-typeset figure.flow-chart { display: block; width: 100%; margin: 0.75rem 0; }
+.flow-history h3, .flow-history h4 { scroll-margin-top: 5rem; }
+.flow-queue-panel {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
+    gap: 0.8rem;
+    align-items: start;
+}
+.md-typeset .flow-queue-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    margin-top: 0;
+}
+.flow-queue-items .flow-list-label { margin: 0 0 0.1rem; line-height: 1.3; }
+.flow-age-label { margin: 0; color: var(--flow-muted); font-size: 0.7rem; }
+.md-typeset .flow-queue-list { max-height: 12rem; margin-top: 0.2rem; }
+@media (max-width: 600px) {
+    .flow-queue-panel { grid-template-columns: 1fr; gap: 0.3rem; }
+    .flow-queue-list li .flow-age-value { float: none; display: block; }
+    .flow-history { padding: 0.5rem; }
+}

@@ -15,6 +15,11 @@ from pathlib import Path
 from statistics import median
 from urllib.parse import urlencode
 
+try:
+    from . import flow_outcomes
+except ImportError:
+    import flow_outcomes
+
 OWNER = "alopex-db"
 REPO = "alopex"
 API = f"https://api.github.com/repos/{OWNER}/{REPO}/"
@@ -30,6 +35,11 @@ SERIES_STYLES = (
 DEFAULT_PR_START = "2025-12-30"
 DEFAULT_CI_START = "2026-06-28"
 DEFINITION_VERSION = 1
+REVIEW_REQUEST_LIMIT = 200
+FAILED_JOB_GROUPS = (
+    "Change scope", "Process contract", "Rustfmt", "Clippy", "Test Suite",
+    "Build", "Code Coverage", "Security Audit", "SQL transaction model",
+)
 CLOSING_RE_TEMPLATE = r"(?i)\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\s+#{number}\b"
 
 
@@ -232,6 +242,103 @@ def _compute_open_eod(prs_by_number, day):
     return count
 
 
+def failed_job_group(name):
+    """Map public CI job names to a fixed set of publishable groups."""
+    for group in FAILED_JOB_GROUPS:
+        if name == group or name.startswith(group + " ("):
+            return group
+    return "Other"
+
+
+def first_external_review(reviews, pr):
+    """Return the first submitted human review from someone other than the author.
+
+    None means no qualifying review. An unidentifiable submitted reviewer makes
+    the result unavailable, since it could be the first qualifying review.
+    """
+    author = ((pr.get("user") or {}).get("login") or "").casefold()
+    times = []
+    for review in reviews:
+        submitted = review.get("submitted_at")
+        if not submitted or review.get("state") == "PENDING":
+            continue
+        user = review.get("user") or {}
+        if user.get("type") == "Bot":
+            continue
+        login = (user.get("login") or "").casefold()
+        if not login or not author or user.get("type") != "User":
+            raise ValueError("Review author cannot be classified")
+        if login == author:
+            continue
+        timestamp = instant(submitted)
+        if timestamp < instant(pr["created_at"]) or (
+            pr.get("merged_at") and timestamp > instant(pr["merged_at"])
+        ):
+            continue
+        times.append(timestamp)
+    return min(times) if times else None
+
+
+def collect_review_metrics(fetch, open_prs, merged_prs, now, days, request_limit=REVIEW_REQUEST_LIMIT):
+    """Collect first-review latency and current queue without storing reviewer identities.
+
+    Open non-draft PRs are prioritized by age. A failed request or exhausted
+    budget leaves remaining PRs unknown, preserving the distinction from no review.
+    """
+    budget = RequestBudget(fetch, request_limit)
+    daily = {day: {"hours": [], "without_review": 0, "unknown": 0} for day in days}
+    queue = {"draft": 0, "awaiting_first_review": 0, "reviewed": 0, "unknown": 0}
+    waiting = []
+    candidates = []
+    for pr in sorted(open_prs.values(), key=lambda p: p["created_at"]):
+        if pr.get("draft"):
+            queue["draft"] += 1
+        else:
+            candidates.append(("open", pr))
+    for pr in sorted(merged_prs, key=lambda p: p["merged_at"], reverse=True):
+        if pr["merged_at"][:10] in daily:
+            candidates.append(("merged", pr))
+
+    unavailable = False
+    for kind, pr in candidates:
+        review = None
+        known = not unavailable
+        if known:
+            try:
+                reviews = list(pages(budget, f"pulls/{pr['number']}/reviews", {}))
+                review = first_external_review(reviews, pr)
+            except (BudgetExhausted, RuntimeError, OSError, http.client.HTTPException):
+                unavailable = True
+                known = False
+            except (ValueError, KeyError, TypeError):
+                known = False
+        if kind == "open":
+            if not known:
+                queue["unknown"] += 1
+            elif review is None:
+                queue["awaiting_first_review"] += 1
+                age = max(0.0, (now - instant(pr["created_at"])).total_seconds() / 3600)
+                waiting.append({"number": pr["number"], "age_hours": _round4(age)})
+            else:
+                queue["reviewed"] += 1
+        else:
+            row = daily[pr["merged_at"][:10]]
+            if not known:
+                row["unknown"] += 1
+            elif review is None:
+                row["without_review"] += 1
+            else:
+                row["hours"].append(_round4((review - instant(pr["created_at"])).total_seconds() / 3600))
+    return {
+        "daily": daily,
+        "queue": {
+            **queue,
+            "oldest": sorted(waiting, key=lambda p: (-p["age_hours"], p["number"]))[:10],
+        },
+        "requests_used": budget.used,
+    }
+
+
 def _collect_day_ci(fetch, day, now, include_waiting=False, require_computability=False):
     """Collect CI run, job-hour, and native-wait metrics for a single UTC day."""
     runs = list(pages(fetch, "actions/runs", {"created": day}, "workflow_runs"))
@@ -243,6 +350,10 @@ def _collect_day_ci(fetch, day, now, include_waiting=False, require_computabilit
     waiting_samples = {}
     all_dedup_jobs = []
     core_runs = 0
+    failed_jobs = Counter()
+    completed_jobs = Counter()
+    failed_runs = {}
+    failed_jobs_complete = True
 
     for run in {r["id"]: r for r in runs}.values():
         counts["repo_runs"] += 1
@@ -256,6 +367,8 @@ def _collect_day_ci(fetch, day, now, include_waiting=False, require_computabilit
         counts["failed"] += run.get("conclusion") == "failure"
 
         jobs = list(pages(fetch, f"actions/runs/{run['id']}/jobs", {"filter": "all"}, "jobs"))
+        if not jobs:
+            failed_jobs_complete = False
         scopes = {
             j.get("run_attempt", 1): instant(j["completed_at"])
             for j in jobs
@@ -264,6 +377,14 @@ def _collect_day_ci(fetch, day, now, include_waiting=False, require_computabilit
         dedup_jobs = _dedup_run_jobs(jobs)
         all_dedup_jobs.extend(dedup_jobs)
         for job in dedup_jobs:
+            group = failed_job_group(job.get("name") or "")
+            if job.get("conclusion") in ("success", "failure", "timed_out", "startup_failure"):
+                completed_jobs[group] += 1
+            if job.get("conclusion") in ("failure", "timed_out", "startup_failure"):
+                failed_jobs[group] += 1
+                ids = failed_runs.setdefault(group, [])
+                if run["id"] not in ids and len(ids) < 3:
+                    ids.append(run["id"])
             wait = build_wait(job, scopes.get(job.get("run_attempt", 1)), now)
             if wait:
                 cat, dur = wait
@@ -306,9 +427,15 @@ def _collect_day_ci(fetch, day, now, include_waiting=False, require_computabilit
             j for j in all_dedup_jobs
             if j.get("runner_id") and j.get("status") == "completed" and j.get("conclusion") != "skipped"
         ]
+        steps_computable = failed_jobs_complete and counts["pending"] == 0
         if target_jobs:
-            with_steps = sum(1 for j in target_jobs if j.get("steps"))
-            steps_computable = with_steps > 0 and (with_steps / len(target_jobs)) >= 0.9
+            steps_computable = steps_computable and all(
+                any(s.get("started_at") and s.get("completed_at") and s.get("conclusion") != "skipped"
+                    for s in (j.get("steps") or []))
+                for j in target_jobs
+            )
+        elif any(j.get("runner_id") for j in all_dedup_jobs):
+            steps_computable = False
 
         has_scope = any(j["name"] == "Change scope" for j in all_dedup_jobs)
         assigned_builds = [
@@ -325,10 +452,13 @@ def _collect_day_ci(fetch, day, now, include_waiting=False, require_computabilit
         "steps_computable": steps_computable,
         "scope_computable": scope_computable,
         "core_runs": core_runs,
+        "failed_jobs_by_group": dict(failed_jobs) if failed_jobs_complete else None,
+        "completed_jobs_by_group": dict(completed_jobs) if failed_jobs_complete else None,
+        "failed_runs_by_group": failed_runs if failed_jobs_complete else None,
     }
 
 
-def collect_snapshot(now, fetch=get):
+def collect_snapshot(now, fetch=get, include_review_metrics=False):
     """Collect the 7-day daily window and live point-in-time observation."""
     if now.tzinfo is None:
         now = now.replace(tzinfo=UTC)
@@ -360,12 +490,17 @@ def collect_snapshot(now, fetch=get):
     ages = [(now - instant(p["created_at"])).total_seconds() / 3600 for p in open_prs.values()]
     all_known_prs = {**seen_prs, **open_prs}
     open_eod = {d: _compute_open_eod(all_known_prs, d) for d in days}
+    review_metrics = None
+    if include_review_metrics:
+        review_metrics = collect_review_metrics(
+            fetch, open_prs, [p for p in seen_prs.values() if p.get("merged_at")], now, days
+        )
 
     waits = {}
     daily_records = {}
 
     for day in days:
-        res = _collect_day_ci(fetch, day, now, include_waiting=True, require_computability=False)
+        res = _collect_day_ci(fetch, day, now, include_waiting=True, require_computability=True)
         c = res["counts"]
         counts[day].update(c)
         for label, info in res["daily_waits"].items():
@@ -403,7 +538,10 @@ def collect_snapshot(now, fetch=get):
                 "definition": DEFINITION_VERSION,
                 "source": "observed",
                 "cancelled_unallocated_core_jobs": counts[day]["unassigned"],
-                "core_job_hours": _round4(counts[day]["hours"]),
+                "core_job_hours": _round4(counts[day]["hours"]) if res["steps_computable"] else None,
+                "failed_by_group": res["failed_jobs_by_group"],
+                "completed_by_group": res["completed_jobs_by_group"],
+                "failed_runs_by_group": res["failed_runs_by_group"],
             },
             "native_wait": {
                 "definition": DEFINITION_VERSION,
@@ -421,6 +559,15 @@ def collect_snapshot(now, fetch=get):
                 },
             },
         }
+        if review_metrics is not None:
+            review_day = review_metrics["daily"][day]
+            daily_records[day]["pr_review"] = {
+                "definition": 1,
+                "source": "observed",
+                "first_review_hours": review_day["hours"],
+                "without_review": review_day["without_review"],
+                "unknown": review_day["unknown"],
+            }
 
     # Include today's partial UTC cohort strictly for waiting-now queue observations.
     today = end.date().isoformat()
@@ -446,6 +593,8 @@ def collect_snapshot(now, fetch=get):
         "open_at_least_7d": sum(a >= 168 for a in ages),
         "waiting_now_by_runner": waiting_by_runner,
     }
+    if review_metrics is not None:
+        observation["pr_review"] = {"definition": 1, **review_metrics["queue"]}
     return {
         "now": now,
         "days": days,
@@ -541,6 +690,14 @@ def save_events(data_dir, events):
     """Atomically write events.json."""
     text = json.dumps(events, indent=2, ensure_ascii=False) + "\n"
     _write_atomic(Path(data_dir) / "events.json", text)
+
+
+def load_outcomes(data_dir=None):
+    """Use the public seed until the data branch has its own snapshot."""
+    path = Path(data_dir) / "outcomes.json" if data_dir is not None else None
+    if path is None or not path.exists():
+        path = Path(__file__).with_name("flow-outcomes-seed.json")
+    return json.loads(path.read_text(encoding="utf-8"))
 
 
 def upsert_daily_records(existing_by_date, new_records, mutable_start):
@@ -695,8 +852,9 @@ def collect_to_store(data_dir, now=None, fetch=get):
         now = datetime.now(UTC)
     existing_daily = load_daily(data_dir)
     existing_obs = load_observations(data_dir)
-    snap = collect_snapshot(now, fetch)
+    snap = collect_snapshot(now, fetch, include_review_metrics=True)
     events = collect_events(fetch)
+    outcomes = flow_outcomes.collect_outcomes(fetch, load_outcomes(data_dir), now)
 
     mutable_start = snap["days"][0]
     updated_daily = upsert_daily_records(existing_daily, snap["daily_records"], mutable_start)
@@ -705,6 +863,8 @@ def collect_to_store(data_dir, now=None, fetch=get):
     save_daily(data_dir, updated_daily)
     save_observations(data_dir, existing_obs)
     save_events(data_dir, events)
+    _write_atomic(Path(data_dir) / "outcomes.json",
+                  json.dumps(outcomes, ensure_ascii=False, separators=(",", ":")) + "\n")
     return snap, updated_daily, events
 
 
@@ -821,6 +981,9 @@ def backfill(
             "source": "reconstructed",
             "cancelled_unallocated_core_jobs": c["unassigned"],
             "core_job_hours": _round4(c["hours"]) if res["steps_computable"] else None,
+            "failed_by_group": res["failed_jobs_by_group"],
+            "completed_by_group": res["completed_jobs_by_group"],
+            "failed_runs_by_group": res["failed_runs_by_group"],
         }
         if res["core_runs"] == 0:
             if any_prior_native_wait:
@@ -877,6 +1040,15 @@ def _week_monday(day_str):
     return (d - timedelta(days=d.weekday())).isoformat()
 
 
+def _core_hours_per_run(row):
+    """Job-hours of runs created on the same UTC day, including observed retries."""
+    hours_value = (row.get("ci_jobs") or {}).get("core_job_hours")
+    runs = (row.get("ci_runs") or {}).get("core_runs")
+    if hours_value is None or runs is None or runs <= 0:
+        return None
+    return hours_value / runs
+
+
 def _aggregate_weeks(daily_by_date):
     """Group daily rows into Monday-anchored ISO weeks preserving raw samples."""
     if not daily_by_date:
@@ -913,6 +1085,8 @@ def _aggregate_weeks(daily_by_date):
 
         otm_samples = pooled_samples(lambda r: (r.get("pr") or {}).get("open_to_merge_hours"))
         otm_med, otm_p90 = latency_stats(otm_samples)
+        wait_samples = pooled_samples(_allocated_wait_samples)
+        wait_median, wait_p90 = latency_stats(wait_samples)
 
         runner_stats = {}
         for label in RUNNER_LABELS:
@@ -929,6 +1103,12 @@ def _aggregate_weeks(daily_by_date):
         failed_v, failed_meta = avg_count(lambda r: (r.get("ci_runs") or {}).get("failed_core_runs"))
         retries_v, retries_meta = avg_count(lambda r: (r.get("ci_runs") or {}).get("core_retries"))
         hours_v, hours_meta = avg_count(lambda r: (r.get("ci_jobs") or {}).get("core_job_hours"))
+        paired = [
+            ((r.get("ci_jobs") or {}).get("core_job_hours"), (r.get("ci_runs") or {}).get("core_runs"))
+            for r in rows if _core_hours_per_run(r) is not None
+        ]
+        paired_hours = sum(h for h, _ in paired)
+        paired_runs = sum(n for _, n in paired)
         unassigned_v, unassigned_meta = avg_count(
             lambda r: (r.get("ci_jobs") or {}).get("cancelled_unallocated_core_jobs")
         )
@@ -950,6 +1130,9 @@ def _aggregate_weeks(daily_by_date):
             "otm_median": otm_med,
             "otm_p90": otm_p90,
             "otm_n": len(otm_samples),
+            "wait_median": wait_median,
+            "wait_p90": wait_p90,
+            "wait_n": len(wait_samples),
             "core_runs": core_runs_v,
             "core_runs_meta": core_runs_meta,
             "failed_core_runs": failed_v,
@@ -958,6 +1141,8 @@ def _aggregate_weeks(daily_by_date):
             "core_retries_meta": retries_meta,
             "core_job_hours": hours_v,
             "core_job_hours_meta": hours_meta,
+            "core_hours_per_run": paired_hours / paired_runs if paired_runs else None,
+            "core_hours_per_run_meta": (paired_hours, paired_runs, len(paired)),
             "unassigned": unassigned_v,
             "unassigned_meta": unassigned_meta,
             "wait_allocated": wait_alloc_v,
@@ -1054,9 +1239,15 @@ def _slugify(text):
     return slug or "chart"
 
 
+def _event_anchor(event):
+    return f"flow-event-{_slugify(event['kind'])}-{int(event['number'])}"
+
+
 def _fmt_value(val, unit_suffix=""):
     if abs(val - round(val)) < 1e-6:
         core = f"{int(round(val))}"
+    elif 0 < abs(val) < 1:
+        core = f"{val:.3g}"
     elif abs(val) >= 100:
         core = f"{val:.0f}"
     else:
@@ -1064,7 +1255,10 @@ def _fmt_value(val, unit_suffix=""):
     return f"{core}{unit_suffix}"
 
 
-def _render_legend_swatch(idx, color, dash):
+def _render_legend_swatch(idx, color, dash, chart_kind="line"):
+    if chart_kind == "bars":
+        return (f'<svg width="20" height="12" viewBox="0 0 20 12" aria-hidden="true">'
+                f'<rect x="5" y="1" width="10" height="10" fill="{color}"/></svg>')
     dash_attr = f' stroke-dasharray="{dash}"' if dash else ""
     sw = f'<line x1="0" y1="6" x2="20" y2="6" stroke="{color}" stroke-width="2.2"{dash_attr}/>'
     shape_idx = idx % 3
@@ -1108,7 +1302,10 @@ def _latest_summary_parts(buckets, series_list, unit_suffix=""):
                     latest_date = d_lbl
                 parts.append((s["name"], pt["value"], d_lbl))
                 break
-    return latest_date, [f"{name} {_fmt_value(val, unit_suffix)}" for name, val, _ in parts]
+    return latest_date, [
+        f"{name} {_fmt_value(val, unit_suffix)}" + (f" ({day})" if day != latest_date else "")
+        for name, val, day in parts
+    ]
 
 
 def render_svg(
@@ -1122,12 +1319,14 @@ def render_svg(
     chart_id=None,
     band_pair=None,
     unit_suffix="",
+    interactive=False,
+    chart_kind="line",
 ):
     """Render a Chartability/WAI-ARIA accessible, colorblind-safe inline SVG chart."""
     width = 660
     height = 255
     pad_left = 48
-    pad_right = 158
+    pad_right = 24 if interactive else 158
     pad_top = 36
     pad_bottom = 34
     plot_w = width - pad_left - pad_right
@@ -1144,11 +1343,16 @@ def render_svg(
         for pt in s["points"]
         if pt is not None and pt.get("value") is not None
     ]
-    ticks = _nice_ticks(max(all_vals) if all_vals else 0.0)
+    if chart_kind == "delta":
+        positive_ticks = _nice_ticks(max((abs(v) for v in all_vals), default=0.0))
+        ticks = [-v for v in reversed(positive_ticks[1:])] + positive_ticks
+    else:
+        ticks = _nice_ticks(max(all_vals) if all_vals else 0.0)
     y_top = ticks[-1] if ticks else 1.0
+    y_bottom = ticks[0] if chart_kind == "delta" else 0.0
 
     def map_y(val):
-        ratio = 0.0 if y_top <= 0 else (val / y_top)
+        ratio = (val - y_bottom) / (y_top - y_bottom) if y_top > y_bottom else 0.0
         return pad_top + plot_h - ratio * plot_h
 
     n = len(buckets)
@@ -1189,7 +1393,8 @@ def render_svg(
     desc_text = " ".join(desc_bits)
 
     svg = [
-        f'<svg viewBox="0 0 {width} {height}" role="graphics-document" aria-roledescription="line chart" '
+        f'<svg viewBox="0 0 {width} {height}" data-plot-left="{pad_left}" data-plot-width="{plot_w}" role="graphics-document" '
+        f'aria-roledescription="{"grouped bar" if chart_kind == "bars" else "bar" if chart_kind == "delta" else "line"} chart" '
         f'aria-labelledby="{esc(title_id, quote=True)}" aria-describedby="{esc(desc_id, quote=True)}" '
         'xmlns="http://www.w3.org/2000/svg">',
         f'<title id="{esc(title_id, quote=True)}">{esc(title)}</title>',
@@ -1217,6 +1422,10 @@ def render_svg(
         f'<line x1="{pad_left}" y1="{pad_top + plot_h}" x2="{pad_left + plot_w}" '
         f'y2="{pad_top + plot_h}" stroke="var(--flow-axis)" stroke-width="1"/>'
     )
+    if chart_kind == "delta":
+        zero_y = map_y(0)
+        svg.append(f'<line x1="{pad_left}" y1="{zero_y:.1f}" x2="{pad_left + plot_w}" '
+                   f'y2="{zero_y:.1f}" stroke="var(--flow-axis)" stroke-width="1.5"/>')
     svg.append(
         f'<line x1="{pad_left}" y1="{pad_top}" x2="{pad_left}" '
         f'y2="{pad_top + plot_h}" stroke="var(--flow-axis)" stroke-width="1"/>'
@@ -1265,8 +1474,9 @@ def render_svg(
             f'<line x1="{x_ev:.1f}" y1="{pad_top}" x2="{x_ev:.1f}" '
             f'y2="{pad_top + plot_h}" stroke="var(--flow-event)" stroke-width="1" stroke-dasharray="4 3"/>'
         )
+        target = f"#{_event_anchor(ev)}" if interactive else ev["url"]
         svg.append(
-            f'<a href="{esc(ev["url"], quote=True)}" class="flow-event-link">'
+            f'<a href="{esc(target, quote=True)}" class="flow-event-link">'
             f"<title>{esc(ev_tip)}</title>"
             f'<text x="{x_ev:.1f}" y="{label_y:.1f}" text-anchor="middle" '
             f'fill="var(--flow-event)" font-size="11" font-weight="600">#{ev["number"]}</text></a>'
@@ -1277,6 +1487,8 @@ def render_svg(
             f'<text x="{pad_left + plot_w / 2:.1f}" y="{pad_top + plot_h / 2:.1f}" '
             'text-anchor="middle" fill="var(--flow-muted)" font-size="13">No data available</text>'
         )
+        if interactive:
+            svg.append('<line class="flow-crosshair" x1="48" x2="48" y1="36" y2="221"/>')
         svg.append("</svg>")
         return "\n".join(svg), [ev for _, ev in in_range_events]
 
@@ -1354,7 +1566,7 @@ def render_svg(
         last_val = None
         for idx, pt in enumerate(pts):
             if pt is None or pt.get("value") is None:
-                if len(run) >= 2:
+                if len(run) >= 2 and chart_kind not in ("bars", "delta"):
                     coord = " ".join(f"{x:.1f},{y:.1f}" for x, y in run)
                     svg.append(
                         f'<polyline fill="none" stroke="{color}" stroke-width="var(--flow-stroke-width, 2)"'
@@ -1367,7 +1579,7 @@ def render_svg(
             run.append((x, y))
             last_pt = (x, y)
             last_val = pt["value"]
-        if len(run) >= 2:
+        if len(run) >= 2 and chart_kind not in ("bars", "delta"):
             coord = " ".join(f"{x:.1f},{y:.1f}" for x, y in run)
             svg.append(
                 f'<polyline fill="none" stroke="{color}" stroke-width="var(--flow-stroke-width, 2)"'
@@ -1379,11 +1591,26 @@ def render_svg(
                 continue
             x = _bucket_x(idx, n, pad_left, plot_w)
             y = map_y(pt["value"])
-            tip = pt.get("title") or f"{series['name']} on {buckets[idx]['start']}: {pt['value']}"
-            svg.append(_render_point_marker(idx_s, x, y, color, esc(tip)))
+            tip = (("+" if chart_kind == "delta" and pt["value"] > 0 else "") +
+                   _fmt_value(pt["value"], unit_suffix) if interactive else
+                   pt.get("title") or f"{series['name']} on {buckets[idx]['start']}: {pt['value']}")
+            if chart_kind in ("bars", "delta"):
+                bar_w = min(12, (plot_w / max(1, n - 1)) * 0.75 / max(1, len(series_list)))
+                group_w = bar_w * len(series_list)
+                left = min(pad_left + plot_w - group_w, max(pad_left, x - group_w / 2))
+                bx = left + idx_s * bar_w
+                base_y = map_y(0) if chart_kind == "delta" else pad_top + plot_h
+                bar_color = ("var(--flow-series-1)" if pt["value"] >= 0 else "var(--flow-series-2)") if chart_kind == "delta" else color
+                svg.append(
+                    f'<rect x="{bx:.1f}" y="{min(y, base_y):.1f}" width="{bar_w:.1f}" '
+                    f'height="{abs(base_y - y):.1f}" fill="{bar_color}">'
+                    f'<title>{esc(tip)}</title></rect>'
+                )
+            else:
+                svg.append(_render_point_marker(idx_s, x, y, color, esc(tip)))
         svg.append("</g>")
 
-        if last_pt is not None:
+        if last_pt is not None and not interactive:
             label_text = f"{series['name']} · {_fmt_value(last_val, unit_suffix)}"
             end_labels.append((label_text, last_pt[1], color))
 
@@ -1400,8 +1627,30 @@ def render_svg(
             f'fill="{color}" font-size="12" font-weight="600">{esc(name)}</text>'
         )
 
+    if interactive:
+        svg.append('<line class="flow-crosshair" x1="48" x2="48" y1="36" y2="221"/>')
     svg.append("</svg>")
     return "\n".join(svg), [ev for _, ev in in_range_events]
+
+
+def _chart_value(value, unit, signed=False):
+    return ("+" if signed and value > 0 else "") + _fmt_value(value, (" " + unit.strip()) if unit.strip() else "")
+
+
+def _chart_comparison(point):
+    if not point or "comparison" not in point:
+        return None
+    before, after, before_n, after_n, unit = point["comparison"]
+    return {"before": _chart_value(before, unit), "after": _chart_value(after, unit),
+            "beforeN": before_n, "afterN": after_n}
+
+
+def _chart_acceleration_comparison(point):
+    if not point or "acceleration_comparison" not in point:
+        return None
+    previous, current, counts, unit = point["acceleration_comparison"]
+    return {"previous": _chart_value(previous, unit, signed=True),
+            "current": _chart_value(current, unit, signed=True), "counts": counts}
 
 
 def _render_chart_figure(
@@ -1415,6 +1664,8 @@ def _render_chart_figure(
     chart_id=None,
     band_pair=None,
     unit_suffix="",
+    interactive=False,
+    chart_kind="line",
 ):
     esc = html.escape
     svg_html, in_range = render_svg(
@@ -1428,28 +1679,85 @@ def _render_chart_figure(
         chart_id=chart_id,
         band_pair=band_pair,
         unit_suffix=unit_suffix,
+        interactive=interactive,
+        chart_kind=chart_kind,
     )
-    latest_date, latest_strs = _latest_summary_parts(buckets, series_list, unit_suffix=unit_suffix)
-    mode_lbl = "weekly" if is_weekly else "daily"
-    if buckets:
-        span_lbl = f"{buckets[0]['start']} to {buckets[-1]['end']} ({mode_lbl})"
+    latest = []
+    for idx_s, series in enumerate(series_list):
+        for idx in range(len(buckets) - 1, -1, -1):
+            pt = series["points"][idx]
+            if pt is not None and pt.get("value") is not None:
+                latest.append((idx_s, series["name"], pt, buckets[idx]["end"]))
+                break
+    caption = []
+    if latest:
+        latest_date = max(day for _, _, _, day in latest)
+        caption.append(f'<time datetime="{esc(latest_date)}">{esc(latest_date)}</time>')
+        counts = [pt.get("sample_n") for _, _, pt, _ in latest]
+        shared_n = counts[0] if counts[0] is not None and len(set(counts)) == 1 and all(
+            day == latest_date for _, _, _, day in latest
+        ) else None
+        days = [pt.get("coverage_days") for _, _, pt, _ in latest]
+        shared_days = days[0] if days[0] is not None and len(set(days)) == 1 else None
+        for idx_s, name, pt, day in latest:
+            value = _chart_value(pt["value"], unit_suffix, chart_kind == "delta")
+            sample = f' (n={pt["sample_n"]})' if shared_n is None and pt.get("sample_n") is not None else ""
+            if shared_days is None and pt.get("coverage_days") is not None:
+                sample += f' ({pt["coverage_days"]}/7 d)'
+            date = f" ({day})" if day != latest_date else ""
+            caption.append(f'<span class="flow-inspect-series" data-series="{idx_s % 3 + 1}">'
+                           f'{esc(name)} {esc(value)}{esc(sample + date)}</span>')
+            comparison = _chart_comparison(pt)
+            if comparison:
+                caption.append(f'<span class="flow-delta-context">{esc(comparison["before"])} → '
+                               f'{esc(comparison["after"])} · n={comparison["beforeN"]}→{comparison["afterN"]}</span>')
+            acceleration = _chart_acceleration_comparison(pt)
+            if acceleration:
+                counts_text = "→".join(map(str, acceleration["counts"]))
+                caption.append(f'<span class="flow-delta-context">Δ {esc(acceleration["previous"])} → '
+                               f'{esc(acceleration["current"])} · n={counts_text}</span>')
+        if shared_n is not None:
+            caption.append(f'<span class="flow-inspect-n">n={shared_n}</span>')
+        if shared_days is not None and shared_days < 7:
+            caption.append(f'<span class="flow-inspect-n">{shared_days}/7 d</span>')
     else:
-        span_lbl = mode_lbl
-    if latest_strs:
-        cap_text = f"Latest {latest_date}: {', '.join(latest_strs)} · {span_lbl}"
-    else:
-        cap_text = f"No observations · {span_lbl}"
+        caption.append("No observations")
+    cap_html = "".join(caption)
 
+    if interactive:
+        points = [
+            [bucket["start"], bucket["end"], [
+                {"name": series["name"],
+                 "value": _chart_value(pt["value"], unit_suffix, chart_kind == "delta")
+                          if (pt := series["points"][idx]) is not None and pt.get("value") is not None else None,
+                 "n": pt.get("sample_n") if pt else None,
+                 "days": pt.get("coverage_days") if pt else None,
+                 **({"comparison": _chart_comparison(pt)} if pt and "comparison" in pt else {}),
+                 **({"accelerationComparison": _chart_acceleration_comparison(pt)}
+                    if pt and "acceleration_comparison" in pt else {})}
+                for series in series_list
+            ]]
+            for idx, bucket in enumerate(buckets)
+        ]
+        payload = esc(json.dumps(points, separators=(",", ":")), quote=True)
+        figure = (
+            f'<figure class="flow-chart" data-flow-chart="{esc(title, quote=True)}" '
+            f'data-chart-kind="{esc(chart_kind, quote=True)}" '
+            f'data-flow-points="{payload}">'
+        )
+    else:
+        figure = '<figure class="flow-chart">'
     parts = [
-        '<figure class="flow-chart">',
-        f'<figcaption class="flow-caption">{esc(cap_text)}</figcaption>',
+        figure,
+        f'<figcaption class="flow-caption"><span class="flow-caption-latest">{cap_html}</span>'
+        '<span class="flow-inspect" aria-hidden="true"></span></figcaption>',
         svg_html,
     ]
     if len(series_list) >= 2:
         items = []
         for idx, s in enumerate(series_list):
             color, dash = SERIES_STYLES[idx % len(SERIES_STYLES)]
-            swatch = _render_legend_swatch(idx, color, dash)
+            swatch = _render_legend_swatch(idx, color, dash, chart_kind)
             items.append(f'<span class="flow-legend-item">{swatch} {esc(s["name"])}</span>')
         parts.append('<div class="flow-legend">' + "".join(items) + "</div>")
     if in_range:
@@ -1460,13 +1768,14 @@ def _render_chart_figure(
             if key in seen:
                 continue
             seen.add(key)
+            target = f"#{_event_anchor(ev)}" if interactive else ev["url"]
             links.append(
-                f'<a href="{esc(ev["url"], quote=True)}">#{ev["number"]}</a> '
+                f'<a href="{esc(target, quote=True)}">#{ev["number"]}</a> '
                 f"({esc(ev['landing_date'])})"
             )
-        parts.append('<div class="flow-events-legend">Flow improvements: ' + ", ".join(links) + "</div>")
+        parts.append('<div class="flow-events-legend">Changes · ' + ", ".join(links) + "</div>")
     if gap_note:
-        parts.append(f'<p class="flow-gap-note">{esc(gap_note)}</p>')
+        parts.append(f'<span class="flow-gap-key" title="{esc(gap_note, quote=True)}">Gaps</span>')
     parts.append("</figure>")
     return "\n".join(parts)
 
@@ -1503,55 +1812,72 @@ def _emit_tabbed_chart(
     gap_reason,
     band_pair=None,
     unit_suffix="",
+    show_events=False,
+    chart_kind="line",
 ):
+    lines.extend(['<section class="flow-chart-panel" markdown="1">', ""])
     lines.append(f"### {heading}")
     lines.append("")
     base_id = f"flow-{_slugify(heading)}"
     daily_gap = _gap_note_for_series(daily_buckets, daily_series, gap_reason)
     weekly_gap = _gap_note_for_series(weekly_buckets, weekly_series, gap_reason)
-    lines.append('=== "Last 90 days"')
-    lines.append("")
     fig90 = _render_chart_figure(
         title,
         y_label,
         daily_buckets,
         daily_series,
-        events,
+        events if show_events else (),
         is_weekly=False,
         gap_note=daily_gap,
         chart_id=f"{base_id}-90d",
         band_pair=band_pair,
         unit_suffix=unit_suffix,
+        interactive=True,
+        chart_kind=chart_kind,
     )
-    for ln in fig90.splitlines():
-        lines.append("    " + ln)
-    lines.append("")
-    lines.append('=== "All history"')
+    lines.append('<div class="flow-range-daily">')
+    lines.extend(fig90.splitlines())
+    lines.append("</div>")
     lines.append("")
     fig_all = _render_chart_figure(
         title,
         y_label,
         weekly_buckets,
         weekly_series,
-        events,
+        events if show_events else (),
         is_weekly=True,
         gap_note=weekly_gap,
         chart_id=f"{base_id}-all",
         band_pair=band_pair,
         unit_suffix=unit_suffix,
+        interactive=True,
+        chart_kind=chart_kind,
     )
-    for ln in fig_all.splitlines():
-        lines.append("    " + ln)
+    lines.append('<div class="flow-range-history">')
+    lines.extend(fig_all.splitlines())
+    lines.append("</div>")
     lines.append("")
+    lines.extend(["</section>", ""])
+
+
+def _allocated_wait_samples(row):
+    """Pool allocated build waits across runner labels, one sample per build."""
+    runners = (row.get("native_wait") or {}).get("by_runner") or {}
+    return [value for runner in runners.values() for value in (runner.get("allocated_hours") or [])]
 
 
 def _daily_metric_for_event(row, metric_key):
+    if metric_key == "core_hours_per_run":
+        return _core_hours_per_run(row)
     if metric_key == "core_runs":
         return (row.get("ci_runs") or {}).get("core_runs")
     if metric_key == "core_job_hours":
         return (row.get("ci_jobs") or {}).get("core_job_hours")
     if metric_key == "open_to_merge":
         samples = (row.get("pr") or {}).get("open_to_merge_hours") or []
+        return median(samples) if samples else None
+    if metric_key == "wait":
+        samples = _allocated_wait_samples(row)
         return median(samples) if samples else None
     if metric_key.startswith("wait:"):
         runner = metric_key.split(":", 1)[1]
@@ -1584,39 +1910,431 @@ def _before_after_cell(daily_by_date, landing_date_str, latest_date_str, metric_
     return f"{before_str} → {after_str}"
 
 
-def render_from_store(daily_by_date, observations, events, now=None):
+def _event_comparisons(daily_by_date, events):
+    """Render accessible before/after bars using the same daily medians as the table."""
+    if not events:
+        return []
+    latest = date.fromisoformat(max(daily_by_date)) if daily_by_date else None
+    metrics = [
+        ("Open-to-merge", "open_to_merge", " h"),
+        ("Core job-hours/run", "core_hours_per_run", " h/run"),
+        ("Runner wait", "wait", " h"),
+        ("Core runs/day · workload context", "core_runs", ""),
+    ]
+    ordered = sorted(events, key=lambda e: e["landing_date"], reverse=True)
+    selected = next((e for e in ordered if latest and (latest - date.fromisoformat(e["landing_date"])).days >= 14), ordered[0])
+    lines = ['<div class="flow-event-list">']
+    for event in ordered:
+        landed = date.fromisoformat(event["landing_date"])
+        elapsed = max(0, min(14, (latest - landed).days)) if latest else 0
+        before = [(landed - timedelta(days=n)).isoformat() for n in range(14, 0, -1)]
+        after = [(landed + timedelta(days=n)).isoformat() for n in range(1, elapsed + 1)]
+        overlaps = [
+            other for other in events
+            if (other["kind"], other["number"]) != (event["kind"], event["number"])
+            and abs((date.fromisoformat(other["landing_date"]) - landed).days) <= 14
+        ]
+        expanded = " open" if event is selected else ""
+        state = f" · collecting {elapsed}/14 days" if elapsed < 14 else ""
+        lines.extend([
+            f'<details class="flow-event" id="{_event_anchor(event)}" data-flow-event-date="{landed}"{expanded}>',
+            f'<summary>#{int(event["number"])} · {html.escape(event["title"])} · {landed}{state}</summary>',
+            f'<p><a href="{html.escape(event["url"], quote=True)}">Open original event</a> · '
+            f'14 days on each side, excluding {landed}.</p>',
+        ])
+        if elapsed < 14:
+            lines.append(f'<p class="flow-gap-note">After window is still collecting ({elapsed}/14 days).</p>')
+        if overlaps:
+            links = ", ".join(
+                f'<a href="#{_event_anchor(e)}">#{int(e["number"])}</a>' for e in overlaps
+            )
+            lines.append(f'<p class="flow-gap-note">Overlapping events within 14 days · {links}</p>')
+        lines.append('<div class="flow-comparisons">')
+        for label, key, unit in metrics:
+            samples = [
+                [v for d in window if d in daily_by_date
+                 and (v := _daily_metric_for_event(daily_by_date[d], key)) is not None]
+                for window in (before, after)
+            ]
+            vals = [median(s) if s else None for s in samples]
+            scale = max((v for v in vals if v is not None), default=0) or 1
+            factor, display_unit = 1, unit
+            if (key in ("open_to_merge", "wait") or key.startswith("wait:")) and 0 < scale < 1:
+                factor, display_unit = (60, " min") if scale >= 1 / 60 else (3600, " s")
+            if key == "core_hours_per_run" and 0 < scale < 1:
+                factor, display_unit = (60, " min/run") if scale >= 1 / 60 else (3600, " s/run")
+            lines.append(f'<div class="flow-comparison"><strong>{html.escape(label)}</strong>')
+            for side, val, sample in zip(("Before", "After"), vals, samples):
+                width = 100 * val / scale if val is not None else 0
+                value = f"{val * factor:.1f}{display_unit} ({len(sample)}d)" if val is not None else "No data (0d)"
+                lines.append(
+                    f'<div class="flow-bar-row"><span>{side}</span>'
+                    f'<span class="flow-bar-track" aria-hidden="true"><span class="flow-bar" '
+                    f'style="width:{width:.2f}%"></span></span><span>{html.escape(value)}</span></div>'
+                )
+            if elapsed == 14 and all(v is not None for v in vals):
+                delta = vals[1] - vals[0]
+                percent = f" · {100 * delta / vals[0]:+.1f}%" if vals[0] else ""
+                coverage = " · partial data coverage" if any(len(s) < 14 for s in samples) else ""
+                lines.append(f'<p class="flow-change">Observed change {delta * factor:+.1f}{display_unit}{percent}{coverage}</p>')
+            elif elapsed < 14:
+                lines.append('<p class="flow-change">Change pending until the 14-day window ends.</p>')
+            else:
+                lines.append('<p class="flow-change">Change unavailable without data on both sides.</p>')
+            lines.append('</div>')
+        lines.extend(['</div>', '</details>'])
+    return lines + ['</div>', '']
+
+
+def _overview(daily_dates, weeks):
+    """Render the overview's shared chart period and aggregation labels."""
+    last_date = daily_dates[-1] if daily_dates else None
+    daily_label = f"Latest complete UTC day · {last_date}" if last_date else "No daily observations"
+    if weeks:
+        last_week = weeks[-1]
+        suffix = f" · partial through {last_date}" if last_date < last_week["end"] else ""
+        weekly_label = f"Latest ISO week · {last_week['start']}{suffix}"
+    else:
+        weekly_label = "No weekly observations"
+    lines = [
+        '<div class="flow-overview-header" markdown="1">', "",
+        "## Improvement impact", "",
+        '<fieldset class="flow-range-control"><legend>Chart period</legend>',
+        '<label><input type="radio" name="flow-range" id="flow-range-daily" checked> Last 90 days</label>',
+        '<label><input type="radio" name="flow-range" id="flow-range-history"> All history</label>',
+        '</fieldset>', '', '</div>', "",
+        '<div class="flow-range-daily">',
+        f'<p class="flow-period-label">{html.escape(daily_label)}</p>',
+        '</div>',
+        '<div class="flow-range-history">',
+        f'<p class="flow-period-label">{html.escape(weekly_label)} · rates are daily averages; backlog is the last value; latency and waits use pooled samples.</p>',
+        '</div>',
+    ]
+    return lines
+
+
+def _metric_bars(items):
+    """Render labelled bars with visible counts and no color-only meaning."""
+    peak = max((count for _, count in items), default=0) or 1
+    lines = ['<div class="flow-metric-breakdown">']
+    for label, count in items:
+        lines.append(
+            f'<div class="flow-bar-row"><span>{html.escape(label)}</span>'
+            f'<span class="flow-bar-track" aria-hidden="true"><span class="flow-bar" '
+            f'style="width:{100 * count / peak:.2f}%"></span></span><span>{int(count)}</span></div>'
+        )
+    return lines + ["</div>"]
+
+
+def _quality_value(rows, metric):
+    """Pool observed samples or paired totals across complete UTC days."""
+    samples, numerator, denominator, days = [], 0.0, 0, 0
+    for row in rows:
+        if metric == "merge":
+            values = (row.get("pr") or {}).get("open_to_merge_hours") or []
+        elif metric == "wait":
+            values = _allocated_wait_samples(row)
+        elif metric.startswith("wait:"):
+            runner = metric.split(":", 1)[1]
+            values = ((((row.get("native_wait") or {}).get("by_runner") or {}).get(runner) or {})
+                      .get("allocated_hours") or [])
+        else:
+            values = []
+        if metric in ("merge", "wait") or metric.startswith("wait:"):
+            if values:
+                samples.extend(values)
+                days += 1
+        elif metric == "ci":
+            runs = row.get("ci_runs") or {}
+            hours_value = (row.get("ci_jobs") or {}).get("core_job_hours")
+            count = runs.get("core_runs")
+            if hours_value is not None and count and not runs.get("pending_core_runs", 0):
+                numerator += hours_value
+                denominator += count
+                days += 1
+        elif metric == "failure":
+            jobs = row.get("ci_jobs") or {}
+            failed, completed = jobs.get("failed_by_group"), jobs.get("completed_by_group")
+            if failed is not None and completed is not None and sum(completed.values()) > 0:
+                numerator += sum(failed.values())
+                denominator += sum(completed.values())
+                days += 1
+    if samples:
+        return median(samples), len(samples), days
+    if denominator:
+        return numerator / denominator * (100 if metric == "failure" else 1), denominator, days
+    return None
+
+
+def _daily_improvement(daily_by_date, daily_dates, events):
+    """Show signed day-to-day improvements with pooled seven-day context."""
+    metrics = [
+        ("Open-to-merge median", "merge", "h", "h"),
+        ("CI effort per run", "ci", "h/run", "h/run"),
+        ("CI failure rate", "failure", "pp", "%"),
+        ("Runner wait median", "wait", "h", "h"),
+    ]
+    lines = [
+        '<div class="flow-daily-improvement" markdown="1">', "",
+        '<h3 id="daily-improvement">Daily improvement</h3>',
+        '<p class="flow-period-label">Previous UTC day − current UTC day · positive means lower</p>',
+        '<div class="flow-delta-grid" markdown="1">', "",
+    ]
+    buckets = [{"start": d, "end": d} for d in daily_dates]
+    for label, metric, unit, value_unit in metrics:
+        points = []
+        acceleration_points = []
+        for day in daily_dates:
+            current_day = date.fromisoformat(day)
+            prev = (current_day - timedelta(days=1)).isoformat()
+            older = (current_day - timedelta(days=2)).isoformat()
+            earlier = _quality_value([daily_by_date.get(older, {})], metric)
+            before = _quality_value([daily_by_date.get(prev, {})], metric)
+            after = _quality_value([daily_by_date.get(day, {})], metric)
+            if before is None or after is None:
+                points.append(None)
+                acceleration_points.append(None)
+                continue
+            change = before[0] - after[0]
+            points.append({
+                "value": change,
+                "comparison": [before[0], after[0], before[1], after[1], value_unit],
+            })
+            if earlier is None:
+                acceleration_points.append(None)
+            else:
+                previous_change = earlier[0] - before[0]
+                acceleration_points.append({
+                    "value": change - previous_change,
+                    "acceleration_comparison": [previous_change, change,
+                                                [earlier[1], before[1], after[1]], unit + "/day"],
+                })
+        figure = _render_chart_figure(
+            f"Daily change · {label}", f"Improvement / {unit}", buckets,
+            [{"name": "Δ", "points": points}], events, interactive=True,
+            chart_id=f"flow-daily-change-{_slugify(metric)}", unit_suffix=unit, chart_kind="delta",
+            gap_note="A day needs observations on both it and the preceding UTC day."
+                     if any(p is None for p in points) else None,
+        )
+        acceleration_figure = _render_chart_figure(
+            f"Acceleration · {label}", f"Acceleration / {unit}/day²", buckets,
+            [{"name": "Δ²", "points": acceleration_points}], events, interactive=True,
+            chart_id=f"flow-acceleration-{_slugify(metric)}", unit_suffix=unit + "/day²", chart_kind="delta",
+            gap_note="Acceleration needs three consecutive UTC days with observations."
+                     if any(p is None for p in acceleration_points) else None,
+        )
+        lines.extend(['<div class="flow-chart-panel" markdown="1">', "",
+                      f'<h4>{html.escape(label)}</h4>',
+                      '<p class="flow-chart-subtitle">Daily change</p>', figure,
+                      '<p class="flow-chart-subtitle">Acceleration</p>', acceleration_figure])
+        if daily_dates:
+            last = date.fromisoformat(daily_dates[-1])
+            windows = [
+                [(last - timedelta(days=n)).isoformat() for n in range(13, 6, -1)],
+                [(last - timedelta(days=n)).isoformat() for n in range(6, -1, -1)],
+            ]
+            values = [_quality_value([daily_by_date.get(d, {}) for d in window], metric) for window in windows]
+            if all(v is not None for v in values):
+                a, b = values
+                a_text = _fmt_value(a[0], " " + value_unit)
+                b_text = _fmt_value(b[0], " " + value_unit)
+                delta = _chart_value(a[0] - b[0], unit, signed=True)
+                lines.append(f'<p class="flow-week-context">7d · {a_text} → {b_text} · Δ {delta} · {a[2]}/7 → {b[2]}/7 d</p>')
+            else:
+                lines.append('<p class="flow-week-context">7d · —</p>')
+        lines.extend(["</div>", ""])
+    lines.extend([
+        "</div>", "",
+        '<details class="flow-definition"><summary>Daily metric definitions</summary>',
+        '<p>Daily differences compare consecutive complete UTC days. Positive values mean a decrease. '
+        'Seven-day values pool samples or paired totals over adjacent windows. Coverage is shown in days. '
+        'A daily change can reflect normal variation. PR merge time is a local proxy for delivery lead time.</p>',
+        '<p>Acceleration is the current daily improvement minus the previous daily improvement. '
+        'Positive values mean improvement is speeding up or deterioration is slowing. '
+        'It requires three consecutive observed days and can amplify noise.</p>',
+        '<ul><li>Merge time uses PR creation to merge, grouped by merge day.</li>'
+        '<li>CI effort divides observed core job-hours, including retries, by core runs created that day. '
+        'Pending runs and days with missing job steps are excluded.</li>'
+        '<li>CI failure rate divides failed eligible jobs by all eligible completed jobs. '
+        'Observed retry attempts are included.</li>'
+        '<li>Runner wait uses the median of allocated build waits pooled across all runner labels.</li></ul>',
+        '<p><a href="https://dora.dev/guides/dora-metrics/">DORA delivery metrics</a> · '
+        '<a href="https://itl.nist.gov/div898/handbook/pmc/section3/pmc322.htm">NIST process variation</a></p>',
+        "</details>", "", "</div>", "",
+    ])
+    return lines
+
+
+def _review_and_failure_summary(daily_by_date, observations):
+    """Show the latest review queue and recent CI failures before historical charts."""
+    latest = observations[-1] if observations else {}
+    queue = latest.get("pr_review")
+    lines = ["## Current review queue", ""]
+    if queue is None:
+        if latest.get("open_prs") is not None:
+            lines.extend([f'{int(latest["open_prs"])} open PRs at the last observation.', ""])
+        lines.extend([
+            "First-review queue has not been collected yet. "
+            "The next successful collection will populate this view.",
+            "",
+        ])
+    else:
+        observed = html.escape(latest["observed_at"])
+        lines.extend([
+            f'<p class="flow-period-label">Snapshot · {observed} · '
+            f'{int(latest["open_prs"])} open PRs</p>',
+            '<div class="flow-queue-panel">',
+            '<div class="flow-queue-status">',
+            '<dl class="flow-queue-stats">',
+        ])
+        for label, key in (
+            ("Awaiting first review", "awaiting_first_review"),
+            ("Reviewed at least once", "reviewed"),
+            ("Draft", "draft"),
+            ("Unknown", "unknown"),
+        ):
+            css = ' class="flow-queue-primary"' if key == "awaiting_first_review" else ""
+            lines.append(f'<div{css}><dt>{label}</dt><dd>{int(queue[key])}</dd></div>')
+        lines.extend(['</dl>', '</div>'])
+        oldest = queue.get("oldest") or []
+        if oldest:
+            oldest_age = max(max(0, float(item["age_hours"])) for item in oldest) or 1
+            lines.extend([
+                '<div class="flow-queue-items">',
+                '<p class="flow-list-label">Oldest known PRs awaiting first review</p>',
+                '<p class="flow-age-label">Age since creation · relative to oldest shown</p>',
+                '<ol class="flow-queue-list">',
+            ])
+            for item in oldest:
+                number = int(item["number"])
+                age = max(0, float(item["age_hours"]))
+                age_text = f"{int(age // 24)}d {int(age % 24)}h" if age >= 24 else f"{age:.1f}h"
+                lines.append(
+                    f'<li><a href="{REPO_WEB}/pull/{number}">PR #{number}</a>'
+                    f'<span class="flow-age-value">{age_text}</span>'
+                    f'<span class="flow-age-track" aria-hidden="true">'
+                    f'<span class="flow-age-bar" style="width:{100 * age / oldest_age:.2f}%"></span>'
+                    f'</span></li>'
+                )
+            lines.extend(['</ol>', '</div>'])
+        elif queue["awaiting_first_review"] == 0:
+            lines.append('<p>No known PRs are awaiting a first review.</p>')
+        lines.extend(['</div>', ''])
+        if queue["unknown"]:
+            lines.extend(["Some PRs could not be classified. The waiting count may be incomplete.", ""])
+        lines.extend([
+            '<details class="flow-definition"><summary>How the review queue is measured</summary>',
+            '<p>A first review is a submitted review by a human other than the author. '
+            'Age starts at PR creation and can include draft time. A reviewed PR may still '
+            'need changes or another review. Unknown includes unavailable API results or the request limit.</p>',
+            '</details>', '',
+        ])
+
+    last_day = max(daily_by_date) if daily_by_date else None
+    days = _date_range((date.fromisoformat(last_day) - timedelta(days=6)).isoformat(), last_day) if last_day else []
+    covered = []
+    for day in days:
+        jobs = (daily_by_date.get(day) or {}).get("ci_jobs") or {}
+        if jobs.get("failed_by_group") is not None and jobs.get("completed_by_group") is not None:
+            covered.append((day, jobs))
+    lines.extend(["## Recent CI failures", ""])
+    if not covered:
+        lines.extend([
+            "Failure rates have not been collected yet. Older counts without a matching "
+            "completed-job denominator are excluded.",
+            "",
+        ])
+    else:
+        failed, completed = Counter(), Counter()
+        runs = {}
+        for day, jobs in reversed(covered):
+            failed.update(jobs["failed_by_group"])
+            completed.update(jobs["completed_by_group"])
+            for group, ids in (jobs.get("failed_runs_by_group") or {}).items():
+                if group not in FAILED_JOB_GROUPS and group != "Other":
+                    continue
+                dest = runs.setdefault(group, [])
+                for run_id in ids:
+                    if type(run_id) is int and run_id > 0 and run_id not in dest and len(dest) < 3:
+                        dest.append(run_id)
+        total_failed, total_completed = sum(failed.values()), sum(completed.values())
+        rate = f"{100 * total_failed / total_completed:.1f}%" if total_completed else "—"
+        lines.extend([
+            f'<p class="flow-period-label">Last 7 complete UTC days through {last_day} · '
+            f'{len(covered)}/7 days with job counts</p>',
+            f'<p class="flow-ci-total"><strong>{total_failed} / {total_completed}</strong> '
+            f'eligible jobs failed · {rate}</p>',
+            '',
+        ])
+        groups = [(g, n) for g, n in failed.items()
+                  if n and (g in FAILED_JOB_GROUPS or g == "Other")]
+        if groups:
+            lines.extend(["| Job group | Failed / eligible | Failure rate | Affected runs |",
+                          "|---|---:|---:|---|"])
+            for group, count in sorted(groups, key=lambda item: (-item[1], item[0])):
+                denominator = completed[group]
+                percent = f"{100 * count / denominator:.1f}%" if denominator else "—"
+                bar = (
+                    f'<span class="flow-rate-track" aria-hidden="true"><span class="flow-rate-bar" '
+                    f'style="width:{min(100, 100 * count / denominator):.2f}%"></span></span>'
+                    if denominator else ""
+                )
+                links = " · ".join(
+                    f"[Run {run_id}]({REPO_WEB}/actions/runs/{run_id})"
+                    for run_id in runs.get(group, [])
+                ) or "—"
+                lines.append(f"| {group} | {count} / {denominator} | {percent}{bar} | {links} |")
+            lines.append("")
+        else:
+            lines.extend(["No failed jobs in the covered days.", ""])
+        lines.extend([
+            "Eligible jobs have a success, failure, timeout or startup-failure conclusion. "
+            "Counts include observed retry attempts. Job groups identify where to investigate; "
+            "the cause is recorded in the run logs.",
+            "",
+        ])
+    lines.extend([f"[Open core CI runs]({REPO_WEB}/actions/workflows/ci.yml)", ""])
+
+    reviews = [
+        (day, daily_by_date[day]["pr_review"]) for day in days
+        if (daily_by_date.get(day) or {}).get("pr_review") is not None
+    ]
+    if reviews:
+        samples = [v for _, row in reviews for v in row["first_review_hours"]]
+        med, tail = latency_stats(samples)
+        value = f"{med:.1f} / {tail:.1f} h" if samples else "—"
+        missing = sum(row["without_review"] for _, row in reviews)
+        unknown = sum(row["unknown"] for _, row in reviews)
+        lines.extend([
+            '<details class="flow-definition"><summary>First-review time for merged PRs</summary>',
+            f'<p>Median / P90 {value} · {len(samples)} measured · {missing} without a qualifying review · '
+            f'{unknown} unknown · {len(reviews)}/7 days collected. Time starts at creation and can include draft time.</p>',
+            '</details>', '',
+        ])
+    return lines
+
+
+def render_from_store(daily_by_date, observations, events, now=None, outcomes=None):
     """Render docs/development/flow.md purely from persisted JSON/JSONL records."""
     dates = sorted(daily_by_date)
     latest_obs = observations[-1] if observations else None
-    if now is not None:
-        obs_dt = now.astimezone(UTC) if now.tzinfo else now.replace(tzinfo=UTC)
-        obs_label = f"{obs_dt:%Y-%m-%d %H:%M} UTC"
-    elif latest_obs:
-        obs_dt = instant(latest_obs["observed_at"])
-        obs_label = f"{obs_dt:%Y-%m-%d %H:%M} UTC"
-    else:
-        obs_label = "not yet observed"
-
     if latest_obs:
-        open_prs = latest_obs["open_prs"]
         open_age_str = latency(latest_obs.get("open_age_hours") or [])
         open_7d = latest_obs["open_at_least_7d"]
     else:
-        open_prs = 0
         open_age_str = "—"
         open_7d = 0
 
     history_span = f"History from {dates[0]} to {dates[-1]} ({len(dates)} UTC days stored; tables show the last 7 complete UTC days)." if dates else "No daily history stored yet."
 
     lines = [
+        "---",
+        "template: flow-dashboard.html",
+        "---",
+        "",
         "# Development flow",
         "",
-        f"Repository: [{OWNER}/{REPO}]({REPO_WEB}). Observed {obs_label}. {history_span} "
-        "Scheduled daily at 02:23 UTC; the displayed timestamp is the last successful collection.",
-        "",
-        f"**Open pull requests at observation: {open_prs}.** "
-        f"Open age, median / P90: {open_age_str} hours. "
-        f"Open at least 7 days: {open_7d}.",
+        f"[{OWNER}/{REPO}]({REPO_WEB}) · Public development activity.",
         "",
     ]
 
@@ -1629,7 +2347,42 @@ def render_from_store(daily_by_date, observations, events, now=None):
         daily_dates = []
     daily_buckets = [{"start": d, "end": d} for d in daily_dates]
     weeks = _aggregate_weeks(daily_by_date)
-    weekly_buckets = [{"start": w["start"], "end": w["end"]} for w in weeks]
+    weekly_buckets = [{"start": w["start"], "end": min(w["end"], dates[-1])} for w in weeks]
+    overview_header = _overview(daily_dates, weeks)
+    overview_index = len(lines)
+    overview_charts = []
+    context_charts = []
+    summary = _review_and_failure_summary(daily_by_date, observations)
+    ci_start = summary.index("## Recent CI failures")
+    lines.extend([
+        '<div class="flow-status-grid" markdown="1">',
+        '<section class="flow-status-panel" markdown="1">',
+        "",
+        *summary[:ci_start],
+    ])
+    if latest_obs:
+        lines.extend([
+            '<details class="flow-definition"><summary>Open PR age at observation</summary>',
+            f'<p>Median / P90 {open_age_str} hours · {open_7d} open at least 7 days.</p>',
+            '</details>', '',
+        ])
+    lines.extend([
+        '</section>', '',
+        '<section class="flow-status-panel" markdown="1">',
+        '',
+        *summary[ci_start:],
+        '</section>', '',
+        '</div>', '',
+    ])
+    lines.extend([
+        "## History and comparisons", "",
+        f"{history_span} The charts use complete UTC days.",
+        "",
+        '<details class="flow-history" markdown="1">',
+        '<summary>Historical charts and source tables</summary>',
+        "",
+    ])
+    history_start = len(lines)
 
     def d_point(d, val, label, unit="", extra=""):
         if val is None:
@@ -1646,18 +2399,17 @@ def render_from_store(daily_by_date, observations, events, now=None):
         tot_str = f"{total:.2f}" if isinstance(total, float) else f"{total}"
         return {
             "value": float(val),
+            "coverage_days": n_days,
             "title": f"{label} ({w['start']}..{w['end']}): {val:.2f}{unit}/day avg (total {tot_str}, {n_days}/7 days)",
         }
 
     # --- Pull request flow ---
     lines.extend([
-        "## Pull request flow",
-        "",
-        'Daily charts show up to the last 90 UTC days; "All history" aggregates ISO weeks (latency medians and P90s are pooled from per-day samples).',
+        "## Pull request details",
         "",
     ])
     _emit_tabbed_chart(
-        lines,
+        context_charts,
         heading="Pull requests opened and merged per day",
         title="Pull requests opened and merged per day",
         y_label="PRs / day",
@@ -1673,6 +2425,8 @@ def render_from_store(daily_by_date, observations, events, now=None):
         ],
         events=events,
         gap_reason="PR history is missing",
+        show_events=True,
+        chart_kind="bars",
     )
     _emit_tabbed_chart(
         lines,
@@ -1705,10 +2459,10 @@ def render_from_store(daily_by_date, observations, events, now=None):
         if val is None:
             return None
         label = "Median" if idx_stat == "median" else "P90"
-        return {"value": float(val), "title": f"Open to merge {label} on {d}: {val:.1f} h (n={len(vals)})"}
+        return {"value": float(val), "sample_n": len(vals), "title": f"{d} · {label} {val:.1f} h · n={len(vals)}"}
 
     _emit_tabbed_chart(
-        lines,
+        overview_charts,
         heading="Open-to-merge latency",
         title="Open-to-merge latency (hours)",
         y_label="Hours",
@@ -1722,14 +2476,14 @@ def render_from_store(daily_by_date, observations, events, now=None):
             {
                 "name": "Median",
                 "points": [
-                    None if w["otm_median"] is None else {"value": float(w["otm_median"]), "title": f"Open to merge Median ({w['start']}..{w['end']}): {w['otm_median']:.1f} h (n={w['otm_n']})"}
+                    None if w["otm_median"] is None else {"value": float(w["otm_median"]), "sample_n": w["otm_n"], "title": f"{w['start']}–{w['end']} · Median {w['otm_median']:.1f} h · n={w['otm_n']}"}
                     for w in weeks
                 ],
             },
             {
                 "name": "P90",
                 "points": [
-                    None if w["otm_p90"] is None else {"value": float(w["otm_p90"]), "title": f"Open to merge P90 ({w['start']}..{w['end']}): {w['otm_p90']:.1f} h (n={w['otm_n']})"}
+                    None if w["otm_p90"] is None else {"value": float(w["otm_p90"]), "sample_n": w["otm_n"], "title": f"{w['start']}–{w['end']} · P90 {w['otm_p90']:.1f} h · n={w['otm_n']}"}
                     for w in weeks
                 ],
             },
@@ -1738,6 +2492,7 @@ def render_from_store(daily_by_date, observations, events, now=None):
         gap_reason="no PRs were merged",
         band_pair=(0, 1),
         unit_suffix="h",
+        show_events=True,
     )
 
     last7_dates = dates[-7:]
@@ -1770,8 +2525,7 @@ def render_from_store(daily_by_date, observations, events, now=None):
     lines.extend([
         "## GitHub Actions usage",
         "",
-        "Repository totals in the table cover all workflows. Charts cover the core CI workflow "
-        f"([CI workflow and runs]({REPO_WEB}/actions/workflows/ci.yml)).",
+        f"[Core CI workflow and runs]({REPO_WEB}/actions/workflows/ci.yml)",
         "",
     ])
     _emit_tabbed_chart(
@@ -1795,6 +2549,35 @@ def render_from_store(daily_by_date, observations, events, now=None):
         gap_reason="GitHub Actions run history is not available",
     )
     _emit_tabbed_chart(
+        overview_charts,
+        heading="Core CI job-hours per run",
+        title="Core CI job-hours per run",
+        y_label="Job-hours / run",
+        daily_buckets=daily_buckets,
+        daily_series=[
+            {"name": "Job-hours", "points": [
+                d_point(d, _core_hours_per_run(daily_by_date.get(d) or {}), "Job-hours per run", " h/run")
+                for d in daily_dates
+            ]},
+        ],
+        weekly_buckets=weekly_buckets,
+        weekly_series=[
+            {"name": "Job-hours", "points": [
+                None if w["core_hours_per_run"] is None else {
+                    "value": w["core_hours_per_run"],
+                    "sample_n": w["core_hours_per_run_meta"][1],
+                    "coverage_days": w["core_hours_per_run_meta"][2],
+                    "title": f"Job-hours per run ({w['start']}..{w['end']}): {w['core_hours_per_run']:.2f} h/run "
+                             f"({w['core_hours_per_run_meta'][1]} runs, {w['core_hours_per_run_meta'][2]} days)",
+                } for w in weeks
+            ]},
+        ],
+        events=events,
+        gap_reason="job-hours or run counts were unavailable, or no core runs were created",
+        unit_suffix="h/run",
+        show_events=True,
+    )
+    _emit_tabbed_chart(
         lines,
         heading="Core CI job-hours per day",
         title="Core CI job-hours per day",
@@ -1810,6 +2593,7 @@ def render_from_store(daily_by_date, observations, events, now=None):
         events=events,
         gap_reason="step timestamps were unavailable or run history ended",
         unit_suffix="h",
+        show_events=True,
     )
     _emit_tabbed_chart(
         lines,
@@ -1846,9 +2630,11 @@ def render_from_store(daily_by_date, observations, events, now=None):
         )
     lines.extend([
         "",
-        "    Runs are grouped by their original creation date; retries and job time include all attempts observed. "
-        "Job-hours sum the first-to-last completed step interval on each assigned job. Parallel jobs count separately. "
-        "Queue time and hosted-runner billing are outside this measure. Pending runs can still add time.",
+        '<details class="flow-definition"><summary>CI measurement definitions</summary>',
+        '<p>Runs use their original UTC creation date. Job-hours sum the first-to-last completed step interval '
+        'for assigned jobs, including observed retries and parallel jobs. CI job-hours per run use paired totals. '
+        'Queue time and billing are excluded. Pending runs can add time.</p>',
+        '</details>',
         "",
     ])
 
@@ -1856,51 +2642,47 @@ def render_from_store(daily_by_date, observations, events, now=None):
     lines.extend([
         "## Native build runner wait",
         "",
-        "For Build jobs downstream of Change scope, estimated wait starts at the later of job creation "
-        "and scope success. For allocated jobs it ends at the first recorded step, so runner setup can be included. "
-        "A cancellation before allocation ends at cancellation. Still-queued jobs are measured to the observation time. "
-        "Unknown samples lack the prerequisite or timestamp needed for classification and are excluded from durations. Queue-hours sum parallel waits, not elapsed PR delay.",
+        '<details class="flow-definition"><summary>Runner wait definition</summary>',
+        '<p>Wait starts at the later of job creation or Change scope success and ends at the first recorded step '
+        'or cancellation. Setup can be included. Queued jobs are measured to observation time. '
+        'Unknown samples are excluded. Parallel waits are summed in job-hours.</p>',
+        '</details>',
         "",
     ])
 
-    def d_runner_wait(d, label):
-        rinfo = ((((daily_by_date.get(d) or {}).get("native_wait") or {}).get("by_runner") or {}).get(label) or {})
-        samples = rinfo.get("allocated_hours") or []
+    def d_runner_wait(d):
+        samples = _allocated_wait_samples(daily_by_date.get(d) or {})
         med, ninety = latency_stats(samples)
         if med is None:
             return None
         return {
             "value": float(med),
-            "title": f"{label} allocated wait on {d}: median {med:.2f} h, P90 {ninety:.2f} h (n={len(samples)})",
+            "sample_n": len(samples),
+            "title": f"{d} · Median {med:.2f} h · n={len(samples)}",
         }
 
-    def w_runner_wait(w, label):
-        r = w["runners"][label]
-        if r["median"] is None:
+    def w_runner_wait(w):
+        if w["wait_median"] is None:
             return None
         return {
-            "value": float(r["median"]),
-            "title": f"{label} allocated wait ({w['start']}..{w['end']}): median {r['median']:.2f} h, P90 {r['p90']:.2f} h (n={r['n']})",
+            "value": float(w["wait_median"]),
+            "sample_n": w["wait_n"],
+            "title": f"{w['start']}–{w['end']} · Median {w['wait_median']:.2f} h · n={w['wait_n']}",
         }
 
     _emit_tabbed_chart(
-        lines,
-        heading="Allocated build wait median by runner",
-        title="Allocated build wait median by runner (hours)",
+        overview_charts,
+        heading="Allocated build wait median",
+        title="Allocated build wait median (hours)",
         y_label="Hours",
         daily_buckets=daily_buckets,
-        daily_series=[
-            {"name": lbl, "points": [d_runner_wait(d, lbl) for d in daily_dates]}
-            for lbl in RUNNER_LABELS
-        ],
+        daily_series=[{"name": "Median", "points": [d_runner_wait(d) for d in daily_dates]}],
         weekly_buckets=weekly_buckets,
-        weekly_series=[
-            {"name": lbl, "points": [w_runner_wait(w, lbl) for w in weeks]}
-            for lbl in RUNNER_LABELS
-        ],
+        weekly_series=[{"name": "Median", "points": [w_runner_wait(w) for w in weeks]}],
         events=events,
         gap_reason="Change scope / step timestamps were unavailable or no builds allocated",
         unit_suffix="h",
+        show_events=True,
     )
 
     lines.extend([
@@ -1932,7 +2714,6 @@ def render_from_store(daily_by_date, observations, events, now=None):
         )
     lines.append("")
 
-    lines.extend(["### Queue time by CI run creation date", ""])
     _emit_tabbed_chart(
         lines,
         heading="Finished native build wait job-hours per day",
@@ -1970,14 +2751,13 @@ def render_from_store(daily_by_date, observations, events, now=None):
 
     # --- Flow improvements ---
     lines.extend([
-        "## Flow improvements",
+        "## Improvement comparison data",
         "",
-        "Events come from `alopex-db/alopex` issues and PRs labeled `development-process`. "
-        "Markers show the UTC date the change landed on `main` (or the issue close date if no linked PR merged); "
-        "light bottom ticks mark issue creation dates.",
-        "",
-        "These are 14-day before/after comparisons of daily medians around each landing date (excluding the landing day itself), "
-        "not proof of cause. Traffic changes or overlapping improvements in the same window can affect the numbers.",
+        '<details class="flow-definition"><summary>Event definitions</summary>',
+        '<p>Events use issues and PRs labeled development-process. Markers use the main landing date '
+        'or issue close date. Bottom ticks mark issue creation. Comparisons exclude the landing day '
+        'and cannot establish causality.</p>',
+        '</details>',
         "",
     ])
     if not events:
@@ -1985,8 +2765,8 @@ def render_from_store(daily_by_date, observations, events, now=None):
     else:
         latest_date_str = dates[-1] if dates else None
         lines.extend([
-            "| Event | Landed (UTC) | Core runs/day | Core job-hours/day | macos wait (h) | ubuntu wait (h) | windows wait (h) | Open-to-merge (h) | Overlapping events |",
-            "|---|---|---|---|---|---|---|---|---|",
+            "| Event | Landed (UTC) | Core runs/day | Core job-hours/day | Runner wait (h) | Open-to-merge (h) | Overlapping events |",
+            "|---|---|---|---|---|---|---|",
         ])
         for ev in events:
             land_d = date.fromisoformat(ev["landing_date"])
@@ -2003,15 +2783,55 @@ def render_from_store(daily_by_date, observations, events, now=None):
             cells = [
                 _before_after_cell(daily_by_date, ev["landing_date"], latest_date_str, "core_runs", 1),
                 _before_after_cell(daily_by_date, ev["landing_date"], latest_date_str, "core_job_hours", 1),
-                _before_after_cell(daily_by_date, ev["landing_date"], latest_date_str, "wait:macos-latest", 1),
-                _before_after_cell(daily_by_date, ev["landing_date"], latest_date_str, "wait:ubuntu-latest", 1),
-                _before_after_cell(daily_by_date, ev["landing_date"], latest_date_str, "wait:windows-latest", 1),
+                _before_after_cell(daily_by_date, ev["landing_date"], latest_date_str, "wait", 1),
                 _before_after_cell(daily_by_date, ev["landing_date"], latest_date_str, "open_to_merge", 1),
             ]
             lines.append(
                 f"| {ev_link} | {ev['landing_date']} | " + " | ".join(cells) + f" | {overlap_str} |"
             )
     lines.append("")
+    # Keep generic daily differences and event comparisons in the history.
+    impact_details = _event_comparisons(daily_by_date, events) if events else [
+        "No landed `development-process` events recorded yet.", "",
+    ]
+    lines.extend(overview_header + _daily_improvement(daily_by_date, daily_dates, events) + overview_charts + context_charts + [
+        '',
+        '<button type="button" class="flow-clear" hidden>Clear date selection</button>',
+        '<p class="flow-live" role="status" aria-live="polite"></p>', '',
+        '## Changes by intervention', '',
+        '<p class="flow-gap-note">14 UTC days before / after · Daily medians · Landing day excluded · '
+        'Workload and overlapping changes can affect results.</p>', '',
+    ] + impact_details)
+    # Keep chart headings accessible inside the expandable history while keeping
+    # the page navigation focused on the operational sections.
+    for index in range(history_start, len(lines)):
+        match = re.fullmatch(r"(#{2,3}) (.+)", lines[index])
+        if match:
+            level = "h3" if len(match[1]) == 2 else "h4"
+            label = match[2]
+            lines[index] = f'<{level} id="{_slugify(label)}">{html.escape(label)}</{level}>'
+    lines[overview_index:overview_index] = flow_outcomes.render_outcomes(outcomes, events)
+    # Place adjacent chart panels in a responsive grid. Other content keeps its
+    # original order, including the event comparisons and source tables.
+    panel_start = '<section class="flow-chart-panel" markdown="1">'
+    grouped = []
+    index = 0
+    while index < len(lines):
+        if lines[index] != panel_start:
+            grouped.append(lines[index])
+            index += 1
+            continue
+        grouped.extend(['<div class="flow-chart-grid" markdown="1">', ""])
+        while index < len(lines) and lines[index] == panel_start:
+            end = lines.index("</section>", index)
+            grouped.extend(lines[index:end + 1])
+            index = end + 1
+            while index < len(lines) and lines[index] == "":
+                index += 1
+            grouped.append("")
+        grouped.extend(["</div>", ""])
+    lines = grouped
+    lines.extend(["", "</details>", ""])
     return "\n".join(lines) + "\n"
 
 
@@ -2023,11 +2843,13 @@ def render(now=None, fetch=get, data_dir=None):
             load_observations(data_dir),
             load_events(data_dir),
             now=now,
+            outcomes=load_outcomes(data_dir),
         )
     if now is None:
         now = datetime.now(UTC)
-    snap = collect_snapshot(now, fetch)
-    return render_from_store(snap["daily_records"], [snap["observation"]], [], now=snap["now"])
+    snap = collect_snapshot(now, fetch, include_review_metrics=True)
+    return render_from_store(snap["daily_records"], [snap["observation"]], [], now=snap["now"],
+                             outcomes=load_outcomes())
 
 
 def _build_parser():
@@ -2099,3 +2921,4 @@ def main(argv=None):
 
 if __name__ == "__main__":
     raise SystemExit(main())
+

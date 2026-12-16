@@ -1,3 +1,5 @@
+import html
+import json
 import math
 import re
 import tempfile
@@ -8,6 +10,12 @@ from urllib.parse import parse_qs, urlsplit
 
 from scripts.development_flow import (
     _aggregate_weeks,
+    _collect_day_ci,
+    _core_hours_per_run,
+    _daily_improvement,
+    _daily_metric_for_event,
+    _quality_value,
+    _render_chart_figure,
     backfill,
     build_wait,
     collect,
@@ -127,7 +135,9 @@ class FlowTests(unittest.TestCase):
         def fetch(path):
             return {"workflow_runs": []} if path.startswith("actions/") else []
 
-        self.assertIn("Open pull requests at observation: 0", render(NOW, fetch))
+        rendered = render(NOW, fetch)
+        self.assertIn("0 open PRs", rendered)
+        self.assertIn("No known PRs are awaiting a first review", rendered)
         self.assertEqual(latency([]), "—")
         self.assertEqual(latency([0, 1, 5, 10]), "3.0 / 10.0")
 
@@ -231,9 +241,13 @@ class FlowTests(unittest.TestCase):
                 path = urlsplit(url).path
                 if path == "pulls":
                     return []
+                if path == "pulls/1020":
+                    return {"head": {"sha": "a" * 40}}
                 if path == "issues":
                     return []
                 if path == "actions/runs":
+                    return {"workflow_runs": []}
+                if path == "actions/workflows/ci.yml/runs":
                     return {"workflow_runs": []}
                 raise AssertionError(url)
 
@@ -526,7 +540,22 @@ class FlowTests(unittest.TestCase):
         self.assertEqual(w["otm_p90"], 100.0)
         self.assertEqual(w["runners"]["macos-latest"]["median"], 2.0)
         self.assertEqual(w["runners"]["macos-latest"]["p90"], 50.0)
+        self.assertEqual(w["wait_median"], 2.0)
+        self.assertEqual(w["wait_n"], 7)
         self.assertEqual(w["open_eod"], 4)
+
+    def test_core_hours_per_run_uses_paired_counts(self):
+        daily = {
+            "2026-12-07": {"ci_jobs": {"core_job_hours": 10}, "ci_runs": {"core_runs": 2}},
+            "2026-12-08": {"ci_jobs": {"core_job_hours": 9}, "ci_runs": {"core_runs": 9}},
+            "2026-12-09": {"ci_jobs": {"core_job_hours": None}, "ci_runs": {"core_runs": 100}},
+            "2026-12-10": {"ci_jobs": {"core_job_hours": 7}, "ci_runs": {"core_runs": 0}},
+        }
+        self.assertEqual(_core_hours_per_run(daily["2026-12-07"]), 5)
+        self.assertIsNone(_core_hours_per_run(daily["2026-12-10"]))
+        week = _aggregate_weeks(daily)[0]
+        self.assertAlmostEqual(week["core_hours_per_run"], 19 / 11)
+        self.assertEqual(week["core_hours_per_run_meta"], (19, 11, 2))
 
     def test_svg_empty_and_gapped_series(self):
         buckets = [{"start": f"2026-12-0{i}", "end": f"2026-12-0{i}"} for i in range(1, 8)]
@@ -622,7 +651,28 @@ class FlowTests(unittest.TestCase):
             save_observations(data_dir, [{"observed_at": "2026-12-16T02:00:00Z", "definition": 1, "open_prs": 5, "open_age_hours": [3.0], "open_age_median_hours": 3.0, "open_age_p90_hours": 3.0, "open_at_least_7d": 0, "waiting_now_by_runner": {}}])
             save_events(data_dir, events)
             md = render(data_dir=data_dir)
-            self.assertIn("not proof of cause", md)
+            self.assertTrue(md.startswith("---\ntemplate: flow-dashboard.html\n---\n"))
+            self.assertIn('<div class="flow-status-grid" markdown="1">', md)
+            self.assertIn('<div class="flow-chart-grid" markdown="1">', md)
+            outcomes = md.index('id="process-outcomes"')
+            impact = md.index("Improvement impact")
+            overview = md.index('id="changes-by-intervention"')
+            self.assertLess(outcomes, md.index('<div class="flow-status-grid" markdown="1">'))
+            self.assertLess(impact, md.index('id="open-to-merge-latency"'))
+            self.assertLess(md.index('id="open-to-merge-latency"'), overview)
+            self.assertLess(overview, md.index('id="flow-event-pr-201"'))
+            self.assertIn('id="flow-event-pr-201" data-flow-event-date="2026-11-25" open', md)
+            self.assertIn("Observed change -10.0 · -50.0%", md)
+            queue = md.index('<div class="flow-status-grid" markdown="1">')
+            for heading in ("Pull requests opened and merged per day", "Core CI job-hours per run",
+                            "Open-to-merge latency", "Allocated build wait median"):
+                chart = md.index(heading)
+                self.assertLess(chart, overview)
+            self.assertLess(queue, impact)
+            self.assertIn('<details class="flow-history" markdown="1">', md)
+            self.assertIn("cannot establish causality", md)
+            self.assertNotIn("Track changes in merge time", md)
+            self.assertNotIn("Point to the chart or use the arrow keys", md)
             self.assertIn("20.0 (14d) → 10.0 (14d)", md)
             self.assertIn("collecting (1/14 days)", md)
             self.assertIn("[#201](https://github.com/alopex-db/alopex/pull/201) (2026-11-25)", md)
@@ -665,15 +715,161 @@ class FlowTests(unittest.TestCase):
             )
             save_events(data_dir, [])
             md = render(data_dir=data_dir)
-            self.assertEqual(md.count('=== "Last 90 days"'), 8)
-            self.assertEqual(md.count('=== "All history"'), 8)
+            self.assertEqual(md.count('id="flow-range-daily"'), 1)
+            self.assertEqual(md.count('id="flow-range-history"'), 1)
+            self.assertEqual(md.count('class="flow-range-daily"'), 10)
+            self.assertEqual(md.count('class="flow-range-history"'), 10)
             self.assertEqual(md.count('??? "Last 7 days table"'), 4)
-            self.assertEqual(md.count('<div class="flow-legend">'), 10)
-            self.assertEqual(md.count('<figcaption class="flow-caption">'), 16)
-            self.assertEqual(md.count('role="graphics-document"'), 16)
+            self.assertEqual(md.count('<div class="flow-legend">'), 8)
+            self.assertEqual(md.count('<figcaption class="flow-caption">'), 26)
+            self.assertEqual(md.count('role="graphics-document"'), 26)
             self.assertNotIn("<script", md.lower())
-            for fig in re.findall(r'<figure class="flow-chart">.*?</figure>', md, re.DOTALL):
+            self.assertEqual(md.count('data-flow-chart='), 26)
+            self.assertEqual(md.count('class="flow-crosshair"'), 26)
+            self.assertIn('aria-roledescription="grouped bar chart"', md)
+            for fig in re.findall(r'<figure class="flow-chart".*?</figure>', md, re.DOTALL):
                 self.assertNotIn("\n\n", fig)
+
+    def test_daily_improvement_uses_paired_days_and_pooled_denominators(self):
+        a = {"pr": {"open_to_merge_hours": [2, 4, 8]},
+             "ci_runs": {"core_runs": 2, "pending_core_runs": 0},
+             "ci_jobs": {"core_job_hours": 8, "failed_by_group": {"Build": 1},
+                         "completed_by_group": {"Build": 4}}}
+        b = {"pr": {"open_to_merge_hours": [1]},
+             "ci_runs": {"core_runs": 8, "pending_core_runs": 0},
+             "ci_jobs": {"core_job_hours": 8, "failed_by_group": {"Build": 0},
+                         "completed_by_group": {"Build": 6}}}
+        self.assertEqual(_quality_value([a, b], "ci"), (1.6, 10, 2))
+        self.assertEqual(_quality_value([a, b], "failure"), (10.0, 10, 2))
+        self.assertEqual(_quality_value([a, b], "merge"), (3.0, 4, 2))
+        self.assertIsNone(_quality_value([{}], "merge"))
+        b["ci_runs"]["pending_core_runs"] = 1
+        self.assertEqual(_quality_value([a, b], "ci"), (4.0, 2, 1))
+        md = "\n".join(_daily_improvement({"2026-12-14": a, "2026-12-15": b},
+                                        ["2026-12-14", "2026-12-15", "2026-12-16"], []))
+        payloads = re.findall(r'data-flow-points="([^"]+)"', md)
+        points = json.loads(html.unescape(payloads[0]))
+        self.assertIsNone(points[0][2][0]["value"])
+        self.assertEqual(points[1][2][0]["value"], "+3 h")
+        self.assertEqual(points[1][2][0]["comparison"],
+                         {"before": "4 h", "after": "1 h", "beforeN": 3, "afterN": 1})
+        self.assertIsNone(points[2][2][0]["value"])
+
+    def test_runner_wait_pools_build_samples_across_labels(self):
+        a = {"native_wait": {"by_runner": {
+            "macos-latest": {"allocated_hours": [1, 1, 1]},
+            "ubuntu-latest": {"allocated_hours": [100]},
+            "windows-latest": {"allocated_hours": [10]},
+        }}}
+        b = {"native_wait": {"by_runner": {"ubuntu-latest": {"allocated_hours": [20]}}}}
+        self.assertEqual(_daily_metric_for_event(a, "wait"), 1)
+        self.assertEqual(_quality_value([a, b, {}], "wait"), (5.5, 6, 2))
+        self.assertIsNone(_daily_metric_for_event({}, "wait"))
+        self.assertIsNone(_quality_value([{}], "wait"))
+
+    def test_acceleration_is_change_in_improvement_and_never_bridges_gaps(self):
+        dates = [f"2026-12-{day:02}" for day in range(10, 18)]
+        daily = {day: {"pr": {"open_to_merge_hours": [value]}}
+                 for day, value in zip(dates, [10, 7, 2, None, 1, 0, 0, 2]) if value is not None}
+        md = "\n".join(_daily_improvement(daily, dates, []))
+        payloads = re.findall(r'data-flow-points="([^"]+)"', md)
+        delta = json.loads(html.unescape(payloads[0]))
+        acceleration = json.loads(html.unescape(payloads[1]))
+        self.assertEqual(delta[2][2][0]["value"], "+5 h")
+        self.assertEqual(acceleration[2][2][0]["value"], "+2 h/day²")
+        self.assertEqual(acceleration[2][2][0]["accelerationComparison"]["counts"], [1, 1, 1])
+        self.assertIsNone(acceleration[4][2][0]["value"])
+        self.assertIsNone(acceleration[5][2][0]["value"])
+        self.assertEqual(acceleration[6][2][0]["value"], "-1 h/day²")
+        self.assertEqual(acceleration[7][2][0]["value"], "-2 h/day²")
+
+    def test_delta_chart_has_zero_baseline_and_signed_bars(self):
+        buckets = [{"start": d, "end": d} for d in ("2026-12-14", "2026-12-15")]
+        svg, _ = render_svg("Delta", "h", buckets, [{"name": "Δ", "points": [
+            {"value": -2}, {"value": 3}]}], interactive=True, chart_kind="delta")
+        self.assertIn('aria-roledescription="bar chart"', svg)
+        self.assertIn("<title>-2</title>", svg)
+        self.assertIn("<title>+3</title>", svg)
+        self.assertNotIn("<polyline", svg)
+        self.assertIn('fill="var(--flow-series-2)"', svg)
+
+    def test_interactive_chart_uses_compact_structured_values(self):
+        buckets = [{"start": "2026-12-01", "end": "2026-12-01"}]
+        series = [
+            {"name": "Median", "points": [{"value": 13.1, "sample_n": 3,
+             "title": "Open to merge Median on 2026-12-01: 13.1 h (n=3)"}]},
+            {"name": "P90", "points": [{"value": 21.5, "sample_n": 3,
+             "title": "Open to merge P90 on 2026-12-01: 21.5 h (n=3)"}]},
+        ]
+        figure = _render_chart_figure("Open to merge", "Hours", buckets, series, [],
+                                      unit_suffix="h", interactive=True)
+        payload = re.search(r'data-flow-points="([^"]+)"', figure).group(1)
+        self.assertEqual(json.loads(html.unescape(payload)), [
+            ["2026-12-01", "2026-12-01", [
+                {"name": "Median", "value": "13.1 h", "n": 3, "days": None},
+                {"name": "P90", "value": "21.5 h", "n": 3, "days": None},
+            ]]
+        ])
+        self.assertNotIn("Open to merge Median on", figure)
+        self.assertIn("<title>13.1h</title>", figure)
+        self.assertIn('data-plot-width="588"', figure)
+        self.assertNotIn(">Median ·", figure)
+
+    def test_ci_hours_are_unknown_when_job_steps_are_missing_or_run_is_pending(self):
+        run = {"id": 1, "path": ".github/workflows/ci.yml", "status": "completed"}
+        job = {"name": "Check", "runner_id": 1, "status": "completed",
+               "conclusion": "success", "steps": []}
+
+        def fetch(url):
+            path = urlsplit(url).path
+            if path == "actions/runs":
+                return {"workflow_runs": [run]}
+            return {"jobs": [job]}
+
+        def collect():
+            return _collect_day_ci(fetch, "2026-12-01", NOW, require_computability=True)
+
+        self.assertFalse(collect()["steps_computable"])
+        job["steps"] = [{"started_at": "2026-12-01T01:00:00Z",
+                         "completed_at": "2026-12-01T02:00:00Z", "conclusion": "success"}]
+        self.assertTrue(collect()["steps_computable"])
+        run["status"] = "in_progress"
+        self.assertFalse(collect()["steps_computable"])
+
+    def test_event_comparisons_preserve_missing_days_and_link_targets(self):
+        daily = {
+            "2026-12-13": {"ci_runs": {"core_runs": 8}},
+            "2026-12-15": {"ci_runs": {"core_runs": 4}},
+        }
+        events = [
+            {"kind": "pr", "number": 42, "title": "Change <scope>",
+             "url": "https://github.com/alopex-db/alopex/pull/42", "landing_date": "2026-12-14"},
+            {"kind": "issue", "number": 43, "title": "Other change",
+             "url": "https://github.com/alopex-db/alopex/issues/43", "landing_date": "2026-12-12"},
+        ]
+        md = __import__("scripts.development_flow", fromlist=["_event_comparisons"])._event_comparisons(daily, events)
+        markup = "\n".join(md)
+        self.assertIn('id="flow-event-pr-42"', markup)
+        self.assertIn('href="#flow-event-issue-43"', markup)
+        self.assertIn("Change &lt;scope&gt;", markup)
+        self.assertIn("collecting (1/14 days)", markup)
+        self.assertIn("8.0 (1d)", markup)
+        self.assertIn("4.0 (1d)", markup)
+        self.assertIn("No data (0d)", markup)
+
+    def test_bar_chart_gaps_and_event_links(self):
+        buckets = [{"start": d, "end": d} for d in ("2026-12-13", "2026-12-14")]
+        series = [{"name": "Opened", "points": [{"value": 3, "title": "Opened: 3"}, None]}]
+        event = {"kind": "pr", "number": 42, "title": "Change",
+                 "url": "https://github.com/alopex-db/alopex/pull/42", "landing_date": "2026-12-14"}
+        svg, _ = render_svg("PRs", "PRs/day", buckets, series, [event],
+                            interactive=True, chart_kind="bars")
+        self.assertIn('href="#flow-event-pr-42"', svg)
+        self.assertIn('aria-roledescription="grouped bar chart"', svg)
+        self.assertIn("<title>3</title></rect>", svg)
+        static_svg, _ = render_svg("PRs", "PRs/day", buckets, series, [], chart_kind="bars")
+        self.assertIn("<title>Opened: 3</title></rect>", static_svg)
+        self.assertNotIn("<polyline", svg)
 
     def test_workflow_splits_collect_and_drops_report_cache(self):
         wf = (ROOT / ".github" / "workflows" / "deploy.yml").read_text(encoding="utf-8")
