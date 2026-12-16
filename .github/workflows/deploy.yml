@@ -27,12 +27,12 @@ permissions:
   contents: read
 
 concurrency:
-  group: "pages"
+  group: pages-${{ github.event_name == 'push' && 'publish' || 'collect' }}
   cancel-in-progress: false
 
 jobs:
   collect:
-    if: github.event_name == 'push' || github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.mode != 'render-only')
+    if: github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.mode != 'render-only')
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -87,6 +87,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          ref: main
 
       - name: Checkout development flow data branch
         uses: actions/checkout@v4
