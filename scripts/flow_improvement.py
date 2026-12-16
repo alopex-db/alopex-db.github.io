@@ -153,7 +153,7 @@ def chart(days, series, unit, target=(), signed=False, markers=()):
                 segments.append(current)
             for segment in segments:
                 if len(segment) > 1:
-                    out.append(f'<polyline class="flow-plot-series-{index}" points="{" ".join(segment)}" stroke="{COLORS[index % 3]}"/>')
+                    out.append(f'<polyline class="flow-plot-series-{index}" points="{" ".join(segment)}" fill="none" stroke="{COLORS[index % 3]}"/>')
             for i, value in enumerate(values):
                 if value is not None:
                     out.append(f'<circle cx="{x(i):.1f}" cy="{y(value):.1f}" r="2.6" '

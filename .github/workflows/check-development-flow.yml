@@ -16,6 +16,7 @@ on:
       - docs/assets/javascripts/development-flow-i18n.js
       - docs/assets/stylesheets/extra.css
       - docs/assets/stylesheets/flow-dashboard.css
+      - docs/assets/stylesheets/flow-trends.css
       - docs/overrides/flow-dashboard.html
       - mkdocs.yml
       - requirements.txt
