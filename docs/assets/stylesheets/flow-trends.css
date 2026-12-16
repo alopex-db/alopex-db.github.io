@@ -1,0 +1,70 @@
+/* Development improvement trends */
+.flow-impact { margin: .6rem 0 2rem; }
+.flow-impact > h1 { margin: 0 0 .65rem; color: var(--flow-text); font-size: clamp(1.55rem, 3vw, 2.2rem); }
+.flow-impact-lead { margin: 0 0 1.4rem; }
+.flow-impact-lead > h2, .flow-impact-panel > h3 { margin: .25rem 0 .4rem; }
+.flow-impact-panel {
+    min-width: 0;
+    padding: .9rem 0 0;
+    margin: 1.15rem 0 1.5rem;
+    border-top: 1px solid var(--flow-border);
+}
+.flow-impact-panel > h4 { margin: .8rem 0 .3rem; }
+.flow-impact small { color: var(--flow-muted); font-size: .78rem; }
+.flow-impact-chart { display: block; width: 100%; height: auto; overflow: visible; }
+.flow-impact-chart.flow-chart-narrow { display: none; }
+.flow-impact-chart text { fill: var(--flow-muted); font-size: 11px; }
+.flow-impact-chart polyline { fill: none; stroke-width: 2.2; stroke-linejoin: round; }
+.flow-impact-lead .flow-plot-series-2 { stroke-width: 1.3; stroke-dasharray: 3 3; }
+.flow-impact-chart .flow-grid-line { stroke: var(--flow-border); stroke-width: 1; }
+.flow-impact-chart .flow-target-line { stroke: var(--flow-muted); stroke-dasharray: 5 4; stroke-width: 1; }
+.flow-impact-chart .flow-event-line { stroke: var(--flow-muted); stroke-dasharray: 2 4; stroke-width: 1; }
+.flow-impact-chart .flow-event-dot { fill: var(--flow-bg); stroke: var(--flow-muted); stroke-width: 1; }
+.flow-impact-chart .flow-event-number { fill: var(--flow-text); font-weight: 700; }
+.flow-impact-legend, .flow-event-key {
+    display: flex; flex-wrap: wrap; gap: .25rem .9rem; color: var(--flow-muted); font-size: .75rem;
+}
+.flow-impact-legend > span[style]::before {
+    content: ""; display: inline-block; width: .8rem; height: .18rem;
+    margin-right: .3rem; vertical-align: middle; background: var(--series);
+}
+.flow-event-key { margin: .35rem 0; }
+.flow-event-key b { font-weight: 700; color: var(--flow-text); }
+.flow-trend-change { margin: .45rem 0 .2rem; color: var(--flow-muted); font-size: .82rem; }
+.flow-trend-change strong { color: var(--flow-text); font-variant-numeric: tabular-nums; }
+.flow-impact-derived {
+    display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .8rem; margin: .6rem 0;
+}
+.flow-impact-derived > div { min-width: 0; border-top: 1px solid var(--flow-border); padding-top: .4rem; }
+.flow-impact-derived h4 { font-size: .85rem; margin: 0; }
+.flow-impact-derived .flow-chart-wide { display: none; }
+.flow-impact-derived .flow-chart-narrow { display: block; }
+.flow-point-compare { max-width: 280px; }
+.flow-point-compare svg { width: 100%; display: block; }
+.flow-point-compare path { fill: none; stroke-width: 2; }
+.flow-point-compare circle { fill: var(--flow-series-1); }
+.flow-point-compare text { fill: var(--flow-text); font-size: 11px; }
+.flow-point-compare > div { display: flex; justify-content: space-around; color: var(--flow-muted); font-size: .73rem; }
+.flow-impact-event { padding: .65rem 0; border-top: 1px solid var(--flow-border); }
+.flow-impact-event h4 { margin: 0; font-size: .95rem; }
+.flow-impact-compare { margin: .35rem 0; }
+.flow-impact-compare > strong { font-size: .8rem; }
+.flow-impact-table { overflow-x: auto; }
+.flow-impact-table table { font-size: .78rem; width: 100%; }
+.flow-impact-pending, .flow-chart-empty { color: var(--flow-muted); font-size: .8rem; }
+.flow-chart-empty { min-height: 2rem; padding: .5rem 0; }
+.flow-measure-note { display: block; margin: .3rem 0 .8rem; }
+.flow-status-pass { color: var(--flow-series-1) !important; }
+.flow-status-fail { color: var(--flow-series-2) !important; }
+@media (max-width: 600px) {
+    .flow-dashboard-nav { display: grid; grid-template-columns: 1fr auto; gap: .3rem; padding: .35rem 0; }
+    .flow-dashboard-nav .flow-docs-link { grid-column: 1; grid-row: 1; }
+    .flow-dashboard-nav .flow-language { grid-column: 2; grid-row: 1; }
+    .flow-dashboard-nav .flow-section-links {
+        grid-column: 1 / -1; grid-row: 2; flex-wrap: nowrap; overflow-x: auto;
+        gap: .8rem; white-space: nowrap; padding: .2rem 0;
+    }
+    .flow-impact-chart.flow-chart-wide { display: none; }
+    .flow-impact-chart.flow-chart-narrow { display: block; }
+    .flow-impact-derived { grid-template-columns: 1fr; }
+}

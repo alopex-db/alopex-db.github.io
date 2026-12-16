@@ -46,6 +46,10 @@ async function run() {
       assert.equal(await lead.getByRole("heading", { name: "Open to merge" }).count(), 1);
       assert.equal(await lead.locator(".flow-impact-chart:visible").count(), 3);
       assert.equal(await lead.locator("polyline:visible").count() > 0, true, "the lead shows observed trends");
+      assert.equal(await lead.locator("polyline:visible").first().evaluate((el) => getComputedStyle(el).fill),
+        "none", "time-series lines must have no fill");
+      assert.equal(await lead.locator(".flow-chart-narrow:visible").count(), viewport.width > 600 ? 2 : 3,
+        "the chart view adapts to the viewport");
       assert.equal(await page.locator(".flow-impact-summary, .flow-impact-bars, .flow-impact-track").count(), 0,
         "the dashboard has no summary cards or comparison bars");
       assert.equal(await page.locator(".flow-impact-derived").count(), 4);
