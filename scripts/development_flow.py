@@ -2119,7 +2119,6 @@ def _daily_improvement(daily_by_date, daily_dates, events):
     buckets = [{"start": d, "end": d} for d in daily_dates]
     for label, metric, unit, value_unit in metrics:
         points = []
-        acceleration_points = []
         for day in daily_dates:
             current_day = date.fromisoformat(day)
             prev = (current_day - timedelta(days=1)).isoformat()
@@ -2129,22 +2128,17 @@ def _daily_improvement(daily_by_date, daily_dates, events):
             after = _quality_value([daily_by_date.get(day, {})], metric)
             if before is None or after is None:
                 points.append(None)
-                acceleration_points.append(None)
                 continue
             change = before[0] - after[0]
-            points.append({
+            point = {
                 "value": change,
                 "comparison": [before[0], after[0], before[1], after[1], value_unit],
-            })
-            if earlier is None:
-                acceleration_points.append(None)
-            else:
+            }
+            if earlier is not None:
                 previous_change = earlier[0] - before[0]
-                acceleration_points.append({
-                    "value": change - previous_change,
-                    "acceleration_comparison": [previous_change, change,
-                                                [earlier[1], before[1], after[1]], unit + "/day"],
-                })
+                point["acceleration_comparison"] = [previous_change, change,
+                    [earlier[1], before[1], after[1]], unit + "/day"]
+            points.append(point)
         figure = _render_chart_figure(
             f"Daily change · {label}", f"Improvement / {unit}", buckets,
             [{"name": "Δ", "points": points}], events, interactive=True,
@@ -2152,17 +2146,9 @@ def _daily_improvement(daily_by_date, daily_dates, events):
             gap_note="A day needs observations on both it and the preceding UTC day."
                      if any(p is None for p in points) else None,
         )
-        acceleration_figure = _render_chart_figure(
-            f"Acceleration · {label}", f"Acceleration / {unit}/day²", buckets,
-            [{"name": "Δ²", "points": acceleration_points}], events, interactive=True,
-            chart_id=f"flow-acceleration-{_slugify(metric)}", unit_suffix=unit + "/day²", chart_kind="delta",
-            gap_note="Acceleration needs three consecutive UTC days with observations."
-                     if any(p is None for p in acceleration_points) else None,
-        )
         lines.extend(['<div class="flow-chart-panel" markdown="1">', "",
                       f'<h4>{html.escape(label)}</h4>',
-                      '<p class="flow-chart-subtitle">Daily change</p>', figure,
-                      '<p class="flow-chart-subtitle">Acceleration</p>', acceleration_figure])
+                      '<p class="flow-chart-subtitle">Daily change</p>', figure])
         if daily_dates:
             last = date.fromisoformat(daily_dates[-1])
             windows = [

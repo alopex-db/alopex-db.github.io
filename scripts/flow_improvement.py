@@ -7,8 +7,10 @@ from statistics import median
 
 try:
     from .flow_measurements import instant, REPO
+    from . import flow_improvement_rate
 except ImportError:
     from flow_measurements import instant, REPO
+    import flow_improvement_rate
 
 COLORS = ("var(--flow-series-1)", "var(--flow-series-2)", "var(--flow-series-3)")
 GIB = 1024 ** 3
@@ -186,74 +188,18 @@ def comparison_points(before, after, unit):
             '<div><span>' + bi("Baseline", "基準") + '</span><span>' + bi("Comparison", "比較値") + '</span></div></div>')
 
 
-def derived(values, days, unit):
-    delta, acceleration = change_series(values)
-    return ('<div class="flow-impact-derived"><div><h4>' + bi("Daily change", "日次差分") +
-            '</h4>' + chart(days, [("Δ", delta)], unit + "/day", signed=True) +
-            '</div><div><h4>' + bi("Acceleration", "加速度") + '</h4>' +
-            chart(days, [("Δ²", acceleration)], unit + "/day²", signed=True) + '</div></div>')
-
-
 def _metric_panel(title, values, days, unit, targets=(), secondary=None):
     series = [(("Median", "中央値"), values)]
     if secondary is not None:
         series.append(("P90", secondary))
     return ('<section class="flow-impact-panel"><h3>' + title + '</h3>' +
-            chart(days, series, unit, targets) + derived(values[:-1], days[:-1], unit) + '</section>')
+            chart(days, series, unit, targets) + '</section>')
 
 
 def _merge_trend(daily, days, events):
-    """Show complete UTC days and pooled seven-day distributions of all merged PRs."""
-    def samples(day):
-        pr = (daily.get(day) or {}).get("pr") or {}
-        values = pr.get("open_to_merge_hours")
-        if pr.get("definition") != 1 or not isinstance(values, list):
-            return None
-        if any(not isinstance(v, (int, float)) or isinstance(v, bool) or
-               not math.isfinite(v) or v < 0 for v in values):
-            return None
-        return values
+    return flow_improvement_rate.render(daily, days)
 
-    daily_values = [samples(day) for day in days]
-    medians = [median(v) if v else None for v in daily_values]
-    pooled_median, pooled_p90 = [], []
-    for i in range(len(days)):
-        window_days = [(date.fromisoformat(days[i]) - timedelta(days=n)).isoformat() for n in range(7)]
-        window = [samples(day) for day in window_days]
-        values = sorted(v for row in window if row is not None for v in row)
-        pooled_median.append(median(values) if all(row is not None for row in window) and values else None)
-        pooled_p90.append(values[(9 * len(values) + 9) // 10 - 1]
-                          if all(row is not None for row in window) and values else None)
-    # One marker per date, with enough space for the labels on small screens.
-    selected, occupied = [], []
-    for event in sorted(events, key=lambda e: e.get("merged", ""), reverse=True):
-        day = (event.get("merged") or "")[:10]
-        if day not in days or any(abs((date.fromisoformat(day) - d).days) < 4 for d in occupied):
-            continue
-        selected.append((day, event))
-        occupied.append(date.fromisoformat(day))
-        if len(selected) == 4:
-            break
-    markers = [(day, i, event) for i, (day, event) in enumerate(sorted(selected), 1)]
-    out = ['<section class="flow-impact-lead"><h2>' + bi("Open to merge", "PR 作成からマージ") + '</h2>',
-           chart(days, [(("7-day median", "7日間の中央値"), pooled_median), (("7-day P90", "7日間 P90"), pooled_p90),
-                        (("Daily median", "日次中央値"), medians)], "h", markers=markers)]
-    if len(pooled_median) >= 8 and pooled_median[-8] is not None and pooled_median[-1] is not None:
-        before, after = pooled_median[-8], pooled_median[-1]
-        change = (after - before) / before * 100 if before else None
-        out.append('<div class="flow-trend-change">' + bi("Previous 7 days → latest 7 days", "前の7日間 → 直近7日間") +
-                   f' · <strong>{fmt(before, "h")} → {fmt(after, "h")}</strong>' +
-                   (' · ' + fmt(change, "%", True) if change is not None else '') + '</div>')
-    if markers:
-        out.append('<div class="flow-event-key">')
-        for day, number, event in markers:
-            out.append(f'<span><b>{number}</b> ' + link(f"pull/{event['number']}", f"#{event['number']}") +
-                       ' · ' + day + '</span>')
-        out.append('</div>')
-    out.append('<small>' + bi("All merged PRs · complete UTC days · markers show merged changes",
-                              "全マージ PR・完了した UTC 日・印は統合済み施策") + '</small>')
-    out.append(derived(medians, days, "h") + '</section>')
-    return "".join(out)
+
 
 
 def _latest_local(local, kind):

@@ -6,6 +6,7 @@ on:
       - scripts/development_flow.py
       - scripts/flow_measurements.py
       - scripts/flow_improvement.py
+      - scripts/flow_improvement_rate.py
       - scripts/flow_local_probe.py
       - scripts/flow-improvement-seed.json
       - tests/test_development_flow.py
@@ -14,9 +15,11 @@ on:
       - tests/development_flow_browser.cjs
       - docs/assets/javascripts/development-flow.js
       - docs/assets/javascripts/development-flow-i18n.js
+      - docs/assets/javascripts/development-improvement.js
       - docs/assets/stylesheets/extra.css
       - docs/assets/stylesheets/flow-dashboard.css
       - docs/assets/stylesheets/flow-trends.css
+      - docs/assets/stylesheets/flow-improvement-rate.css
       - docs/overrides/flow-dashboard.html
       - mkdocs.yml
       - requirements.txt
@@ -56,6 +59,7 @@ jobs:
         run: |
           node --check docs/assets/javascripts/development-flow.js
           node --check docs/assets/javascripts/development-flow-i18n.js
+          node --check docs/assets/javascripts/development-improvement.js
           python -m unittest discover -s tests -p 'test_*.py'
 
       - name: Render and build the site
