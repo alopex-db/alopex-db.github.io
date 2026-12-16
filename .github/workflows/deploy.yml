@@ -32,7 +32,7 @@ concurrency:
 
 jobs:
   collect:
-    if: github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.mode != 'render-only')
+    if: github.event_name == 'push' || github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.mode != 'render-only')
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -53,7 +53,7 @@ jobs:
 
       - name: Collect or backfill development flow history
         env:
-          GITHUB_TOKEN: ${{ github.token }}
+          GITHUB_TOKEN: ${{ secrets.FLOW_READ_TOKEN || github.token }}
           FLOW_MODE: ${{ github.event_name == 'workflow_dispatch' && inputs.mode || 'collect' }}
           FLOW_BUDGET: ${{ github.event_name == 'workflow_dispatch' && inputs.budget || '500' }}
         run: |
@@ -68,7 +68,7 @@ jobs:
           cd .flow-data
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          for f in daily.jsonl observations.jsonl events.json outcomes.json; do
+          for f in daily.jsonl observations.jsonl events.json improvement.json; do
             [ -f "$f" ] && git add "$f"
           done
           if ! git diff --cached --quiet; then
@@ -78,7 +78,7 @@ jobs:
 
   build:
     needs: [collect]
-    if: always() && !cancelled() && (needs.collect.result == 'success' || needs.collect.result == 'skipped')
+    if: always() && !cancelled() && needs.collect.result != 'cancelled'
     runs-on: ubuntu-latest
     permissions:
       contents: read
