@@ -665,15 +665,53 @@ class FlowTests(unittest.TestCase):
             )
             save_events(data_dir, [])
             md = render(data_dir=data_dir)
-            self.assertEqual(md.count('=== "Last 90 days"'), 8)
-            self.assertEqual(md.count('=== "All history"'), 8)
+            self.assertEqual(md.count('id="flow-range-daily"'), 1)
+            self.assertEqual(md.count('id="flow-range-history"'), 1)
+            self.assertEqual(md.count('class="flow-range-daily"'), 9)
+            self.assertEqual(md.count('class="flow-range-history"'), 9)
             self.assertEqual(md.count('??? "Last 7 days table"'), 4)
             self.assertEqual(md.count('<div class="flow-legend">'), 10)
             self.assertEqual(md.count('<figcaption class="flow-caption">'), 16)
             self.assertEqual(md.count('role="graphics-document"'), 16)
             self.assertNotIn("<script", md.lower())
-            for fig in re.findall(r'<figure class="flow-chart">.*?</figure>', md, re.DOTALL):
+            self.assertEqual(md.count('data-flow-chart='), 16)
+            self.assertEqual(md.count('class="flow-crosshair"'), 16)
+            self.assertIn('aria-roledescription="grouped bar chart"', md)
+            for fig in re.findall(r'<figure class="flow-chart".*?</figure>', md, re.DOTALL):
                 self.assertNotIn("\n\n", fig)
+
+    def test_event_comparisons_preserve_missing_days_and_link_targets(self):
+        daily = {
+            "2026-12-13": {"ci_runs": {"core_runs": 8}},
+            "2026-12-15": {"ci_runs": {"core_runs": 4}},
+        }
+        events = [
+            {"kind": "pr", "number": 42, "title": "Change <scope>",
+             "url": "https://github.com/alopex-db/alopex/pull/42", "landing_date": "2026-12-14"},
+            {"kind": "issue", "number": 43, "title": "Other change",
+             "url": "https://github.com/alopex-db/alopex/issues/43", "landing_date": "2026-12-12"},
+        ]
+        md = __import__("scripts.development_flow", fromlist=["_event_comparisons"])._event_comparisons(daily, events)
+        markup = "\n".join(md)
+        self.assertIn('id="flow-event-pr-42"', markup)
+        self.assertIn('href="#flow-event-issue-43"', markup)
+        self.assertIn("Change &lt;scope&gt;", markup)
+        self.assertIn("collecting (1/14 days)", markup)
+        self.assertIn("8.0 (1d)", markup)
+        self.assertIn("4.0 (1d)", markup)
+        self.assertIn("No data (0d)", markup)
+
+    def test_bar_chart_gaps_and_event_links(self):
+        buckets = [{"start": d, "end": d} for d in ("2026-12-13", "2026-12-14")]
+        series = [{"name": "Opened", "points": [{"value": 3, "title": "Opened: 3"}, None]}]
+        event = {"kind": "pr", "number": 42, "title": "Change",
+                 "url": "https://github.com/alopex-db/alopex/pull/42", "landing_date": "2026-12-14"}
+        svg, _ = render_svg("PRs", "PRs/day", buckets, series, [event],
+                            interactive=True, chart_kind="bars")
+        self.assertIn('href="#flow-event-pr-42"', svg)
+        self.assertIn('aria-roledescription="grouped bar chart"', svg)
+        self.assertIn("<title>Opened: 3</title></rect>", svg)
+        self.assertNotIn("<polyline", svg)
 
     def test_workflow_splits_collect_and_drops_report_cache(self):
         wf = (ROOT / ".github" / "workflows" / "deploy.yml").read_text(encoding="utf-8")

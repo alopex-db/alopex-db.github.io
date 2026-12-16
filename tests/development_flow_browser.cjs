@@ -1,0 +1,88 @@
+// Browser checks for the generated MkDocs page. Run after building site/.
+// Requires Playwright and its Chromium browser.
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const http = require("node:http");
+const path = require("node:path");
+const { chromium } = require("playwright");
+
+const root = path.resolve("site");
+const mime = { ".html": "text/html", ".css": "text/css", ".js": "text/javascript",
+  ".svg": "image/svg+xml", ".png": "image/png", ".woff2": "font/woff2" };
+const server = http.createServer((req, res) => {
+  const pathname = decodeURIComponent(new URL(req.url, "http://localhost").pathname);
+  const file = path.resolve(root, "." + pathname + (pathname.endsWith("/") ? "index.html" : ""));
+  if (!file.startsWith(root + path.sep)) { res.writeHead(403).end(); return; }
+  fs.readFile(file, (err, data) => {
+    if (err) { res.writeHead(404).end(); return; }
+    res.writeHead(200, { "Content-Type": mime[path.extname(file)] || "application/octet-stream" });
+    res.end(data);
+  });
+});
+
+async function run() {
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const origin = "http://127.0.0.1:" + server.address().port;
+  const browser = await chromium.launch({ headless: true });
+  const url = origin + "/development/flow/";
+  try {
+    for (const viewport of [{ width: 1280, height: 800 }, { width: 390, height: 844 }]) {
+      const context = await browser.newContext({ viewport });
+      await context.route("**/*", (route) =>
+        new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
+      const page = await context.newPage();
+      const errors = [];
+      page.on("pageerror", (error) => errors.push(error.message));
+      await page.goto(url);
+      await page.locator("html.flow-js").waitFor();
+      assert.equal(await page.locator("[data-flow-chart]:visible").count(), 8);
+      assert.equal(await page.locator(".flow-range-daily:visible .flow-card").count(), 6);
+      await page.getByLabel("All history").check();
+      assert.equal(await page.locator(".flow-range-history:visible .flow-card").count(), 6);
+      assert.equal(await page.locator(".flow-range-daily:visible").count(), 0);
+      const chart = page.locator("[data-flow-chart]:visible").first();
+      await chart.focus();
+      await page.keyboard.press("Home");
+      await page.keyboard.press("ArrowRight");
+      assert.equal(await page.locator(".flow-crosshair.is-selected").count(), 8);
+      assert.match(await chart.locator(".flow-inspect").innerText(), / · /);
+      await page.getByRole("button", { name: "Clear date selection" }).click();
+      assert.equal(await page.locator(".flow-crosshair.is-selected").count(), 0);
+      await page.getByLabel("Last 90 days").check();
+      const eventLink = page.locator(".flow-range-daily:visible a.flow-event-link").first();
+      if (await eventLink.count()) {
+        const target = (await eventLink.getAttribute("href")).slice(1);
+        await eventLink.click();
+        assert.equal(await page.locator("#" + target).evaluate((el) => el.open), true);
+        assert.equal(await page.locator(".flow-crosshair.is-selected").count(), 8);
+      }
+      const bounds = await chart.locator("svg").first().boundingBox();
+      assert.ok(bounds && bounds.width <= viewport.width, "chart fits the viewport");
+      fs.mkdirSync("flow-preview", { recursive: true });
+      await page.goto(url);
+      await page.locator("html.flow-js").waitFor();
+      await page.screenshot({ path: "flow-preview/" + (viewport.width > 700 ? "desktop" : "mobile") + ".png" });
+      const dark = await page.locator(".flow-card").first().evaluate((el) => getComputedStyle(el).backgroundColor);
+      await page.evaluate(() => { document.body.dataset.mdColorScheme = "default"; });
+      const light = await page.locator(".flow-card").first().evaluate((el) => getComputedStyle(el).backgroundColor);
+      assert.notEqual(dark, light, "light and dark chart palettes differ");
+      await page.screenshot({ path: "flow-preview/" + (viewport.width > 700 ? "desktop" : "mobile") + "-light.png" });
+      assert.deepEqual(errors, []);
+      await context.close();
+    }
+    const staticContext = await browser.newContext({ javaScriptEnabled: false });
+    await staticContext.route("**/*", (route) =>
+      new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
+    const staticPage = await staticContext.newPage();
+    await staticPage.goto(url);
+    assert.equal(await staticPage.locator("[data-flow-chart]:visible").count(), 8);
+    await staticPage.getByLabel("All history").check();
+    assert.equal(await staticPage.locator(".flow-range-history:visible [data-flow-chart]").count(), 8);
+    await staticContext.close();
+  } finally {
+    await browser.close();
+    server.close();
+  }
+}
+
+run().catch((error) => { console.error(error); server.close(); process.exitCode = 1; });

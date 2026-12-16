@@ -91,6 +91,9 @@ exclude_docs: |
 extra_css:
   - assets/stylesheets/extra.css
 
+extra_javascript:
+  - assets/javascripts/development-flow.js
+
 markdown_extensions:
   - abbr
   - admonition

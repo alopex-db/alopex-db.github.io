@@ -1054,6 +1054,10 @@ def _slugify(text):
     return slug or "chart"
 
 
+def _event_anchor(event):
+    return f"flow-event-{_slugify(event['kind'])}-{int(event['number'])}"
+
+
 def _fmt_value(val, unit_suffix=""):
     if abs(val - round(val)) < 1e-6:
         core = f"{int(round(val))}"
@@ -1064,7 +1068,10 @@ def _fmt_value(val, unit_suffix=""):
     return f"{core}{unit_suffix}"
 
 
-def _render_legend_swatch(idx, color, dash):
+def _render_legend_swatch(idx, color, dash, chart_kind="line"):
+    if chart_kind == "bars":
+        return (f'<svg width="20" height="12" viewBox="0 0 20 12" aria-hidden="true">'
+                f'<rect x="5" y="1" width="10" height="10" fill="{color}"/></svg>')
     dash_attr = f' stroke-dasharray="{dash}"' if dash else ""
     sw = f'<line x1="0" y1="6" x2="20" y2="6" stroke="{color}" stroke-width="2.2"{dash_attr}/>'
     shape_idx = idx % 3
@@ -1108,7 +1115,10 @@ def _latest_summary_parts(buckets, series_list, unit_suffix=""):
                     latest_date = d_lbl
                 parts.append((s["name"], pt["value"], d_lbl))
                 break
-    return latest_date, [f"{name} {_fmt_value(val, unit_suffix)}" for name, val, _ in parts]
+    return latest_date, [
+        f"{name} {_fmt_value(val, unit_suffix)}" + (f" ({day})" if day != latest_date else "")
+        for name, val, day in parts
+    ]
 
 
 def render_svg(
@@ -1122,6 +1132,8 @@ def render_svg(
     chart_id=None,
     band_pair=None,
     unit_suffix="",
+    interactive=False,
+    chart_kind="line",
 ):
     """Render a Chartability/WAI-ARIA accessible, colorblind-safe inline SVG chart."""
     width = 660
@@ -1189,7 +1201,8 @@ def render_svg(
     desc_text = " ".join(desc_bits)
 
     svg = [
-        f'<svg viewBox="0 0 {width} {height}" role="graphics-document" aria-roledescription="line chart" '
+        f'<svg viewBox="0 0 {width} {height}" role="graphics-document" '
+        f'aria-roledescription="{"grouped bar" if chart_kind == "bars" else "line"} chart" '
         f'aria-labelledby="{esc(title_id, quote=True)}" aria-describedby="{esc(desc_id, quote=True)}" '
         'xmlns="http://www.w3.org/2000/svg">',
         f'<title id="{esc(title_id, quote=True)}">{esc(title)}</title>',
@@ -1265,8 +1278,9 @@ def render_svg(
             f'<line x1="{x_ev:.1f}" y1="{pad_top}" x2="{x_ev:.1f}" '
             f'y2="{pad_top + plot_h}" stroke="var(--flow-event)" stroke-width="1" stroke-dasharray="4 3"/>'
         )
+        target = f"#{_event_anchor(ev)}" if interactive else ev["url"]
         svg.append(
-            f'<a href="{esc(ev["url"], quote=True)}" class="flow-event-link">'
+            f'<a href="{esc(target, quote=True)}" class="flow-event-link">'
             f"<title>{esc(ev_tip)}</title>"
             f'<text x="{x_ev:.1f}" y="{label_y:.1f}" text-anchor="middle" '
             f'fill="var(--flow-event)" font-size="11" font-weight="600">#{ev["number"]}</text></a>'
@@ -1277,6 +1291,8 @@ def render_svg(
             f'<text x="{pad_left + plot_w / 2:.1f}" y="{pad_top + plot_h / 2:.1f}" '
             'text-anchor="middle" fill="var(--flow-muted)" font-size="13">No data available</text>'
         )
+        if interactive:
+            svg.append('<line class="flow-crosshair" x1="48" x2="48" y1="36" y2="221"/>')
         svg.append("</svg>")
         return "\n".join(svg), [ev for _, ev in in_range_events]
 
@@ -1354,7 +1370,7 @@ def render_svg(
         last_val = None
         for idx, pt in enumerate(pts):
             if pt is None or pt.get("value") is None:
-                if len(run) >= 2:
+                if len(run) >= 2 and chart_kind != "bars":
                     coord = " ".join(f"{x:.1f},{y:.1f}" for x, y in run)
                     svg.append(
                         f'<polyline fill="none" stroke="{color}" stroke-width="var(--flow-stroke-width, 2)"'
@@ -1367,7 +1383,7 @@ def render_svg(
             run.append((x, y))
             last_pt = (x, y)
             last_val = pt["value"]
-        if len(run) >= 2:
+        if len(run) >= 2 and chart_kind != "bars":
             coord = " ".join(f"{x:.1f},{y:.1f}" for x, y in run)
             svg.append(
                 f'<polyline fill="none" stroke="{color}" stroke-width="var(--flow-stroke-width, 2)"'
@@ -1380,7 +1396,18 @@ def render_svg(
             x = _bucket_x(idx, n, pad_left, plot_w)
             y = map_y(pt["value"])
             tip = pt.get("title") or f"{series['name']} on {buckets[idx]['start']}: {pt['value']}"
-            svg.append(_render_point_marker(idx_s, x, y, color, esc(tip)))
+            if chart_kind == "bars":
+                bar_w = min(12, (plot_w / max(1, n - 1)) * 0.75 / max(1, len(series_list)))
+                group_w = bar_w * len(series_list)
+                left = min(pad_left + plot_w - group_w, max(pad_left, x - group_w / 2))
+                bx = left + idx_s * bar_w
+                svg.append(
+                    f'<rect x="{bx:.1f}" y="{y:.1f}" width="{bar_w:.1f}" '
+                    f'height="{max(0, pad_top + plot_h - y):.1f}" fill="{color}">'
+                    f'<title>{esc(tip)}</title></rect>'
+                )
+            else:
+                svg.append(_render_point_marker(idx_s, x, y, color, esc(tip)))
         svg.append("</g>")
 
         if last_pt is not None:
@@ -1400,6 +1427,8 @@ def render_svg(
             f'fill="{color}" font-size="12" font-weight="600">{esc(name)}</text>'
         )
 
+    if interactive:
+        svg.append('<line class="flow-crosshair" x1="48" x2="48" y1="36" y2="221"/>')
     svg.append("</svg>")
     return "\n".join(svg), [ev for _, ev in in_range_events]
 
@@ -1415,6 +1444,8 @@ def _render_chart_figure(
     chart_id=None,
     band_pair=None,
     unit_suffix="",
+    interactive=False,
+    chart_kind="line",
 ):
     esc = html.escape
     svg_html, in_range = render_svg(
@@ -1428,6 +1459,8 @@ def _render_chart_figure(
         chart_id=chart_id,
         band_pair=band_pair,
         unit_suffix=unit_suffix,
+        interactive=interactive,
+        chart_kind=chart_kind,
     )
     latest_date, latest_strs = _latest_summary_parts(buckets, series_list, unit_suffix=unit_suffix)
     mode_lbl = "weekly" if is_weekly else "daily"
@@ -1440,8 +1473,23 @@ def _render_chart_figure(
     else:
         cap_text = f"No observations · {span_lbl}"
 
+    if interactive:
+        points = [
+            [bucket["start"], bucket["end"], [
+                (series["points"][idx] or {}).get("title", f"{series['name']}: no data")
+                for series in series_list
+            ]]
+            for idx, bucket in enumerate(buckets)
+        ]
+        payload = esc(json.dumps(points, separators=(",", ":")), quote=True)
+        figure = (
+            f'<figure class="flow-chart" data-flow-chart="{esc(title, quote=True)}" '
+            f'data-flow-points="{payload}">'
+        )
+    else:
+        figure = '<figure class="flow-chart">'
     parts = [
-        '<figure class="flow-chart">',
+        figure,
         f'<figcaption class="flow-caption">{esc(cap_text)}</figcaption>',
         svg_html,
     ]
@@ -1449,7 +1497,7 @@ def _render_chart_figure(
         items = []
         for idx, s in enumerate(series_list):
             color, dash = SERIES_STYLES[idx % len(SERIES_STYLES)]
-            swatch = _render_legend_swatch(idx, color, dash)
+            swatch = _render_legend_swatch(idx, color, dash, chart_kind)
             items.append(f'<span class="flow-legend-item">{swatch} {esc(s["name"])}</span>')
         parts.append('<div class="flow-legend">' + "".join(items) + "</div>")
     if in_range:
@@ -1460,13 +1508,16 @@ def _render_chart_figure(
             if key in seen:
                 continue
             seen.add(key)
+            target = f"#{_event_anchor(ev)}" if interactive else ev["url"]
             links.append(
-                f'<a href="{esc(ev["url"], quote=True)}">#{ev["number"]}</a> '
+                f'<a href="{esc(target, quote=True)}">#{ev["number"]}</a> '
                 f"({esc(ev['landing_date'])})"
             )
         parts.append('<div class="flow-events-legend">Flow improvements: ' + ", ".join(links) + "</div>")
     if gap_note:
         parts.append(f'<p class="flow-gap-note">{esc(gap_note)}</p>')
+    if interactive:
+        parts.append('<p class="flow-inspect" aria-hidden="true">Point to the chart or use the arrow keys to compare dates.</p>')
     parts.append("</figure>")
     return "\n".join(parts)
 
@@ -1503,45 +1554,49 @@ def _emit_tabbed_chart(
     gap_reason,
     band_pair=None,
     unit_suffix="",
+    show_events=False,
+    chart_kind="line",
 ):
     lines.append(f"### {heading}")
     lines.append("")
     base_id = f"flow-{_slugify(heading)}"
     daily_gap = _gap_note_for_series(daily_buckets, daily_series, gap_reason)
     weekly_gap = _gap_note_for_series(weekly_buckets, weekly_series, gap_reason)
-    lines.append('=== "Last 90 days"')
-    lines.append("")
     fig90 = _render_chart_figure(
         title,
         y_label,
         daily_buckets,
         daily_series,
-        events,
+        events if show_events else (),
         is_weekly=False,
         gap_note=daily_gap,
         chart_id=f"{base_id}-90d",
         band_pair=band_pair,
         unit_suffix=unit_suffix,
+        interactive=True,
+        chart_kind=chart_kind,
     )
-    for ln in fig90.splitlines():
-        lines.append("    " + ln)
-    lines.append("")
-    lines.append('=== "All history"')
+    lines.append('<div class="flow-range-daily">')
+    lines.extend(fig90.splitlines())
+    lines.append("</div>")
     lines.append("")
     fig_all = _render_chart_figure(
         title,
         y_label,
         weekly_buckets,
         weekly_series,
-        events,
+        events if show_events else (),
         is_weekly=True,
         gap_note=weekly_gap,
         chart_id=f"{base_id}-all",
         band_pair=band_pair,
         unit_suffix=unit_suffix,
+        interactive=True,
+        chart_kind=chart_kind,
     )
-    for ln in fig_all.splitlines():
-        lines.append("    " + ln)
+    lines.append('<div class="flow-range-history">')
+    lines.extend(fig_all.splitlines())
+    lines.append("</div>")
     lines.append("")
 
 
@@ -1582,6 +1637,176 @@ def _before_after_cell(daily_by_date, landing_date_str, latest_date_str, metric_
     ]
     after_str = f"{median(after_vals):.{decimals}f} ({len(after_vals)}d)" if after_vals else "— (0d)"
     return f"{before_str} → {after_str}"
+
+
+def _event_comparisons(daily_by_date, events):
+    """Render accessible before/after bars using the same daily medians as the table."""
+    if not events:
+        return []
+    latest = date.fromisoformat(max(daily_by_date)) if daily_by_date else None
+    metrics = [
+        ("Core runs/day", "core_runs", ""),
+        ("Core job-hours/day", "core_job_hours", " h"),
+        *[(f"{label} wait", f"wait:{label}", " h") for label in RUNNER_LABELS],
+        ("Open-to-merge", "open_to_merge", " h"),
+    ]
+    lines = ['<div class="flow-event-list">']
+    for event in sorted(events, key=lambda e: e["landing_date"], reverse=True):
+        landed = date.fromisoformat(event["landing_date"])
+        elapsed = max(0, min(14, (latest - landed).days)) if latest else 0
+        before = [(landed - timedelta(days=n)).isoformat() for n in range(14, 0, -1)]
+        after = [(landed + timedelta(days=n)).isoformat() for n in range(1, elapsed + 1)]
+        overlaps = [
+            other for other in events
+            if (other["kind"], other["number"]) != (event["kind"], event["number"])
+            and abs((date.fromisoformat(other["landing_date"]) - landed).days) <= 14
+        ]
+        lines.extend([
+            f'<details class="flow-event" id="{_event_anchor(event)}" data-flow-event-date="{landed}">',
+            f'<summary>#{int(event["number"])} · {html.escape(event["title"])} · {landed}</summary>',
+            f'<p><a href="{html.escape(event["url"], quote=True)}">Open original event</a> · '
+            f'14 days on each side, excluding {landed}.</p>',
+        ])
+        if elapsed < 14:
+            lines.append(f'<p class="flow-gap-note">After window is still collecting ({elapsed}/14 days).</p>')
+        if overlaps:
+            links = ", ".join(
+                f'<a href="#{_event_anchor(e)}">#{int(e["number"])}</a>' for e in overlaps
+            )
+            lines.append(f'<p class="flow-gap-note">Overlapping events within 14 days · {links}</p>')
+        lines.append('<div class="flow-comparisons">')
+        for label, key, unit in metrics:
+            samples = [
+                [v for d in window if d in daily_by_date
+                 and (v := _daily_metric_for_event(daily_by_date[d], key)) is not None]
+                for window in (before, after)
+            ]
+            vals = [median(s) if s else None for s in samples]
+            scale = max((v for v in vals if v is not None), default=0) or 1
+            lines.append(f'<div class="flow-comparison"><strong>{html.escape(label)}</strong>')
+            for side, val, sample in zip(("Before", "After"), vals, samples):
+                width = 100 * val / scale if val is not None else 0
+                value = f"{val:.1f}{unit} ({len(sample)}d)" if val is not None else "No data (0d)"
+                lines.append(
+                    f'<div class="flow-bar-row"><span>{side}</span>'
+                    f'<span class="flow-bar-track" aria-hidden="true"><span class="flow-bar" '
+                    f'style="width:{width:.2f}%"></span></span><span>{html.escape(value)}</span></div>'
+                )
+            lines.append('</div>')
+        lines.extend(['</div>', '</details>'])
+    return lines + ['</div>', '']
+
+
+def _sparkline(values):
+    """A small, gap-preserving trend for the overview cards."""
+    top = max((v for v in values if v is not None), default=0) or 1
+    runs, run = [], []
+    for i, value in enumerate(values):
+        if value is None:
+            if run:
+                runs.append(run)
+                run = []
+            continue
+        x = 2 + 156 * i / max(1, len(values) - 1)
+        run.append((x, 34 - 30 * value / top))
+    if run:
+        runs.append(run)
+    shapes = []
+    for run in runs:
+        if len(run) == 1:
+            x, y = run[0]
+            shapes.append(f'<circle cx="{x:.1f}" cy="{y:.1f}" r="2"/>')
+        else:
+            points = " ".join(f"{x:.1f},{y:.1f}" for x, y in run)
+            shapes.append(f'<polyline points="{points}"/>')
+    return ('<svg class="flow-sparkline" viewBox="0 0 160 38" aria-hidden="true">'
+            + "".join(shapes) + '</svg>')
+
+
+def _overview(daily_by_date, daily_dates, weeks):
+    """Render the same measures in the selected daily or weekly view."""
+    metrics = [
+        ("Open PRs", "", lambda r: (r.get("pr") or {}).get("open_eod"),
+         lambda w: w["open_eod"]),
+        ("Merge time · median", " h",
+         lambda r: latency_stats((r.get("pr") or {}).get("open_to_merge_hours") or [])[0],
+         lambda w: w["otm_median"]),
+        ("Core CI · job-hours/day", " h", lambda r: (r.get("ci_jobs") or {}).get("core_job_hours"),
+         lambda w: w["core_job_hours"]),
+    ]
+    for label in RUNNER_LABELS:
+        metrics.append((
+            f"{label} · wait median", " h",
+            lambda r, lbl=label: latency_stats(
+                ((((r.get("native_wait") or {}).get("by_runner") or {}).get(lbl) or {}).get("allocated_hours")) or []
+            )[0],
+            lambda w, lbl=label: w["runners"][lbl]["median"],
+        ))
+
+    def number(value, unit):
+        if value is None:
+            return "—"
+        return f"{value:,.2f}{unit}".replace(".00", "")
+
+    def cards(values_by_metric, period, compare):
+        result = ['<div class="flow-cards">']
+        for (label, unit, _, _), values in zip(metrics, values_by_metric):
+            latest = values[-1] if values else None
+            previous = values[-2] if len(values) > 1 and compare else None
+            change = "No comparable previous period"
+            if latest is not None and previous is not None:
+                delta = latest - previous
+                sign = "+" if delta > 0 else "−" if delta < 0 else ""
+                change = f"{sign}{number(abs(delta), unit)} vs previous {period}"
+            result.append(
+                '<div class="flow-card">'
+                f'<div class="flow-card-label">{html.escape(label)}</div>'
+                f'<div class="flow-card-value">{html.escape(number(latest, unit))}</div>'
+                f'{_sparkline(values)}'
+                f'<div class="flow-card-change">{html.escape(change)}</div></div>'
+            )
+        return result + ["</div>"]
+
+    daily_values = [
+        [daily(daily_by_date.get(d) or {}) for d in daily_dates]
+        for _, _, daily, _ in metrics
+    ]
+    weekly_values = [[weekly(w) for w in weeks] for _, _, _, weekly in metrics]
+    last_date = daily_dates[-1] if daily_dates else None
+    complete_weeks = (
+        len(weeks) > 1 and last_date is not None
+        and all(
+            w["end"] <= last_date and len(_date_range(w["start"], w["end"])) == 7
+            and all(d in daily_by_date for d in _date_range(w["start"], w["end"]))
+            for w in weeks[-2:]
+        )
+    )
+    daily_label = f"Latest complete UTC day · {last_date}" if last_date else "No daily observations"
+    if weeks:
+        last_week = weeks[-1]
+        suffix = f" · partial through {last_date}" if last_date < last_week["end"] else ""
+        weekly_label = f"Latest ISO week · {last_week['start']}{suffix}"
+    else:
+        weekly_label = "No weekly observations"
+    lines = [
+        "## Overview", "",
+        '<fieldset class="flow-range-control"><legend>Chart period</legend>',
+        '<label><input type="radio" name="flow-range" id="flow-range-daily" checked> Last 90 days</label>',
+        '<label><input type="radio" name="flow-range" id="flow-range-history"> All history</label>',
+        '</fieldset>', "",
+        '<div class="flow-range-daily">',
+        f'<p class="flow-period-label">{html.escape(daily_label)}</p>',
+        *cards(daily_values, "day", True),
+        '</div>',
+        '<div class="flow-range-history">',
+        f'<p class="flow-period-label">{html.escape(weekly_label)} · rates are daily averages; backlog is the last value; latency and waits use pooled samples.</p>',
+        *cards(weekly_values, "week", complete_weeks),
+        '</div>',
+        '<p class="flow-help">Focus a chart and use the arrow keys, or point at a date, to compare the same period across charts.</p>',
+        '<button type="button" class="flow-clear">Clear date selection</button>',
+        '<p class="flow-live" role="status" aria-live="polite"></p>', "",
+    ]
+    return lines
 
 
 def render_from_store(daily_by_date, observations, events, now=None):
@@ -1629,7 +1854,8 @@ def render_from_store(daily_by_date, observations, events, now=None):
         daily_dates = []
     daily_buckets = [{"start": d, "end": d} for d in daily_dates]
     weeks = _aggregate_weeks(daily_by_date)
-    weekly_buckets = [{"start": w["start"], "end": w["end"]} for w in weeks]
+    weekly_buckets = [{"start": w["start"], "end": min(w["end"], dates[-1])} for w in weeks]
+    lines[2:2] = _overview(daily_by_date, daily_dates, weeks)
 
     def d_point(d, val, label, unit="", extra=""):
         if val is None:
@@ -1673,6 +1899,8 @@ def render_from_store(daily_by_date, observations, events, now=None):
         ],
         events=events,
         gap_reason="PR history is missing",
+        show_events=True,
+        chart_kind="bars",
     )
     _emit_tabbed_chart(
         lines,
@@ -1932,7 +2160,6 @@ def render_from_store(daily_by_date, observations, events, now=None):
         )
     lines.append("")
 
-    lines.extend(["### Queue time by CI run creation date", ""])
     _emit_tabbed_chart(
         lines,
         heading="Finished native build wait job-hours per day",
@@ -1980,6 +2207,7 @@ def render_from_store(daily_by_date, observations, events, now=None):
         "not proof of cause. Traffic changes or overlapping improvements in the same window can affect the numbers.",
         "",
     ])
+    lines.extend(_event_comparisons(daily_by_date, events))
     if not events:
         lines.append("No landed `development-process` events recorded yet.")
     else:

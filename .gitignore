@@ -9,6 +9,8 @@ __pycache__/
 .venv/
 venv/
 ENV/
+node_modules/
+flow-preview/
 
 # IDE
 .idea/

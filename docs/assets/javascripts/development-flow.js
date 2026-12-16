@@ -1,0 +1,141 @@
+// Progressive enhancement for the statically rendered development flow charts.
+(function () {
+  "use strict";
+
+  function init() {
+    const control = document.querySelector(".flow-range-control");
+    if (!control) return;
+    const charts = Array.from(document.querySelectorAll("[data-flow-chart]"));
+    const points = new WeakMap();
+    const live = document.querySelector(".flow-live");
+    let selectedDate = null;
+
+    charts.forEach(function (chart) {
+      try {
+        points.set(chart, JSON.parse(chart.dataset.flowPoints));
+        chart.tabIndex = 0;
+        chart.setAttribute("aria-label", chart.dataset.flowChart + ". Use left and right arrow keys to compare dates.");
+      } catch (_) {
+        points.set(chart, []);
+      }
+    });
+
+    function visibleCharts() {
+      return charts.filter(function (chart) { return chart.getClientRects().length > 0; });
+    }
+
+    function indexForDate(data, day) {
+      return data.findIndex(function (point) { return point[0] <= day && day <= point[1]; });
+    }
+
+    function showDate(day, announce, source) {
+      selectedDate = day;
+      let message = "";
+      visibleCharts().forEach(function (chart) {
+        const data = points.get(chart) || [];
+        const index = indexForDate(data, day);
+        const line = chart.querySelector(".flow-crosshair");
+        const output = chart.querySelector(".flow-inspect");
+        if (index < 0 || !line) {
+          if (line) line.classList.remove("is-selected");
+          if (output) output.textContent = "No data for the selected date.";
+          return;
+        }
+        // These coordinates match the plot area in render_svg's 660 × 255 viewBox.
+        const x = data.length <= 1 ? 275 : 48 + 454 * index / (data.length - 1);
+        line.setAttribute("x1", x);
+        line.setAttribute("x2", x);
+        line.classList.add("is-selected");
+        const point = data[index];
+        const period = point[0] === point[1] ? point[0] : point[0] + " – " + point[1];
+        const text = period + " · " + point[2].join(" · ");
+        if (output) output.textContent = text;
+        if (chart === source) message = chart.dataset.flowChart + ": " + text;
+      });
+      if (announce && live) live.textContent = message || "Selected " + day;
+    }
+
+    function clear() {
+      selectedDate = null;
+      charts.forEach(function (chart) {
+        const line = chart.querySelector(".flow-crosshair");
+        const output = chart.querySelector(".flow-inspect");
+        if (line) line.classList.remove("is-selected");
+        if (output) output.textContent = "Point to the chart or use the arrow keys to compare dates.";
+      });
+      if (live) live.textContent = "Date selection cleared.";
+    }
+
+    charts.forEach(function (chart) {
+      const svg = chart.querySelector(":scope > svg");
+      function selectAt(event) {
+        const matrix = svg.getScreenCTM();
+        const data = points.get(chart) || [];
+        if (!matrix || !data.length) return;
+        const point = svg.createSVGPoint();
+        point.x = event.clientX;
+        point.y = event.clientY;
+        const position = point.matrixTransform(matrix.inverse());
+        if (position.x < 48 || position.x > 502 || position.y < 36 || position.y > 221) return;
+        const index = Math.round((position.x - 48) / 454 * (data.length - 1));
+        showDate(data[index][0], false, chart);
+      }
+      if (svg) {
+        svg.addEventListener("pointermove", function (event) {
+          if (event.pointerType !== "touch") selectAt(event);
+        });
+        svg.addEventListener("click", function (event) {
+          if (!event.target.closest("a")) selectAt(event);
+        });
+      }
+      chart.addEventListener("keydown", function (event) {
+        if (event.target !== chart || !["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
+        const data = points.get(chart) || [];
+        if (!data.length) return;
+        event.preventDefault();
+        let index = selectedDate ? indexForDate(data, selectedDate) : data.length - 1;
+        if (index < 0) index = data.length - 1;
+        if (event.key === "Home") index = 0;
+        else if (event.key === "End") index = data.length - 1;
+        else index = Math.max(0, Math.min(data.length - 1, index + (event.key === "ArrowLeft" ? -1 : 1)));
+        showDate(data[index][0], true, chart);
+      });
+    });
+
+    control.addEventListener("change", function () {
+      clear();
+      if (live) live.textContent = "Chart period changed.";
+    });
+    const reset = document.querySelector(".flow-clear");
+    if (reset) reset.addEventListener("click", clear);
+
+    function openEventFromHash() {
+      if (!location.hash.startsWith("#flow-event-")) return;
+      const target = document.getElementById(location.hash.slice(1));
+      if (target && target.matches("details[data-flow-event-date]")) {
+        target.open = true;
+        showDate(target.dataset.flowEventDate, false);
+      }
+    }
+    document.addEventListener("click", function (event) {
+      const link = event.target.closest('a[href^="#flow-event-"]');
+      if (!link) return;
+      const target = document.getElementById(link.getAttribute("href").slice(1));
+      if (target && target.matches("details[data-flow-event-date]")) {
+        target.open = true;
+        showDate(target.dataset.flowEventDate, false);
+      }
+    });
+    document.querySelectorAll("details[data-flow-event-date]").forEach(function (detail) {
+      detail.addEventListener("toggle", function () {
+        if (detail.open) showDate(detail.dataset.flowEventDate, false);
+      });
+    });
+    window.addEventListener("hashchange", openEventFromHash);
+    document.documentElement.classList.add("flow-js");
+    openEventFromHash();
+  }
+
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init);
+  else init();
+}());
