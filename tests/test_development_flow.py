@@ -682,3 +682,4 @@ class FlowTests(unittest.TestCase):
         self.assertIn("contents: write", wf)
         self.assertIn("contents: read", wf)
         self.assertIn("render --data-dir .flow-data", wf)
+        self.assertIn("if: always() && !cancelled() && needs.build.result == 'success'", wf)
