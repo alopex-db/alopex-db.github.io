@@ -1069,6 +1069,8 @@ def _aggregate_weeks(daily_by_date):
 
         otm_samples = pooled_samples(lambda r: (r.get("pr") or {}).get("open_to_merge_hours"))
         otm_med, otm_p90 = latency_stats(otm_samples)
+        wait_samples = pooled_samples(_allocated_wait_samples)
+        wait_median, wait_p90 = latency_stats(wait_samples)
 
         runner_stats = {}
         for label in RUNNER_LABELS:
@@ -1112,6 +1114,9 @@ def _aggregate_weeks(daily_by_date):
             "otm_median": otm_med,
             "otm_p90": otm_p90,
             "otm_n": len(otm_samples),
+            "wait_median": wait_median,
+            "wait_p90": wait_p90,
+            "wait_n": len(wait_samples),
             "core_runs": core_runs_v,
             "core_runs_meta": core_runs_meta,
             "failed_core_runs": failed_v,
@@ -1624,6 +1629,14 @@ def _chart_comparison(point):
             "beforeN": before_n, "afterN": after_n}
 
 
+def _chart_acceleration_comparison(point):
+    if not point or "acceleration_comparison" not in point:
+        return None
+    previous, current, counts, unit = point["acceleration_comparison"]
+    return {"previous": _chart_value(previous, unit, signed=True),
+            "current": _chart_value(current, unit, signed=True), "counts": counts}
+
+
 def _render_chart_figure(
     title,
     y_label,
@@ -1682,6 +1695,11 @@ def _render_chart_figure(
             if comparison:
                 caption.append(f'<span class="flow-delta-context">{esc(comparison["before"])} → '
                                f'{esc(comparison["after"])} · n={comparison["beforeN"]}→{comparison["afterN"]}</span>')
+            acceleration = _chart_acceleration_comparison(pt)
+            if acceleration:
+                counts_text = "→".join(map(str, acceleration["counts"]))
+                caption.append(f'<span class="flow-delta-context">Δ {esc(acceleration["previous"])} → '
+                               f'{esc(acceleration["current"])} · n={counts_text}</span>')
         if shared_n is not None:
             caption.append(f'<span class="flow-inspect-n">n={shared_n}</span>')
         if shared_days is not None and shared_days < 7:
@@ -1698,7 +1716,9 @@ def _render_chart_figure(
                           if (pt := series["points"][idx]) is not None and pt.get("value") is not None else None,
                  "n": pt.get("sample_n") if pt else None,
                  "days": pt.get("coverage_days") if pt else None,
-                 **({"comparison": _chart_comparison(pt)} if pt and "comparison" in pt else {})}
+                 **({"comparison": _chart_comparison(pt)} if pt and "comparison" in pt else {}),
+                 **({"accelerationComparison": _chart_acceleration_comparison(pt)}
+                    if pt and "acceleration_comparison" in pt else {})}
                 for series in series_list
             ]]
             for idx, bucket in enumerate(buckets)
@@ -1824,6 +1844,12 @@ def _emit_tabbed_chart(
     lines.extend(["</section>", ""])
 
 
+def _allocated_wait_samples(row):
+    """Pool allocated build waits across runner labels, one sample per build."""
+    runners = (row.get("native_wait") or {}).get("by_runner") or {}
+    return [value for runner in runners.values() for value in (runner.get("allocated_hours") or [])]
+
+
 def _daily_metric_for_event(row, metric_key):
     if metric_key == "core_hours_per_run":
         return _core_hours_per_run(row)
@@ -1833,6 +1859,9 @@ def _daily_metric_for_event(row, metric_key):
         return (row.get("ci_jobs") or {}).get("core_job_hours")
     if metric_key == "open_to_merge":
         samples = (row.get("pr") or {}).get("open_to_merge_hours") or []
+        return median(samples) if samples else None
+    if metric_key == "wait":
+        samples = _allocated_wait_samples(row)
         return median(samples) if samples else None
     if metric_key.startswith("wait:"):
         runner = metric_key.split(":", 1)[1]
@@ -1873,7 +1902,7 @@ def _event_comparisons(daily_by_date, events):
     metrics = [
         ("Open-to-merge", "open_to_merge", " h"),
         ("Core job-hours/run", "core_hours_per_run", " h/run"),
-        *[(f"{label} wait", f"wait:{label}", " h") for label in RUNNER_LABELS],
+        ("Runner wait", "wait", " h"),
         ("Core runs/day · workload context", "core_runs", ""),
     ]
     ordered = sorted(events, key=lambda e: e["landing_date"], reverse=True)
@@ -1914,7 +1943,7 @@ def _event_comparisons(daily_by_date, events):
             vals = [median(s) if s else None for s in samples]
             scale = max((v for v in vals if v is not None), default=0) or 1
             factor, display_unit = 1, unit
-            if (key == "open_to_merge" or key.startswith("wait:")) and 0 < scale < 1:
+            if (key in ("open_to_merge", "wait") or key.startswith("wait:")) and 0 < scale < 1:
                 factor, display_unit = (60, " min") if scale >= 1 / 60 else (3600, " s")
             if key == "core_hours_per_run" and 0 < scale < 1:
                 factor, display_unit = (60, " min/run") if scale >= 1 / 60 else (3600, " s/run")
@@ -1987,13 +2016,15 @@ def _quality_value(rows, metric):
     for row in rows:
         if metric == "merge":
             values = (row.get("pr") or {}).get("open_to_merge_hours") or []
+        elif metric == "wait":
+            values = _allocated_wait_samples(row)
         elif metric.startswith("wait:"):
             runner = metric.split(":", 1)[1]
             values = ((((row.get("native_wait") or {}).get("by_runner") or {}).get(runner) or {})
                       .get("allocated_hours") or [])
         else:
             values = []
-        if metric == "merge" or metric.startswith("wait:"):
+        if metric in ("merge", "wait") or metric.startswith("wait:"):
             if values:
                 samples.extend(values)
                 days += 1
@@ -2025,7 +2056,7 @@ def _daily_improvement(daily_by_date, daily_dates, events):
         ("Open-to-merge median", "merge", "h", "h"),
         ("CI effort per run", "ci", "h/run", "h/run"),
         ("CI failure rate", "failure", "pp", "%"),
-        *[(f"Runner wait · {runner}", f"wait:{runner}", "h", "h") for runner in RUNNER_LABELS],
+        ("Runner wait median", "wait", "h", "h"),
     ]
     lines = [
         '<div class="flow-daily-improvement" markdown="1">', "",
@@ -2036,17 +2067,32 @@ def _daily_improvement(daily_by_date, daily_dates, events):
     buckets = [{"start": d, "end": d} for d in daily_dates]
     for label, metric, unit, value_unit in metrics:
         points = []
+        acceleration_points = []
         for day in daily_dates:
-            prev = (date.fromisoformat(day) - timedelta(days=1)).isoformat()
+            current_day = date.fromisoformat(day)
+            prev = (current_day - timedelta(days=1)).isoformat()
+            older = (current_day - timedelta(days=2)).isoformat()
+            earlier = _quality_value([daily_by_date.get(older, {})], metric)
             before = _quality_value([daily_by_date.get(prev, {})], metric)
             after = _quality_value([daily_by_date.get(day, {})], metric)
             if before is None or after is None:
                 points.append(None)
+                acceleration_points.append(None)
                 continue
+            change = before[0] - after[0]
             points.append({
-                "value": before[0] - after[0],
+                "value": change,
                 "comparison": [before[0], after[0], before[1], after[1], value_unit],
             })
+            if earlier is None:
+                acceleration_points.append(None)
+            else:
+                previous_change = earlier[0] - before[0]
+                acceleration_points.append({
+                    "value": change - previous_change,
+                    "acceleration_comparison": [previous_change, change,
+                                                [earlier[1], before[1], after[1]], unit + "/day"],
+                })
         figure = _render_chart_figure(
             f"Daily change · {label}", f"Improvement / {unit}", buckets,
             [{"name": "Δ", "points": points}], events, interactive=True,
@@ -2054,8 +2100,17 @@ def _daily_improvement(daily_by_date, daily_dates, events):
             gap_note="A day needs observations on both it and the preceding UTC day."
                      if any(p is None for p in points) else None,
         )
+        acceleration_figure = _render_chart_figure(
+            f"Acceleration · {label}", f"Acceleration / {unit}/day²", buckets,
+            [{"name": "Δ²", "points": acceleration_points}], events, interactive=True,
+            chart_id=f"flow-acceleration-{_slugify(metric)}", unit_suffix=unit + "/day²", chart_kind="delta",
+            gap_note="Acceleration needs three consecutive UTC days with observations."
+                     if any(p is None for p in acceleration_points) else None,
+        )
         lines.extend(['<div class="flow-chart-panel" markdown="1">', "",
-                      f'<h4>{html.escape(label)}</h4>', figure])
+                      f'<h4>{html.escape(label)}</h4>',
+                      '<p class="flow-chart-subtitle">Daily change</p>', figure,
+                      '<p class="flow-chart-subtitle">Acceleration</p>', acceleration_figure])
         if daily_dates:
             last = date.fromisoformat(daily_dates[-1])
             windows = [
@@ -2078,12 +2133,15 @@ def _daily_improvement(daily_by_date, daily_dates, events):
         '<p>Daily differences compare consecutive complete UTC days. Positive values mean a decrease. '
         'Seven-day values pool samples or paired totals over adjacent windows. Coverage is shown in days. '
         'A daily change can reflect normal variation. PR merge time is a local proxy for delivery lead time.</p>',
+        '<p>Acceleration is the current daily improvement minus the previous daily improvement. '
+        'Positive values mean improvement is speeding up or deterioration is slowing. '
+        'It requires three consecutive observed days and can amplify noise.</p>',
         '<ul><li>Merge time uses PR creation to merge, grouped by merge day.</li>'
         '<li>CI effort divides observed core job-hours, including retries, by core runs created that day. '
         'Pending runs and days with missing job steps are excluded.</li>'
         '<li>CI failure rate divides failed eligible jobs by all eligible completed jobs. '
         'Observed retry attempts are included.</li>'
-        '<li>Runner wait uses the median of allocated build waits for each runner label.</li></ul>',
+        '<li>Runner wait uses the median of allocated build waits pooled across all runner labels.</li></ul>',
         '<p><a href="https://dora.dev/guides/dora-metrics/">DORA delivery metrics</a> · '
         '<a href="https://itl.nist.gov/div898/handbook/pmc/section3/pmc322.htm">NIST process variation</a></p>',
         "</details>", "", "</div>", "",
@@ -2576,43 +2634,35 @@ def render_from_store(daily_by_date, observations, events, now=None):
         "",
     ])
 
-    def d_runner_wait(d, label):
-        rinfo = ((((daily_by_date.get(d) or {}).get("native_wait") or {}).get("by_runner") or {}).get(label) or {})
-        samples = rinfo.get("allocated_hours") or []
+    def d_runner_wait(d):
+        samples = _allocated_wait_samples(daily_by_date.get(d) or {})
         med, ninety = latency_stats(samples)
         if med is None:
             return None
         return {
             "value": float(med),
             "sample_n": len(samples),
-            "title": f"{d} · {label} {med:.2f} h · n={len(samples)}",
+            "title": f"{d} · Median {med:.2f} h · n={len(samples)}",
         }
 
-    def w_runner_wait(w, label):
-        r = w["runners"][label]
-        if r["median"] is None:
+    def w_runner_wait(w):
+        if w["wait_median"] is None:
             return None
         return {
-            "value": float(r["median"]),
-            "sample_n": r["n"],
-            "title": f"{w['start']}–{w['end']} · {label} {r['median']:.2f} h · n={r['n']}",
+            "value": float(w["wait_median"]),
+            "sample_n": w["wait_n"],
+            "title": f"{w['start']}–{w['end']} · Median {w['wait_median']:.2f} h · n={w['wait_n']}",
         }
 
     _emit_tabbed_chart(
         overview_charts,
-        heading="Allocated build wait median by runner",
-        title="Allocated build wait median by runner (hours)",
+        heading="Allocated build wait median",
+        title="Allocated build wait median (hours)",
         y_label="Hours",
         daily_buckets=daily_buckets,
-        daily_series=[
-            {"name": lbl, "points": [d_runner_wait(d, lbl) for d in daily_dates]}
-            for lbl in RUNNER_LABELS
-        ],
+        daily_series=[{"name": "Median", "points": [d_runner_wait(d) for d in daily_dates]}],
         weekly_buckets=weekly_buckets,
-        weekly_series=[
-            {"name": lbl, "points": [w_runner_wait(w, lbl) for w in weeks]}
-            for lbl in RUNNER_LABELS
-        ],
+        weekly_series=[{"name": "Median", "points": [w_runner_wait(w) for w in weeks]}],
         events=events,
         gap_reason="Change scope / step timestamps were unavailable or no builds allocated",
         unit_suffix="h",
@@ -2699,8 +2749,8 @@ def render_from_store(daily_by_date, observations, events, now=None):
     else:
         latest_date_str = dates[-1] if dates else None
         lines.extend([
-            "| Event | Landed (UTC) | Core runs/day | Core job-hours/day | macos wait (h) | ubuntu wait (h) | windows wait (h) | Open-to-merge (h) | Overlapping events |",
-            "|---|---|---|---|---|---|---|---|---|",
+            "| Event | Landed (UTC) | Core runs/day | Core job-hours/day | Runner wait (h) | Open-to-merge (h) | Overlapping events |",
+            "|---|---|---|---|---|---|---|",
         ])
         for ev in events:
             land_d = date.fromisoformat(ev["landing_date"])
@@ -2717,9 +2767,7 @@ def render_from_store(daily_by_date, observations, events, now=None):
             cells = [
                 _before_after_cell(daily_by_date, ev["landing_date"], latest_date_str, "core_runs", 1),
                 _before_after_cell(daily_by_date, ev["landing_date"], latest_date_str, "core_job_hours", 1),
-                _before_after_cell(daily_by_date, ev["landing_date"], latest_date_str, "wait:macos-latest", 1),
-                _before_after_cell(daily_by_date, ev["landing_date"], latest_date_str, "wait:ubuntu-latest", 1),
-                _before_after_cell(daily_by_date, ev["landing_date"], latest_date_str, "wait:windows-latest", 1),
+                _before_after_cell(daily_by_date, ev["landing_date"], latest_date_str, "wait", 1),
                 _before_after_cell(daily_by_date, ev["landing_date"], latest_date_str, "open_to_merge", 1),
             ]
             lines.append(
@@ -2854,3 +2902,4 @@ def main(argv=None):
 
 if __name__ == "__main__":
     raise SystemExit(main())
+

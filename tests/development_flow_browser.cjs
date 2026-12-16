@@ -39,7 +39,9 @@ async function run() {
       assert.equal(await page.getByRole("heading", { name: "Recent CI failures" }).count(), 1);
       assert.equal(await page.getByRole("heading", { name: "Improvement impact" }).count(), 1);
       assert.equal(await page.getByRole("heading", { name: "Daily improvement" }).count(), 1);
-      assert.equal(await page.locator('.flow-delta-grid [data-chart-kind="delta"]').count(), 6);
+      assert.equal(await page.locator('.flow-delta-grid [data-chart-kind="delta"]').count(), 8);
+      assert.equal(await page.getByText("Acceleration", { exact: true }).count(), 4);
+      assert.equal(await page.getByRole("heading", { name: "Runner wait median" }).count(), 1);
       assert.equal(await page.getByRole("heading", { name: "Changes by intervention" }).count(), 1);
       assert.equal(await page.locator(".flow-event[open]").count(), 1);
       assert.ok(await page.locator(".flow-chart-grid").first().evaluate((grid) =>
@@ -57,9 +59,9 @@ async function run() {
       assert.ok(viewport.width > 1100 ? second.x > first.x : second.y > first.y, "status panels adapt to width");
       assert.equal(await page.locator(".flow-history").evaluate((el) => el.open), true);
       await page.locator(".flow-history > summary").click();
-      assert.equal(await page.locator("[data-flow-chart]:visible").count(), 10);
+      assert.equal(await page.locator("[data-flow-chart]:visible").count(), 12);
       await page.locator(".flow-history > summary").click();
-      assert.equal(await page.locator("[data-flow-chart]:visible").count(), 15);
+      assert.equal(await page.locator("[data-flow-chart]:visible").count(), 17);
       assert.equal(await page.locator(".flow-chart-grid").first().locator(".flow-range-daily:visible [data-flow-chart]").count(), 4);
       await page.getByLabel("All history").check();
       assert.equal(await page.locator(".flow-chart-grid").first().locator(".flow-range-history:visible [data-flow-chart]").count(), 4);
@@ -77,6 +79,8 @@ async function run() {
       assert.equal(await page.locator(".flow-has-selection").count(), 0);
       await page.getByRole("button", { name: "日本語" }).click();
       assert.equal(await page.getByRole("heading", { name: "日次の改善度" }).count(), 1);
+      assert.equal(await page.getByRole("heading", { name: "ランナー待機時間（中央値）" }).count(), 1);
+      assert.equal(await page.getByText("加速度", { exact: true }).count(), 4);
       assert.equal(await page.getByRole("button", { name: "日本語" }).getAttribute("aria-pressed"), "true");
       await page.reload();
       await page.locator("html.flow-js").waitFor();
@@ -93,7 +97,7 @@ async function run() {
         const target = (await eventLink.getAttribute("href")).slice(1);
         await eventLink.click();
         assert.equal(await page.locator("#" + target).evaluate((el) => el.open), true);
-        assert.equal(await page.locator(".flow-crosshair.is-selected").count(), 15);
+        assert.equal(await page.locator(".flow-crosshair.is-selected").count(), 17);
       }
       const bounds = await chart.locator("svg").first().boundingBox();
       assert.ok(bounds && bounds.width <= viewport.width, "chart fits the viewport");
@@ -114,11 +118,11 @@ async function run() {
       new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
     const staticPage = await staticContext.newPage();
     await staticPage.goto(url);
-    assert.equal(await staticPage.locator("[data-flow-chart]:visible").count(), 15);
+    assert.equal(await staticPage.locator("[data-flow-chart]:visible").count(), 17);
     await staticPage.locator(".flow-history > summary").click();
-    assert.equal(await staticPage.locator("[data-flow-chart]:visible").count(), 10);
+    assert.equal(await staticPage.locator("[data-flow-chart]:visible").count(), 12);
     await staticPage.locator(".flow-history > summary").click();
-    assert.equal(await staticPage.locator("[data-flow-chart]:visible").count(), 15);
+    assert.equal(await staticPage.locator("[data-flow-chart]:visible").count(), 17);
     await staticPage.getByLabel("All history").check();
     assert.equal(await staticPage.locator(".flow-range-history:visible [data-flow-chart]").count(), 9);
     await staticContext.close();

@@ -13,6 +13,7 @@ from scripts.development_flow import (
     _collect_day_ci,
     _core_hours_per_run,
     _daily_improvement,
+    _daily_metric_for_event,
     _quality_value,
     _render_chart_figure,
     backfill,
@@ -535,6 +536,8 @@ class FlowTests(unittest.TestCase):
         self.assertEqual(w["otm_p90"], 100.0)
         self.assertEqual(w["runners"]["macos-latest"]["median"], 2.0)
         self.assertEqual(w["runners"]["macos-latest"]["p90"], 50.0)
+        self.assertEqual(w["wait_median"], 2.0)
+        self.assertEqual(w["wait_n"], 7)
         self.assertEqual(w["open_eod"], 4)
 
     def test_core_hours_per_run_uses_paired_counts(self):
@@ -656,7 +659,7 @@ class FlowTests(unittest.TestCase):
             self.assertIn("Observed change -10.0 · -50.0%", md)
             queue = md.index('<div class="flow-status-grid" markdown="1">')
             for heading in ("Pull requests opened and merged per day", "Core CI job-hours per run",
-                            "Open-to-merge latency", "Allocated build wait median by runner"):
+                            "Open-to-merge latency", "Allocated build wait median"):
                 self.assertLess(impact, md.index("### " + heading))
                 self.assertLess(md.index("### " + heading), overview)
                 self.assertLess(md.index("### " + heading), queue)
@@ -711,12 +714,12 @@ class FlowTests(unittest.TestCase):
             self.assertEqual(md.count('class="flow-range-daily"'), 10)
             self.assertEqual(md.count('class="flow-range-history"'), 10)
             self.assertEqual(md.count('??? "Last 7 days table"'), 4)
-            self.assertEqual(md.count('<div class="flow-legend">'), 10)
-            self.assertEqual(md.count('<figcaption class="flow-caption">'), 24)
-            self.assertEqual(md.count('role="graphics-document"'), 24)
+            self.assertEqual(md.count('<div class="flow-legend">'), 8)
+            self.assertEqual(md.count('<figcaption class="flow-caption">'), 26)
+            self.assertEqual(md.count('role="graphics-document"'), 26)
             self.assertNotIn("<script", md.lower())
-            self.assertEqual(md.count('data-flow-chart='), 24)
-            self.assertEqual(md.count('class="flow-crosshair"'), 24)
+            self.assertEqual(md.count('data-flow-chart='), 26)
+            self.assertEqual(md.count('class="flow-crosshair"'), 26)
             self.assertIn('aria-roledescription="grouped bar chart"', md)
             for fig in re.findall(r'<figure class="flow-chart".*?</figure>', md, re.DOTALL):
                 self.assertNotIn("\n\n", fig)
@@ -745,6 +748,34 @@ class FlowTests(unittest.TestCase):
         self.assertEqual(points[1][2][0]["comparison"],
                          {"before": "4 h", "after": "1 h", "beforeN": 3, "afterN": 1})
         self.assertIsNone(points[2][2][0]["value"])
+
+    def test_runner_wait_pools_build_samples_across_labels(self):
+        a = {"native_wait": {"by_runner": {
+            "macos-latest": {"allocated_hours": [1, 1, 1]},
+            "ubuntu-latest": {"allocated_hours": [100]},
+            "windows-latest": {"allocated_hours": [10]},
+        }}}
+        b = {"native_wait": {"by_runner": {"ubuntu-latest": {"allocated_hours": [20]}}}}
+        self.assertEqual(_daily_metric_for_event(a, "wait"), 1)
+        self.assertEqual(_quality_value([a, b, {}], "wait"), (5.5, 6, 2))
+        self.assertIsNone(_daily_metric_for_event({}, "wait"))
+        self.assertIsNone(_quality_value([{}], "wait"))
+
+    def test_acceleration_is_change_in_improvement_and_never_bridges_gaps(self):
+        dates = [f"2026-12-{day:02}" for day in range(10, 18)]
+        daily = {day: {"pr": {"open_to_merge_hours": [value]}}
+                 for day, value in zip(dates, [10, 7, 2, None, 1, 0, 0, 2]) if value is not None}
+        md = "\n".join(_daily_improvement(daily, dates, []))
+        payloads = re.findall(r'data-flow-points="([^"]+)"', md)
+        delta = json.loads(html.unescape(payloads[0]))
+        acceleration = json.loads(html.unescape(payloads[1]))
+        self.assertEqual(delta[2][2][0]["value"], "+5 h")
+        self.assertEqual(acceleration[2][2][0]["value"], "+2 h/day²")
+        self.assertEqual(acceleration[2][2][0]["accelerationComparison"]["counts"], [1, 1, 1])
+        self.assertIsNone(acceleration[4][2][0]["value"])
+        self.assertIsNone(acceleration[5][2][0]["value"])
+        self.assertEqual(acceleration[6][2][0]["value"], "-1 h/day²")
+        self.assertEqual(acceleration[7][2][0]["value"], "-2 h/day²")
 
     def test_delta_chart_has_zero_baseline_and_signed_bars(self):
         buckets = [{"start": d, "end": d} for d in ("2026-12-14", "2026-12-15")]

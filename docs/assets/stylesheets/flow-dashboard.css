@@ -139,6 +139,12 @@
     gap: 0.8rem;
 }
 .flow-delta-grid .flow-chart-panel > h4 { margin: 0 0 0.4rem; }
+.flow-dashboard .flow-chart-subtitle {
+    color: var(--flow-muted);
+    font-size: 0.78rem;
+    font-weight: 600;
+    margin: 0.5rem 0 0.15rem;
+}
 .flow-chart[data-chart-kind="delta"] .flow-inspect-series::before { display: none; }
 .flow-delta-context, .flow-week-context {
     color: var(--flow-muted);

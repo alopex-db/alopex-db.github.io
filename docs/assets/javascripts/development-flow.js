@@ -86,6 +86,14 @@
             output.append(context);
             announcements.push(context.textContent);
           }
+          if (entry.accelerationComparison) {
+            const context = document.createElement("span");
+            context.className = "flow-delta-context";
+            const c = entry.accelerationComparison;
+            context.textContent = "Δ " + c.previous + " → " + c.current + " · n=" + c.counts.join("→");
+            output.append(context);
+            announcements.push(context.textContent);
+          }
         });
         if (sharedN !== null) {
           const sample = document.createElement("span");

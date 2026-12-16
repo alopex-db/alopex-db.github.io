@@ -18,7 +18,10 @@
     "CI effort per run": "CI 実行当たりの作業量",
     "CI failure rate": "CI 失敗率",
     "Daily change": "日次差",
+    "Acceleration": "加速度",
     "Runner wait": "ランナー待機時間",
+    "Runner wait median": "ランナー待機時間（中央値）",
+    "Runner wait (h)": "ランナー待機時間 (h)",
     "Improvement": "改善",
     "Daily metric definitions": "日次指標の定義",
     "DORA delivery metrics": "DORA のデリバリー指標",
@@ -47,6 +50,8 @@
     "Runner wait definition": "待機時間の定義",
     "Allocated build wait median by runner": "ランナー別のビルド待機時間（中央値）",
     "Allocated build wait median by runner (hours)": "ランナー別のビルド待機時間（時間）",
+    "Allocated build wait median": "ビルド待機時間（中央値）",
+    "Allocated build wait median (hours)": "ビルド待機時間（時間）",
     "Finished native build wait job-hours per day": "終了したビルドの待機ジョブ時間（日次）",
     "Improvement comparison data": "改善比較データ",
     "Event definitions": "施策の定義",
@@ -140,7 +145,9 @@
     "Merge time uses PR creation to merge, grouped by merge day.": "マージ時間は PR 作成からマージまでをマージ日別に集計します。",
     "CI effort divides observed core job-hours, including retries, by core runs created that day. Pending runs and days with missing job steps are excluded.": "CI 作業量は再試行を含むジョブ時間を当日の CI 実行数で割ります。未完了実行やステップ時刻が欠けた日は除外します。",
     "CI failure rate divides failed eligible jobs by all eligible completed jobs. Observed retry attempts are included.": "CI 失敗率は対象の失敗ジョブ数を対象の完了ジョブ数で割ります。観測した再試行を含みます。",
-    "Runner wait uses the median of allocated build waits for each runner label.": "ランナー待機時間はランナー別の割当済みビルド待機時間の中央値です。",
+    "Runner wait uses the median of allocated build waits pooled across all runner labels.": "ランナー待機時間は全ランナーの割当済みビルド待機時間を合算した中央値です。",
+    "Acceleration is the current daily improvement minus the previous daily improvement. Positive values mean improvement is speeding up or deterioration is slowing. It requires three consecutive observed days and can amplify noise.": "加速度は当日の日次改善幅から前日の日次改善幅を引いた値です。正の値は改善の加速または悪化の減速を表します。連続する3日分の観測が必要で、ばらつきが増幅される場合があります。",
+    "Acceleration needs three consecutive UTC days with observations.": "加速度には連続する3 UTC 日の観測値が必要です。",
     "Chart period changed.": "表示期間を変更しました。",
     "Date selection cleared.": "日付選択を解除しました。",
     "No data (0d)": "データなし (0d)",
@@ -177,6 +184,8 @@
     if (Object.prototype.hasOwnProperty.call(labels, value)) return labels[value];
     let m;
     if ((m = value.match(/^Daily change · (.+)$/))) return "日次差 · " + lookup(m[1]);
+    if ((m = value.match(/^Acceleration · (.+)$/))) return "加速度 · " + lookup(m[1]);
+    if ((m = value.match(/^Acceleration \/ (.+)$/))) return "加速度 / " + m[1];
     if ((m = value.match(/^Runner wait · (.+)$/))) return "ランナー待機時間 · " + m[1];
     if ((m = value.match(/^Improvement \/ (.+)$/))) return "改善 / " + m[1];
     if ((m = value.match(/^Open PRs (\d.*)$/))) return "未マージ PR " + m[1];
