@@ -170,6 +170,8 @@ class ReviewMetricsTests(unittest.TestCase):
         self.assertIn("Build", rendered)
         self.assertIn("3 / 12", rendered)
         self.assertIn("25.0%", rendered)
+        self.assertIn('class="flow-age-bar" style="width:100.00%"', rendered)
+        self.assertIn('class="flow-rate-bar" style="width:25.00%"', rendered)
         self.assertIn("actions/runs/7", rendered)
         self.assertNotIn("actions/runs/-2", rendered)
         self.assertIn("1/7 days with job counts", rendered)

@@ -584,7 +584,21 @@ body:has(#flow-range-history:checked) .flow-range-history { display: block; }
     padding: 0.3rem 0.4rem;
     border-bottom: 1px solid var(--flow-border);
 }
-.flow-queue-list li span { float: right; color: var(--flow-muted); font-size: 0.8rem; }
+.flow-queue-list li .flow-age-value { float: right; color: var(--flow-muted); font-size: 0.8rem; }
+.flow-age-track, .flow-rate-track {
+    display: block;
+    height: 0.18rem;
+    background: var(--flow-grid);
+    border-radius: 0.15rem;
+    overflow: hidden;
+}
+.flow-age-track { clear: both; margin-top: 0.2rem; }
+.flow-age-bar, .flow-rate-bar {
+    display: block;
+    height: 100%;
+    background: var(--flow-series-1);
+}
+.flow-rate-track { margin-top: 0.25rem; min-width: 3rem; }
 .flow-definition, .flow-history {
     border: 1px solid var(--flow-border);
     border-radius: 0.4rem;
@@ -610,6 +624,6 @@ body:has(#flow-range-history:checked) .flow-range-history { display: block; }
 .md-typeset .flow-queue-list { max-height: 12rem; margin-top: 0.2rem; }
 @media (max-width: 600px) {
     .flow-queue-panel { grid-template-columns: 1fr; gap: 0.3rem; }
-    .flow-queue-list li span { float: none; display: block; }
+    .flow-queue-list li .flow-age-value { float: none; display: block; }
     .flow-history { padding: 0.5rem; }
 }

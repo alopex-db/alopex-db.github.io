@@ -1996,10 +1996,11 @@ def _review_and_failure_summary(daily_by_date, observations):
         lines.extend(['</dl>', '</div>'])
         oldest = queue.get("oldest") or []
         if oldest:
+            oldest_age = max(max(0, float(item["age_hours"])) for item in oldest) or 1
             lines.extend([
                 '<div class="flow-queue-items">',
                 '<p class="flow-list-label">Oldest known PRs awaiting first review</p>',
-                '<p class="flow-age-label">Age since creation</p>',
+                '<p class="flow-age-label">Age since creation · relative to oldest shown</p>',
                 '<ol class="flow-queue-list">',
             ])
             for item in oldest:
@@ -2008,7 +2009,10 @@ def _review_and_failure_summary(daily_by_date, observations):
                 age_text = f"{int(age // 24)}d {int(age % 24)}h" if age >= 24 else f"{age:.1f}h"
                 lines.append(
                     f'<li><a href="{REPO_WEB}/pull/{number}">PR #{number}</a>'
-                    f'<span>{age_text}</span></li>'
+                    f'<span class="flow-age-value">{age_text}</span>'
+                    f'<span class="flow-age-track" aria-hidden="true">'
+                    f'<span class="flow-age-bar" style="width:{100 * age / oldest_age:.2f}%"></span>'
+                    f'</span></li>'
                 )
             lines.extend(['</ol>', '</div>'])
         elif queue["awaiting_first_review"] == 0:
@@ -2068,11 +2072,16 @@ def _review_and_failure_summary(daily_by_date, observations):
             for group, count in sorted(groups, key=lambda item: (-item[1], item[0])):
                 denominator = completed[group]
                 percent = f"{100 * count / denominator:.1f}%" if denominator else "—"
+                bar = (
+                    f'<span class="flow-rate-track" aria-hidden="true"><span class="flow-rate-bar" '
+                    f'style="width:{min(100, 100 * count / denominator):.2f}%"></span></span>'
+                    if denominator else ""
+                )
                 links = " · ".join(
                     f"[Run {run_id}]({REPO_WEB}/actions/runs/{run_id})"
                     for run_id in runs.get(group, [])
                 ) or "—"
-                lines.append(f"| {group} | {count} / {denominator} | {percent} | {links} |")
+                lines.append(f"| {group} | {count} / {denominator} | {percent}{bar} | {links} |")
             lines.append("")
         else:
             lines.extend(["No failed jobs in the covered days.", ""])
