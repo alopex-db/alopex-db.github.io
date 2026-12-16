@@ -1,0 +1,46 @@
+[
+  {
+    "number": 78,
+    "kind": "pr",
+    "title": "perf(py): add advisory performance history harness",
+    "url": "https://github.com/alopex-db/alopex/pull/78",
+    "landing_date": "2026-08-03",
+    "created_date": "2026-08-03",
+    "issue_number": 76,
+    "issue_url": "https://github.com/alopex-db/alopex/issues/76",
+    "issue_created_date": "2026-08-01"
+  },
+  {
+    "number": 104,
+    "kind": "pr",
+    "title": "fix(release): make repair idempotent and separate delivery verdict",
+    "url": "https://github.com/alopex-db/alopex/pull/104",
+    "landing_date": "2026-08-15",
+    "created_date": "2026-08-15",
+    "issue_number": 105,
+    "issue_url": "https://github.com/alopex-db/alopex/issues/105",
+    "issue_created_date": "2026-08-15"
+  },
+  {
+    "number": 203,
+    "kind": "pr",
+    "title": "ci: split build responsibility owners",
+    "url": "https://github.com/alopex-db/alopex/pull/203",
+    "landing_date": "2026-08-24",
+    "created_date": "2026-08-24",
+    "issue_number": null,
+    "issue_url": null,
+    "issue_created_date": null
+  },
+  {
+    "number": 966,
+    "kind": "pr",
+    "title": "Move heavy PR verification to candidate composition and share local profiles",
+    "url": "https://github.com/alopex-db/alopex/pull/966",
+    "landing_date": "2026-12-14",
+    "created_date": "2026-12-14",
+    "issue_number": 965,
+    "issue_url": "https://github.com/alopex-db/alopex/issues/965",
+    "issue_created_date": "2026-12-14"
+  }
+]
