@@ -14,11 +14,14 @@ from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from statistics import median
 from urllib.parse import urlencode
+from urllib.parse import urlsplit
+from urllib.request import urlopen
 
 try:
-    from . import flow_outcomes
+    from . import flow_improvement, flow_measurements
 except ImportError:
-    import flow_outcomes
+    import flow_improvement
+    import flow_measurements
 
 OWNER = "alopex-db"
 REPO = "alopex"
@@ -64,6 +67,32 @@ class GitHubClient:
         if self._conn is not None:
             self._conn.close()
             self._conn = None
+
+    def download_artifact(self, artifact_id):
+        """Fetch a public archive without forwarding the API token to storage."""
+        if not isinstance(artifact_id, int) or artifact_id <= 0:
+            raise ValueError("Invalid artifact ID")
+        conn = http.client.HTTPSConnection("api.github.com", timeout=self.timeout)
+        headers = {"Accept": "application/vnd.github+json", "User-Agent": "alopex-development-flow"}
+        if self.token:
+            headers["Authorization"] = f"Bearer {self.token}"
+        try:
+            conn.request("GET", f"/repos/{OWNER}/{REPO}/actions/artifacts/{artifact_id}/zip", headers=headers)
+            response = conn.getresponse()
+            location = response.getheader("Location")
+            response.read()
+            if response.status != 302 or not location:
+                raise RuntimeError(f"Artifact download returned HTTP {response.status}")
+        finally:
+            conn.close()
+        url = urlsplit(location)
+        if url.scheme != "https" or not url.hostname or url.username or url.password:
+            raise ValueError("Invalid artifact redirect")
+        with urlopen(location, timeout=self.timeout) as archive:
+            data = archive.read(16 * 1024 * 1024 + 1)
+        if len(data) > 16 * 1024 * 1024:
+            raise ValueError("Artifact exceeds size limit")
+        return data
 
     def __call__(self, path):
         if path.startswith("https://"):
@@ -112,6 +141,12 @@ def get(path):
     if _DEFAULT_CLIENT is None:
         _DEFAULT_CLIENT = GitHubClient()
     return _DEFAULT_CLIENT(path)
+
+
+def download_artifact(artifact_id):
+    if _DEFAULT_CLIENT is None:
+        get("branches/main")
+    return _DEFAULT_CLIENT.download_artifact(artifact_id)
 
 
 class RequestBudget:
@@ -692,11 +727,11 @@ def save_events(data_dir, events):
     _write_atomic(Path(data_dir) / "events.json", text)
 
 
-def load_outcomes(data_dir=None):
-    """Use the public seed until the data branch has its own snapshot."""
-    path = Path(data_dir) / "outcomes.json" if data_dir is not None else None
+def load_improvement(data_dir=None):
+    """Use the reviewed public snapshot until the data branch has one."""
+    path = Path(data_dir) / "improvement.json" if data_dir is not None else None
     if path is None or not path.exists():
-        path = Path(__file__).with_name("flow-outcomes-seed.json")
+        path = Path(__file__).with_name("flow-improvement-seed.json")
     return json.loads(path.read_text(encoding="utf-8"))
 
 
@@ -854,7 +889,8 @@ def collect_to_store(data_dir, now=None, fetch=get):
     existing_obs = load_observations(data_dir)
     snap = collect_snapshot(now, fetch, include_review_metrics=True)
     events = collect_events(fetch)
-    outcomes = flow_outcomes.collect_outcomes(fetch, load_outcomes(data_dir), now)
+    improvement = flow_measurements.collect(fetch, load_improvement(data_dir), now,
+                                            download_artifact if fetch is get else None)
 
     mutable_start = snap["days"][0]
     updated_daily = upsert_daily_records(existing_daily, snap["daily_records"], mutable_start)
@@ -863,8 +899,8 @@ def collect_to_store(data_dir, now=None, fetch=get):
     save_daily(data_dir, updated_daily)
     save_observations(data_dir, existing_obs)
     save_events(data_dir, events)
-    _write_atomic(Path(data_dir) / "outcomes.json",
-                  json.dumps(outcomes, ensure_ascii=False, separators=(",", ":")) + "\n")
+    _write_atomic(Path(data_dir) / "improvement.json",
+                  json.dumps(improvement, ensure_ascii=False, separators=(",", ":")) + "\n")
     return snap, updated_daily, events
 
 
@@ -2332,10 +2368,6 @@ def render_from_store(daily_by_date, observations, events, now=None, outcomes=No
         "template: flow-dashboard.html",
         "---",
         "",
-        "# Development flow",
-        "",
-        f"[{OWNER}/{REPO}]({REPO_WEB}) · Public development activity.",
-        "",
     ]
 
     # Build daily (last 90 calendar days) and weekly (all history) buckets.
@@ -2810,7 +2842,7 @@ def render_from_store(daily_by_date, observations, events, now=None, outcomes=No
             level = "h3" if len(match[1]) == 2 else "h4"
             label = match[2]
             lines[index] = f'<{level} id="{_slugify(label)}">{html.escape(label)}</{level}>'
-    lines[overview_index:overview_index] = flow_outcomes.render_outcomes(outcomes, events)
+    lines[overview_index:overview_index] = flow_improvement.render(outcomes, daily_by_date, now)
     # Place adjacent chart panels in a responsive grid. Other content keeps its
     # original order, including the event comparisons and source tables.
     panel_start = '<section class="flow-chart-panel" markdown="1">'
@@ -2843,13 +2875,13 @@ def render(now=None, fetch=get, data_dir=None):
             load_observations(data_dir),
             load_events(data_dir),
             now=now,
-            outcomes=load_outcomes(data_dir),
+            outcomes=load_improvement(data_dir),
         )
     if now is None:
         now = datetime.now(UTC)
     snap = collect_snapshot(now, fetch, include_review_metrics=True)
     return render_from_store(snap["daily_records"], [snap["observation"]], [], now=snap["now"],
-                             outcomes=load_outcomes())
+                             outcomes=load_improvement())
 
 
 def _build_parser():
@@ -2888,7 +2920,8 @@ def main(argv=None):
         if args.output:
             args.output.parent.mkdir(parents=True, exist_ok=True)
             args.output.write_text(
-                render_from_store(daily_by_date, load_observations(args.data_dir), events),
+                render_from_store(daily_by_date, load_observations(args.data_dir), events,
+                                  outcomes=load_improvement(args.data_dir)),
                 encoding="utf-8",
             )
         print(f"Collected {len(snap['days'])} days through {snap['days'][-1]} ({len(events)} events).")

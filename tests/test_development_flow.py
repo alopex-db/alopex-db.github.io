@@ -4,6 +4,7 @@ import math
 import re
 import tempfile
 import unittest
+from unittest.mock import patch
 from datetime import datetime, timezone
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
@@ -251,7 +252,8 @@ class FlowTests(unittest.TestCase):
                     return {"workflow_runs": []}
                 raise AssertionError(url)
 
-            collect_to_store(data_dir, now=NOW, fetch=fetch)
+            with patch("scripts.development_flow.flow_measurements.collect", return_value={"schema": 2}):
+                collect_to_store(data_dir, now=NOW, fetch=fetch)
             stored = load_daily(data_dir)
             self.assertEqual(stored["2026-12-01"], frozen_old)
             self.assertEqual(stored["2026-12-08"], frozen_boundary)
