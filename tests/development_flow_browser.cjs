@@ -57,7 +57,7 @@ async function run() {
       await page.locator(".flow-history > summary").click();
       assert.equal(await page.locator("[data-flow-chart]:visible").count(), 4);
       await page.locator(".flow-history > summary").click();
-      assert.equal(await page.locator("[data-flow-chart]:visible").count(), 8);
+      assert.equal(await page.locator("[data-flow-chart]:visible").count(), 9);
       assert.equal(await page.locator(".flow-chart-grid").first().locator(".flow-range-daily:visible [data-flow-chart]").count(), 4);
       await page.getByLabel("All history").check();
       assert.equal(await page.locator(".flow-chart-grid").first().locator(".flow-range-history:visible [data-flow-chart]").count(), 4);
@@ -66,7 +66,7 @@ async function run() {
       await chart.focus();
       await page.keyboard.press("Home");
       await page.keyboard.press("ArrowRight");
-      assert.equal(await page.locator(".flow-crosshair.is-selected").count(), 8);
+      assert.equal(await page.locator(".flow-crosshair.is-selected").count(), 9);
       assert.match(await chart.locator(".flow-inspect").innerText(), / · /);
       await page.getByRole("button", { name: "Clear date selection" }).click();
       assert.equal(await page.locator(".flow-crosshair.is-selected").count(), 0);
@@ -76,7 +76,7 @@ async function run() {
         const target = (await eventLink.getAttribute("href")).slice(1);
         await eventLink.click();
         assert.equal(await page.locator("#" + target).evaluate((el) => el.open), true);
-        assert.equal(await page.locator(".flow-crosshair.is-selected").count(), 8);
+        assert.equal(await page.locator(".flow-crosshair.is-selected").count(), 9);
       }
       const bounds = await chart.locator("svg").first().boundingBox();
       assert.ok(bounds && bounds.width <= viewport.width, "chart fits the viewport");
@@ -97,13 +97,13 @@ async function run() {
       new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
     const staticPage = await staticContext.newPage();
     await staticPage.goto(url);
-    assert.equal(await staticPage.locator("[data-flow-chart]:visible").count(), 8);
+    assert.equal(await staticPage.locator("[data-flow-chart]:visible").count(), 9);
     await staticPage.locator(".flow-history > summary").click();
     assert.equal(await staticPage.locator("[data-flow-chart]:visible").count(), 4);
     await staticPage.locator(".flow-history > summary").click();
-    assert.equal(await staticPage.locator("[data-flow-chart]:visible").count(), 8);
+    assert.equal(await staticPage.locator("[data-flow-chart]:visible").count(), 9);
     await staticPage.getByLabel("All history").check();
-    assert.equal(await staticPage.locator(".flow-range-history:visible [data-flow-chart]").count(), 8);
+    assert.equal(await staticPage.locator(".flow-range-history:visible [data-flow-chart]").count(), 9);
     await staticContext.close();
   } finally {
     await browser.close();

@@ -1018,6 +1018,15 @@ def _week_monday(day_str):
     return (d - timedelta(days=d.weekday())).isoformat()
 
 
+def _core_hours_per_run(row):
+    """Job-hours of runs created on the same UTC day, including observed retries."""
+    hours_value = (row.get("ci_jobs") or {}).get("core_job_hours")
+    runs = (row.get("ci_runs") or {}).get("core_runs")
+    if hours_value is None or runs is None or runs <= 0:
+        return None
+    return hours_value / runs
+
+
 def _aggregate_weeks(daily_by_date):
     """Group daily rows into Monday-anchored ISO weeks preserving raw samples."""
     if not daily_by_date:
@@ -1070,6 +1079,12 @@ def _aggregate_weeks(daily_by_date):
         failed_v, failed_meta = avg_count(lambda r: (r.get("ci_runs") or {}).get("failed_core_runs"))
         retries_v, retries_meta = avg_count(lambda r: (r.get("ci_runs") or {}).get("core_retries"))
         hours_v, hours_meta = avg_count(lambda r: (r.get("ci_jobs") or {}).get("core_job_hours"))
+        paired = [
+            ((r.get("ci_jobs") or {}).get("core_job_hours"), (r.get("ci_runs") or {}).get("core_runs"))
+            for r in rows if _core_hours_per_run(r) is not None
+        ]
+        paired_hours = sum(h for h, _ in paired)
+        paired_runs = sum(n for _, n in paired)
         unassigned_v, unassigned_meta = avg_count(
             lambda r: (r.get("ci_jobs") or {}).get("cancelled_unallocated_core_jobs")
         )
@@ -1099,6 +1114,8 @@ def _aggregate_weeks(daily_by_date):
             "core_retries_meta": retries_meta,
             "core_job_hours": hours_v,
             "core_job_hours_meta": hours_meta,
+            "core_hours_per_run": paired_hours / paired_runs if paired_runs else None,
+            "core_hours_per_run_meta": (paired_hours, paired_runs, len(paired)),
             "unassigned": unassigned_v,
             "unassigned_meta": unassigned_meta,
             "wait_allocated": wait_alloc_v,
@@ -1202,6 +1219,8 @@ def _event_anchor(event):
 def _fmt_value(val, unit_suffix=""):
     if abs(val - round(val)) < 1e-6:
         core = f"{int(round(val))}"
+    elif 0 < abs(val) < 1:
+        core = f"{val:.3g}"
     elif abs(val) >= 100:
         core = f"{val:.0f}"
     else:
@@ -1744,6 +1763,8 @@ def _emit_tabbed_chart(
 
 
 def _daily_metric_for_event(row, metric_key):
+    if metric_key == "core_hours_per_run":
+        return _core_hours_per_run(row)
     if metric_key == "core_runs":
         return (row.get("ci_runs") or {}).get("core_runs")
     if metric_key == "core_job_hours":
@@ -1789,7 +1810,7 @@ def _event_comparisons(daily_by_date, events):
     latest = date.fromisoformat(max(daily_by_date)) if daily_by_date else None
     metrics = [
         ("Open-to-merge", "open_to_merge", " h"),
-        ("Core job-hours/day", "core_job_hours", " h"),
+        ("Core job-hours/run", "core_hours_per_run", " h/run"),
         *[(f"{label} wait", f"wait:{label}", " h") for label in RUNNER_LABELS],
         ("Core runs/day · workload context", "core_runs", ""),
     ]
@@ -1833,6 +1854,8 @@ def _event_comparisons(daily_by_date, events):
             factor, display_unit = 1, unit
             if (key == "open_to_merge" or key.startswith("wait:")) and 0 < scale < 1:
                 factor, display_unit = (60, " min") if scale >= 1 / 60 else (3600, " s")
+            if key == "core_hours_per_run" and 0 < scale < 1:
+                factor, display_unit = (60, " min/run") if scale >= 1 / 60 else (3600, " s/run")
             lines.append(f'<div class="flow-comparison"><strong>{html.escape(label)}</strong>')
             for side, val, sample in zip(("Before", "After"), vals, samples):
                 width = 100 * val / scale if val is not None else 0
@@ -1873,8 +1896,10 @@ def _overview(daily_dates, weeks):
         '<label><input type="radio" name="flow-range" id="flow-range-daily" checked> Last 90 days</label>',
         '<label><input type="radio" name="flow-range" id="flow-range-history"> All history</label>',
         '</fieldset>', '', '</div>', "",
-        'Track changes in merge time, CI load and runner wait. Chart markers link to '
+        'Track changes in merge time, CI job-hours per run and runner wait. Chart markers link to '
         '[before/after comparisons](#changes-by-intervention) for each landed change.', "",
+        'CI job-hours per run divide observed job time, including retries, by core runs created on the same UTC day. '
+        'Weekly values use totals from days with both measurements.', "",
         '<div class="flow-range-daily">',
         f'<p class="flow-period-label">{html.escape(daily_label)}</p>',
         '</div>',
@@ -2285,6 +2310,33 @@ def render_from_store(daily_by_date, observations, events, now=None):
     )
     _emit_tabbed_chart(
         overview_charts,
+        heading="Core CI job-hours per run",
+        title="Core CI job-hours per run",
+        y_label="Job-hours / run",
+        daily_buckets=daily_buckets,
+        daily_series=[
+            {"name": "Job-hours per run", "points": [
+                d_point(d, _core_hours_per_run(daily_by_date.get(d) or {}), "Job-hours per run", " h/run")
+                for d in daily_dates
+            ]},
+        ],
+        weekly_buckets=weekly_buckets,
+        weekly_series=[
+            {"name": "Job-hours per run", "points": [
+                None if w["core_hours_per_run"] is None else {
+                    "value": w["core_hours_per_run"],
+                    "title": f"Job-hours per run ({w['start']}..{w['end']}): {w['core_hours_per_run']:.2f} h/run "
+                             f"({w['core_hours_per_run_meta'][1]} runs, {w['core_hours_per_run_meta'][2]} days)",
+                } for w in weeks
+            ]},
+        ],
+        events=events,
+        gap_reason="job-hours or run counts were unavailable, or no core runs were created",
+        unit_suffix="h/run",
+        show_events=True,
+    )
+    _emit_tabbed_chart(
+        lines,
         heading="Core CI job-hours per day",
         title="Core CI job-hours per day",
         y_label="Job-hours / day",

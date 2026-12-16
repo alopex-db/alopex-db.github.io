@@ -8,6 +8,7 @@ from urllib.parse import parse_qs, urlsplit
 
 from scripts.development_flow import (
     _aggregate_weeks,
+    _core_hours_per_run,
     backfill,
     build_wait,
     collect,
@@ -530,6 +531,19 @@ class FlowTests(unittest.TestCase):
         self.assertEqual(w["runners"]["macos-latest"]["p90"], 50.0)
         self.assertEqual(w["open_eod"], 4)
 
+    def test_core_hours_per_run_uses_paired_counts(self):
+        daily = {
+            "2026-12-07": {"ci_jobs": {"core_job_hours": 10}, "ci_runs": {"core_runs": 2}},
+            "2026-12-08": {"ci_jobs": {"core_job_hours": 9}, "ci_runs": {"core_runs": 9}},
+            "2026-12-09": {"ci_jobs": {"core_job_hours": None}, "ci_runs": {"core_runs": 100}},
+            "2026-12-10": {"ci_jobs": {"core_job_hours": 7}, "ci_runs": {"core_runs": 0}},
+        }
+        self.assertEqual(_core_hours_per_run(daily["2026-12-07"]), 5)
+        self.assertIsNone(_core_hours_per_run(daily["2026-12-10"]))
+        week = _aggregate_weeks(daily)[0]
+        self.assertAlmostEqual(week["core_hours_per_run"], 19 / 11)
+        self.assertEqual(week["core_hours_per_run_meta"], (19, 11, 2))
+
     def test_svg_empty_and_gapped_series(self):
         buckets = [{"start": f"2026-12-0{i}", "end": f"2026-12-0{i}"} for i in range(1, 8)]
         events = [
@@ -635,7 +649,7 @@ class FlowTests(unittest.TestCase):
             self.assertIn('id="flow-event-pr-201" data-flow-event-date="2026-11-25" open', md)
             self.assertIn("Observed change -10.0 · -50.0%", md)
             queue = md.index('<div class="flow-status-grid" markdown="1">')
-            for heading in ("Pull requests opened and merged per day", "Core CI job-hours per day",
+            for heading in ("Pull requests opened and merged per day", "Core CI job-hours per run",
                             "Open-to-merge latency", "Allocated build wait median by runner"):
                 self.assertLess(impact, md.index("### " + heading))
                 self.assertLess(md.index("### " + heading), overview)
@@ -686,15 +700,15 @@ class FlowTests(unittest.TestCase):
             md = render(data_dir=data_dir)
             self.assertEqual(md.count('id="flow-range-daily"'), 1)
             self.assertEqual(md.count('id="flow-range-history"'), 1)
-            self.assertEqual(md.count('class="flow-range-daily"'), 9)
-            self.assertEqual(md.count('class="flow-range-history"'), 9)
+            self.assertEqual(md.count('class="flow-range-daily"'), 10)
+            self.assertEqual(md.count('class="flow-range-history"'), 10)
             self.assertEqual(md.count('??? "Last 7 days table"'), 4)
             self.assertEqual(md.count('<div class="flow-legend">'), 10)
-            self.assertEqual(md.count('<figcaption class="flow-caption">'), 16)
-            self.assertEqual(md.count('role="graphics-document"'), 16)
+            self.assertEqual(md.count('<figcaption class="flow-caption">'), 18)
+            self.assertEqual(md.count('role="graphics-document"'), 18)
             self.assertNotIn("<script", md.lower())
-            self.assertEqual(md.count('data-flow-chart='), 16)
-            self.assertEqual(md.count('class="flow-crosshair"'), 16)
+            self.assertEqual(md.count('data-flow-chart='), 18)
+            self.assertEqual(md.count('class="flow-crosshair"'), 18)
             self.assertIn('aria-roledescription="grouped bar chart"', md)
             for fig in re.findall(r'<figure class="flow-chart".*?</figure>', md, re.DOTALL):
                 self.assertNotIn("\n\n", fig)
