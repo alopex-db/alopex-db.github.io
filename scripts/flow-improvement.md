@@ -5,11 +5,11 @@ work, and required coverage remains intact. It also tracks the local build,
 storage and dependency goals in [#196](https://github.com/alopex-db/alopex/issues/196).
 The page is refreshed by the existing daily Pages workflow. All times are UTC.
 
-The page opens with 30 complete UTC days of merged PRs. The daily median,
-pooled seven-day median and seven-day P90 share a calendar axis. Numbered
-markers link to merged changes. The adjacent daily change and acceleration
-plots use consecutive daily medians; positive values mean faster feedback.
-The seven-day comparison uses two disjoint periods. Missing days create gaps.
+The page opens with a 30-day improvement curve. Each point compares the
+trailing seven-day pooled median with the first seven days of the displayed
+period. Positive values mean faster merging. Select a point to inspect its
+daily change, acceleration and sample count. Missing inventories create gaps.
+The baseline is fixed for the displayed period and changes as the window rolls.
 All merged PRs are included, including stacked and candidate branches.
 CI and resource trends follow, with their own scopes and targets.
 
