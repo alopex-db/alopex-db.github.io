@@ -30,9 +30,28 @@
 }
 .flow-dashboard-nav a { text-decoration: none; }
 .flow-dashboard-nav a:hover { text-decoration: underline; }
-.flow-dashboard-content { padding-top: 1rem; }
+.flow-dashboard-content { padding-top: 0.5rem; }
 .flow-dashboard-content > h1 { margin: 0 0 0.25rem; }
 .flow-dashboard-content > p { margin: 0.4rem 0 1rem; }
+.flow-dashboard-content > h2 { margin: 0.75rem 0 0.35rem; }
+.flow-overview-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.35rem 1rem;
+    margin: 0.4rem 0;
+}
+.flow-overview-header > h2 { margin: 0; }
+.flow-dashboard .flow-range-control {
+    border: 0;
+    padding: 0;
+    margin: 0.25rem 0;
+    align-items: center;
+}
+.flow-dashboard .flow-range-control legend { padding: 0; }
+.flow-dashboard .flow-caption { font-size: 0.76rem; }
+.flow-dashboard .flow-period-label { margin: 0.35rem 0; }
 .flow-status-grid {
     display: grid;
     grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
@@ -61,7 +80,6 @@
     padding: 0.5rem 0;
     color: var(--flow-muted);
 }
-.flow-dashboard .flow-cards { grid-template-columns: repeat(6, minmax(0, 1fr)); }
 .flow-dashboard figure.flow-chart { max-width: 1100px; }
 .flow-chart-grid {
     display: grid;
@@ -76,8 +94,11 @@
     background: var(--flow-bg);
 }
 .flow-chart-grid > .flow-chart-panel:last-child:nth-child(odd) { grid-column: 1 / -1; }
-.flow-chart-panel > h4 { margin: 0 0 0.4rem; }
+.flow-chart-panel > h3, .flow-chart-panel > h4 { margin: 0 0 0.4rem; font-size: 1.05rem; }
 .flow-dashboard .flow-period-label { font-size: 0.8rem; }
+.flow-dashboard .flow-comparisons { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.flow-dashboard .flow-change { margin: 0.35rem 0 0; color: var(--flow-text); font-weight: 600; }
+.flow-dashboard .flow-comparison { min-width: 0; }
 .flow-dashboard [id] { scroll-margin-top: 5rem; }
 @container (max-width: 520px) {
     .flow-queue-panel { grid-template-columns: 1fr; }
@@ -85,11 +106,11 @@
 }
 @media (max-width: 1100px) {
     .flow-status-grid { grid-template-columns: 1fr; }
-    .flow-dashboard .flow-cards { grid-template-columns: repeat(3, minmax(0, 1fr)); }
     .flow-chart-grid { grid-template-columns: 1fr; }
+    .flow-dashboard .flow-comparisons { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-width: 600px) {
     .flow-dashboard-nav { align-items: flex-start; }
-    .flow-dashboard .flow-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .flow-status-panel { padding: 0.7rem; }
+    .flow-dashboard .flow-comparisons { grid-template-columns: 1fr; }
 }

@@ -37,6 +37,13 @@ async function run() {
       await page.locator("html.flow-js").waitFor();
       assert.equal(await page.getByRole("heading", { name: "Current review queue" }).count(), 1);
       assert.equal(await page.getByRole("heading", { name: "Recent CI failures" }).count(), 1);
+      assert.equal(await page.getByRole("heading", { name: "Improvement impact" }).count(), 1);
+      assert.equal(await page.getByRole("heading", { name: "Changes by intervention" }).count(), 1);
+      assert.equal(await page.locator(".flow-event[open]").count(), 1);
+      assert.ok(await page.locator(".flow-chart-grid").first().evaluate((grid) =>
+        Boolean(grid.compareDocumentPosition(document.querySelector(".flow-status-grid")) & Node.DOCUMENT_POSITION_FOLLOWING)),
+        "overview charts precede operational queues");
+      assert.equal(await page.locator(".flow-chart-grid").first().locator("[data-flow-chart]:visible").count(), 4);
       assert.equal(await page.locator(".flow-dashboard").count(), 1);
       assert.equal(await page.locator(".md-sidebar, .md-tabs").count(), 0);
       const dashboard = await page.locator(".flow-dashboard").boundingBox();
@@ -48,12 +55,12 @@ async function run() {
       assert.ok(viewport.width > 1100 ? second.x > first.x : second.y > first.y, "status panels adapt to width");
       assert.equal(await page.locator(".flow-history").evaluate((el) => el.open), true);
       await page.locator(".flow-history > summary").click();
-      assert.equal(await page.locator("[data-flow-chart]:visible").count(), 0);
+      assert.equal(await page.locator("[data-flow-chart]:visible").count(), 4);
       await page.locator(".flow-history > summary").click();
       assert.equal(await page.locator("[data-flow-chart]:visible").count(), 8);
-      assert.equal(await page.locator(".flow-range-daily:visible .flow-card").count(), 6);
+      assert.equal(await page.locator(".flow-chart-grid").first().locator(".flow-range-daily:visible [data-flow-chart]").count(), 4);
       await page.getByLabel("All history").check();
-      assert.equal(await page.locator(".flow-range-history:visible .flow-card").count(), 6);
+      assert.equal(await page.locator(".flow-chart-grid").first().locator(".flow-range-history:visible [data-flow-chart]").count(), 4);
       assert.equal(await page.locator(".flow-range-daily:visible").count(), 0);
       const chart = page.locator("[data-flow-chart]:visible").first();
       await chart.focus();
@@ -77,9 +84,9 @@ async function run() {
       await page.goto(url);
       await page.locator("html.flow-js").waitFor();
       await page.screenshot({ path: "flow-preview/" + (viewport.width > 700 ? "desktop" : "mobile") + ".png" });
-      const dark = await page.locator(".flow-card").first().evaluate((el) => getComputedStyle(el).backgroundColor);
+      const dark = await page.locator(".flow-chart-panel").first().evaluate((el) => getComputedStyle(el).backgroundColor);
       await page.evaluate(() => { document.body.dataset.mdColorScheme = "default"; });
-      const light = await page.locator(".flow-card").first().evaluate((el) => getComputedStyle(el).backgroundColor);
+      const light = await page.locator(".flow-chart-panel").first().evaluate((el) => getComputedStyle(el).backgroundColor);
       assert.notEqual(dark, light, "light and dark chart palettes differ");
       await page.screenshot({ path: "flow-preview/" + (viewport.width > 700 ? "desktop" : "mobile") + "-light.png" });
       assert.deepEqual(errors, []);
@@ -92,7 +99,7 @@ async function run() {
     await staticPage.goto(url);
     assert.equal(await staticPage.locator("[data-flow-chart]:visible").count(), 8);
     await staticPage.locator(".flow-history > summary").click();
-    assert.equal(await staticPage.locator("[data-flow-chart]:visible").count(), 0);
+    assert.equal(await staticPage.locator("[data-flow-chart]:visible").count(), 4);
     await staticPage.locator(".flow-history > summary").click();
     assert.equal(await staticPage.locator("[data-flow-chart]:visible").count(), 8);
     await staticPage.getByLabel("All history").check();

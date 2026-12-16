@@ -1788,13 +1788,15 @@ def _event_comparisons(daily_by_date, events):
         return []
     latest = date.fromisoformat(max(daily_by_date)) if daily_by_date else None
     metrics = [
-        ("Core runs/day", "core_runs", ""),
+        ("Open-to-merge", "open_to_merge", " h"),
         ("Core job-hours/day", "core_job_hours", " h"),
         *[(f"{label} wait", f"wait:{label}", " h") for label in RUNNER_LABELS],
-        ("Open-to-merge", "open_to_merge", " h"),
+        ("Core runs/day · workload context", "core_runs", ""),
     ]
+    ordered = sorted(events, key=lambda e: e["landing_date"], reverse=True)
+    selected = next((e for e in ordered if latest and (latest - date.fromisoformat(e["landing_date"])).days >= 14), ordered[0])
     lines = ['<div class="flow-event-list">']
-    for event in sorted(events, key=lambda e: e["landing_date"], reverse=True):
+    for event in ordered:
         landed = date.fromisoformat(event["landing_date"])
         elapsed = max(0, min(14, (latest - landed).days)) if latest else 0
         before = [(landed - timedelta(days=n)).isoformat() for n in range(14, 0, -1)]
@@ -1804,9 +1806,11 @@ def _event_comparisons(daily_by_date, events):
             if (other["kind"], other["number"]) != (event["kind"], event["number"])
             and abs((date.fromisoformat(other["landing_date"]) - landed).days) <= 14
         ]
+        expanded = " open" if event is selected else ""
+        state = f" · collecting {elapsed}/14 days" if elapsed < 14 else ""
         lines.extend([
-            f'<details class="flow-event" id="{_event_anchor(event)}" data-flow-event-date="{landed}">',
-            f'<summary>#{int(event["number"])} · {html.escape(event["title"])} · {landed}</summary>',
+            f'<details class="flow-event" id="{_event_anchor(event)}" data-flow-event-date="{landed}"{expanded}>',
+            f'<summary>#{int(event["number"])} · {html.escape(event["title"])} · {landed}{state}</summary>',
             f'<p><a href="{html.escape(event["url"], quote=True)}">Open original event</a> · '
             f'14 days on each side, excluding {landed}.</p>',
         ])
@@ -1826,104 +1830,35 @@ def _event_comparisons(daily_by_date, events):
             ]
             vals = [median(s) if s else None for s in samples]
             scale = max((v for v in vals if v is not None), default=0) or 1
+            factor, display_unit = 1, unit
+            if (key == "open_to_merge" or key.startswith("wait:")) and 0 < scale < 1:
+                factor, display_unit = (60, " min") if scale >= 1 / 60 else (3600, " s")
             lines.append(f'<div class="flow-comparison"><strong>{html.escape(label)}</strong>')
             for side, val, sample in zip(("Before", "After"), vals, samples):
                 width = 100 * val / scale if val is not None else 0
-                value = f"{val:.1f}{unit} ({len(sample)}d)" if val is not None else "No data (0d)"
+                value = f"{val * factor:.1f}{display_unit} ({len(sample)}d)" if val is not None else "No data (0d)"
                 lines.append(
                     f'<div class="flow-bar-row"><span>{side}</span>'
                     f'<span class="flow-bar-track" aria-hidden="true"><span class="flow-bar" '
                     f'style="width:{width:.2f}%"></span></span><span>{html.escape(value)}</span></div>'
                 )
+            if elapsed == 14 and all(v is not None for v in vals):
+                delta = vals[1] - vals[0]
+                percent = f" · {100 * delta / vals[0]:+.1f}%" if vals[0] else ""
+                coverage = " · partial data coverage" if any(len(s) < 14 for s in samples) else ""
+                lines.append(f'<p class="flow-change">Observed change {delta * factor:+.1f}{display_unit}{percent}{coverage}</p>')
+            elif elapsed < 14:
+                lines.append('<p class="flow-change">Change pending until the 14-day window ends.</p>')
+            else:
+                lines.append('<p class="flow-change">Change unavailable without data on both sides.</p>')
             lines.append('</div>')
         lines.extend(['</div>', '</details>'])
     return lines + ['</div>', '']
 
 
-def _sparkline(values):
-    """A small, gap-preserving trend for the overview cards."""
-    top = max((v for v in values if v is not None), default=0) or 1
-    runs, run = [], []
-    for i, value in enumerate(values):
-        if value is None:
-            if run:
-                runs.append(run)
-                run = []
-            continue
-        x = 2 + 156 * i / max(1, len(values) - 1)
-        run.append((x, 34 - 30 * value / top))
-    if run:
-        runs.append(run)
-    shapes = []
-    for run in runs:
-        if len(run) == 1:
-            x, y = run[0]
-            shapes.append(f'<circle cx="{x:.1f}" cy="{y:.1f}" r="2"/>')
-        else:
-            points = " ".join(f"{x:.1f},{y:.1f}" for x, y in run)
-            shapes.append(f'<polyline points="{points}"/>')
-    return ('<svg class="flow-sparkline" viewBox="0 0 160 38" aria-hidden="true">'
-            + "".join(shapes) + '</svg>')
-
-
-def _overview(daily_by_date, daily_dates, weeks):
-    """Render the same measures in the selected daily or weekly view."""
-    metrics = [
-        ("Open PRs", "", lambda r: (r.get("pr") or {}).get("open_eod"),
-         lambda w: w["open_eod"]),
-        ("Merge time · median", " h",
-         lambda r: latency_stats((r.get("pr") or {}).get("open_to_merge_hours") or [])[0],
-         lambda w: w["otm_median"]),
-        ("Core CI · job-hours/day", " h", lambda r: (r.get("ci_jobs") or {}).get("core_job_hours"),
-         lambda w: w["core_job_hours"]),
-    ]
-    for label in RUNNER_LABELS:
-        metrics.append((
-            f"{label} · wait median", " h",
-            lambda r, lbl=label: latency_stats(
-                ((((r.get("native_wait") or {}).get("by_runner") or {}).get(lbl) or {}).get("allocated_hours")) or []
-            )[0],
-            lambda w, lbl=label: w["runners"][lbl]["median"],
-        ))
-
-    def number(value, unit):
-        if value is None:
-            return "—"
-        return f"{value:,.2f}{unit}".replace(".00", "")
-
-    def cards(values_by_metric, period, compare):
-        result = ['<div class="flow-cards">']
-        for (label, unit, _, _), values in zip(metrics, values_by_metric):
-            latest = values[-1] if values else None
-            previous = values[-2] if len(values) > 1 and compare else None
-            change = "No comparable previous period"
-            if latest is not None and previous is not None:
-                delta = latest - previous
-                sign = "+" if delta > 0 else "−" if delta < 0 else ""
-                change = f"{sign}{number(abs(delta), unit)} vs previous {period}"
-            result.append(
-                '<div class="flow-card">'
-                f'<div class="flow-card-label">{html.escape(label)}</div>'
-                f'<div class="flow-card-value">{html.escape(number(latest, unit))}</div>'
-                f'{_sparkline(values)}'
-                f'<div class="flow-card-change">{html.escape(change)}</div></div>'
-            )
-        return result + ["</div>"]
-
-    daily_values = [
-        [daily(daily_by_date.get(d) or {}) for d in daily_dates]
-        for _, _, daily, _ in metrics
-    ]
-    weekly_values = [[weekly(w) for w in weeks] for _, _, _, weekly in metrics]
+def _overview(daily_dates, weeks):
+    """Render the overview's shared chart period and aggregation labels."""
     last_date = daily_dates[-1] if daily_dates else None
-    complete_weeks = (
-        len(weeks) > 1 and last_date is not None
-        and all(
-            w["end"] <= last_date and len(_date_range(w["start"], w["end"])) == 7
-            and all(d in daily_by_date for d in _date_range(w["start"], w["end"]))
-            for w in weeks[-2:]
-        )
-    )
     daily_label = f"Latest complete UTC day · {last_date}" if last_date else "No daily observations"
     if weeks:
         last_week = weeks[-1]
@@ -1932,22 +1867,20 @@ def _overview(daily_by_date, daily_dates, weeks):
     else:
         weekly_label = "No weekly observations"
     lines = [
-        "## Overview", "",
+        '<div class="flow-overview-header" markdown="1">', "",
+        "## Improvement impact", "",
         '<fieldset class="flow-range-control"><legend>Chart period</legend>',
         '<label><input type="radio" name="flow-range" id="flow-range-daily" checked> Last 90 days</label>',
         '<label><input type="radio" name="flow-range" id="flow-range-history"> All history</label>',
-        '</fieldset>', "",
+        '</fieldset>', '', '</div>', "",
+        'Track changes in merge time, CI load and runner wait. Chart markers link to '
+        '[before/after comparisons](#changes-by-intervention) for each landed change.', "",
         '<div class="flow-range-daily">',
         f'<p class="flow-period-label">{html.escape(daily_label)}</p>',
-        *cards(daily_values, "day", True),
         '</div>',
         '<div class="flow-range-history">',
         f'<p class="flow-period-label">{html.escape(weekly_label)} · rates are daily averages; backlog is the last value; latency and waits use pooled samples.</p>',
-        *cards(weekly_values, "week", complete_weeks),
         '</div>',
-        '<p class="flow-help">Focus a chart and use the arrow keys, or point at a date, to compare the same period across charts.</p>',
-        '<button type="button" class="flow-clear">Clear date selection</button>',
-        '<p class="flow-live" role="status" aria-live="polite"></p>', "",
     ]
     return lines
 
@@ -2148,6 +2081,10 @@ def render_from_store(daily_by_date, observations, events, now=None):
     daily_buckets = [{"start": d, "end": d} for d in daily_dates]
     weeks = _aggregate_weeks(daily_by_date)
     weekly_buckets = [{"start": w["start"], "end": min(w["end"], dates[-1])} for w in weeks]
+    lines.extend(_overview(daily_dates, weeks))
+    overview_index = len(lines)
+    overview_charts = []
+    context_charts = []
     summary = _review_and_failure_summary(daily_by_date, observations)
     ci_start = summary.index("## Recent CI failures")
     lines.extend([
@@ -2179,7 +2116,6 @@ def render_from_store(daily_by_date, observations, events, now=None):
         "",
     ])
     history_start = len(lines)
-    lines.extend(_overview(daily_by_date, daily_dates, weeks))
 
     def d_point(d, val, label, unit="", extra=""):
         if val is None:
@@ -2201,13 +2137,13 @@ def render_from_store(daily_by_date, observations, events, now=None):
 
     # --- Pull request flow ---
     lines.extend([
-        "## Pull request flow",
+        "## Pull request details",
         "",
         'Daily charts show up to the last 90 UTC days; "All history" aggregates ISO weeks (latency medians and P90s are pooled from per-day samples).',
         "",
     ])
     _emit_tabbed_chart(
-        lines,
+        context_charts,
         heading="Pull requests opened and merged per day",
         title="Pull requests opened and merged per day",
         y_label="PRs / day",
@@ -2260,7 +2196,7 @@ def render_from_store(daily_by_date, observations, events, now=None):
         return {"value": float(val), "title": f"Open to merge {label} on {d}: {val:.1f} h (n={len(vals)})"}
 
     _emit_tabbed_chart(
-        lines,
+        overview_charts,
         heading="Open-to-merge latency",
         title="Open-to-merge latency (hours)",
         y_label="Hours",
@@ -2290,6 +2226,7 @@ def render_from_store(daily_by_date, observations, events, now=None):
         gap_reason="no PRs were merged",
         band_pair=(0, 1),
         unit_suffix="h",
+        show_events=True,
     )
 
     last7_dates = dates[-7:]
@@ -2347,7 +2284,7 @@ def render_from_store(daily_by_date, observations, events, now=None):
         gap_reason="GitHub Actions run history is not available",
     )
     _emit_tabbed_chart(
-        lines,
+        overview_charts,
         heading="Core CI job-hours per day",
         title="Core CI job-hours per day",
         y_label="Job-hours / day",
@@ -2362,6 +2299,7 @@ def render_from_store(daily_by_date, observations, events, now=None):
         events=events,
         gap_reason="step timestamps were unavailable or run history ended",
         unit_suffix="h",
+        show_events=True,
     )
     _emit_tabbed_chart(
         lines,
@@ -2436,7 +2374,7 @@ def render_from_store(daily_by_date, observations, events, now=None):
         }
 
     _emit_tabbed_chart(
-        lines,
+        overview_charts,
         heading="Allocated build wait median by runner",
         title="Allocated build wait median by runner (hours)",
         y_label="Hours",
@@ -2453,6 +2391,7 @@ def render_from_store(daily_by_date, observations, events, now=None):
         events=events,
         gap_reason="Change scope / step timestamps were unavailable or no builds allocated",
         unit_suffix="h",
+        show_events=True,
     )
 
     lines.extend([
@@ -2521,7 +2460,7 @@ def render_from_store(daily_by_date, observations, events, now=None):
 
     # --- Flow improvements ---
     lines.extend([
-        "## Flow improvements",
+        "## Improvement comparison data",
         "",
         "Events come from `alopex-db/alopex` issues and PRs labeled `development-process`. "
         "Markers show the UTC date the change landed on `main` (or the issue close date if no linked PR merged); "
@@ -2531,7 +2470,6 @@ def render_from_store(daily_by_date, observations, events, now=None):
         "not proof of cause. Traffic changes or overlapping improvements in the same window can affect the numbers.",
         "",
     ])
-    lines.extend(_event_comparisons(daily_by_date, events))
     if not events:
         lines.append("No landed `development-process` events recorded yet.")
     else:
@@ -2572,6 +2510,20 @@ def render_from_store(daily_by_date, observations, events, now=None):
             level = "h3" if len(match[1]) == 2 else "h4"
             label = match[2]
             lines[index] = f'<{level} id="{_slugify(label)}">{html.escape(label)}</{level}>'
+    # Put the shared flow and reliability trends before the operational queues.
+    impact_details = _event_comparisons(daily_by_date, events) if events else [
+        "No landed `development-process` events recorded yet.", "",
+    ]
+    lines[overview_index:overview_index] = overview_charts + context_charts + [
+        '',
+        '<p class="flow-help">Focus a chart and use the arrow keys, or point at a date, to compare the same period across charts.</p>',
+        '<button type="button" class="flow-clear">Clear date selection</button>',
+        '<p class="flow-live" role="status" aria-live="polite"></p>', '',
+        '## Changes by intervention', '',
+        'Compare observed daily medians in the 14 UTC days before and after each landed change, '
+        'excluding the landing day. Changes describe the observed difference, not proof of cause. '
+        'Workload and overlapping changes can affect the result.', '',
+    ] + impact_details
     # Place adjacent chart panels in a responsive grid. Other content keeps its
     # original order, including the event comparisons and source tables.
     panel_start = '<section class="flow-chart-panel" markdown="1">'
