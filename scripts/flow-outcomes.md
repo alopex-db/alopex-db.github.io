@@ -10,7 +10,7 @@ historical results, observed execution evidence and unverified outcomes.
 | Did #965 move verification to the candidate? | Exact PR and composition attempts, five named job conclusions, and per-workflow elapsed job minutes | Confirms the five candidate jobs. Different stages, missing workflows and retries prevent a net-savings claim. |
 | Did #1014 avoid product jobs on process-only pushes? | Exact main SHAs and CI, release-contract and advisory job results | Shows executed recognized jobs and distinguishes cancellation from skipping. Synthetic negative cases still require the issue's tests. |
 | Can #1019 reuse published qualification? | Corrected v0.8.17 finding in the linked issue comment, plus the first new eligible hosted integration | The historical merge had different packaged inputs. Positive hosted proof remains unverified. |
-| Has #1020 changed verification by domain? | Current PR head and named CI and release workflow status for that SHA | PR status is visible. Domain-level savings and successful main reuse require source-bound job inventories and a verified reuse receipt. |
+| Has #1020 changed verification by domain? | Current PR head, named workflow status and grouped CI job conclusions for that SHA | Focused and product job routing is visible. Domain-level savings and successful main reuse require matched source-bound inventories and a verified reuse receipt. |
 
 ## Collection and limitations
 

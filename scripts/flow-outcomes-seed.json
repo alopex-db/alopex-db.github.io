@@ -1046,9 +1046,15 @@
   "tracked": {
     "number": 1020,
     "sha": "e8c6bafe582fa05dde4b863f108248ed647c044b",
-    "observed_at": "2026-12-16T11:10:46+00:00",
+    "observed_at": "2026-12-16T11:21:39+00:00",
     "workflows": {
-      "CI": {"id": 49775068778, "attempt": 1, "status": "queued", "conclusion": null},
+      "CI": {
+        "id": 49775068778, "attempt": 1, "status": "queued", "conclusion": null,
+        "job_groups": {
+          "Change scope": "success", "Process contract": "success",
+          "PR package owner": "skipped", "Product checks": "skipped", "CI Success": "queued"
+        }
+      },
       "Release Process Contract": {"id": 49775068996, "attempt": 1, "status": "queued", "conclusion": null}
     }
   },

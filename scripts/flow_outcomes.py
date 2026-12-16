@@ -78,17 +78,8 @@ def public_job(job):
             "started_at": job.get("started_at"), "completed_at": job.get("completed_at")}
 
 
-def read_run(fetch, run_id, attempt=1, expected_sha=None, expected_event=None):
-    """Read one exact attempt, requiring complete pagination and matching identity."""
-    root = f"actions/runs/{run_id}/attempts/{attempt}"
-    run = fetch(root)
-    sha = run.get("head_sha")
-    event = run.get("event")
-    if (run.get("id") != run_id or run.get("run_attempt") != attempt
-            or not sha or (expected_sha and sha != expected_sha)
-            or (expected_event and event != expected_event)
-            or run.get("status") != "completed"):
-        raise ValueError("Run identity or completion could not be verified")
+def _all_jobs(fetch, root):
+    """Read a complete job inventory for one attempt."""
     jobs, total = [], None
     for page in range(1, 11):
         response = fetch(f"{root}/jobs?per_page=100&page={page}")
@@ -106,6 +97,21 @@ def read_run(fetch, run_id, attempt=1, expected_sha=None, expected_event=None):
             raise ValueError("Incomplete job inventory")
     if len(jobs) != total:
         raise ValueError("Incomplete job inventory")
+    return jobs
+
+
+def read_run(fetch, run_id, attempt=1, expected_sha=None, expected_event=None):
+    """Read one exact attempt, requiring complete pagination and matching identity."""
+    root = f"actions/runs/{run_id}/attempts/{attempt}"
+    run = fetch(root)
+    sha = run.get("head_sha")
+    event = run.get("event")
+    if (run.get("id") != run_id or run.get("run_attempt") != attempt
+            or not sha or (expected_sha and sha != expected_sha)
+            or (expected_event and event != expected_event)
+            or run.get("status") != "completed"):
+        raise ValueError("Run identity or completion could not be verified")
+    jobs = _all_jobs(fetch, root)
     allowed = [j for job in jobs if (j := public_job(job)) is not None]
     minutes = 0.0
     for job in jobs:
@@ -198,6 +204,25 @@ def read_tracked_pr(fetch, number, now=None):
         workflows[name] = {"id": rid, "attempt": attempt,
                            "status": status if status in RUN_STATUSES else "unknown",
                            "conclusion": conclusion if conclusion in CONCLUSIONS else None}
+        if name == "CI":
+            jobs = _all_jobs(fetch, f"actions/runs/{rid}/attempts/{attempt}")
+            if any(j.get("head_sha", sha) != sha or j.get("run_id", rid) != rid
+                   or j.get("run_attempt", attempt) != attempt for j in jobs):
+                raise ValueError("PR job identity could not be verified")
+            groups = {name: [] for name in ("Change scope", "Process contract",
+                                           "PR package owner", "Product checks", "CI Success")}
+            for job in jobs:
+                label = job.get("name") or ""
+                group = label if label in groups and label != "Product checks" else None
+                if label.startswith(PRODUCT):
+                    group = "Product checks"
+                if group:
+                    result = job.get("conclusion") or job.get("status") or "unknown"
+                    groups[group].append(result if result in CONCLUSIONS | RUN_STATUSES else "unknown")
+            workflows[name]["job_groups"] = {
+                group: next(iter(set(states))) if len(set(states)) == 1 else "mixed"
+                for group, states in groups.items() if states
+            }
     return {"number": number, "sha": sha, "workflows": workflows,
             "observed_at": (now or datetime.now(timezone.utc)).isoformat()}
 
@@ -465,6 +490,14 @@ def render_outcomes(data, events=()):
         if tracked.get("observed_at"):
             out.append('<small>' + _bi("PR status observed", "PR 状態の観測日時") + ' · ' +
                        html.escape(tracked["observed_at"]) + '</small>')
+        groups = ((tracked.get("workflows") or {}).get("CI") or {}).get("job_groups") or {}
+        if groups:
+            out.append('<ul class="flow-outcome-checks">')
+            for name in ("Change scope", "Process contract", "PR package owner", "Product checks", "CI Success"):
+                if name in groups:
+                    label = _bi("Product checks", "製品向け検証") if name == "Product checks" else html.escape(name)
+                    out.append('<li><span>' + label + '</span>' + _badge(groups[name]) + '</li>')
+            out.append('</ul>')
     else:
         out.append(_badge("unknown"))
     out.append('<small>' + _bi("PR workflow status does not prove domain-level savings or a successful main release reuse.",

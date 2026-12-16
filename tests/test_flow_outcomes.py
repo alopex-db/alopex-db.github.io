@@ -87,6 +87,11 @@ class OutcomeTests(unittest.TestCase):
         def fetch(path):
             if path == "pulls/1020":
                 return {"head": {"sha": sha}}
+            if "/jobs?" in path:
+                return {"total_count": 3, "jobs": [
+                    {"name": "Change scope", "conclusion": "success", "head_sha": sha},
+                    {"name": "Process contract", "conclusion": "success", "head_sha": sha},
+                    {"name": "Clippy", "conclusion": "skipped", "head_sha": sha}]}
             return {"workflow_runs": [
                 {"id": 1, "name": "CI", "head_sha": sha, "event": "pull_request",
                  "status": "queued", "run_attempt": 1},
@@ -98,6 +103,8 @@ class OutcomeTests(unittest.TestCase):
         tracked = flow.read_tracked_pr(fetch, 1020)
         self.assertEqual(set(tracked["workflows"]), {"CI"})
         self.assertEqual(tracked["workflows"]["CI"]["status"], "queued")
+        self.assertEqual(tracked["workflows"]["CI"]["job_groups"]["Product checks"], "skipped")
+        self.assertEqual(tracked["workflows"]["CI"]["job_groups"]["Process contract"], "success")
         with self.assertRaises(ValueError):
             flow.read_tracked_pr(lambda _: {"head": {"sha": "bad"}}, 1020)
 
