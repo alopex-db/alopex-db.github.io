@@ -114,8 +114,19 @@
       const target = document.getElementById(location.hash.slice(1));
       if (target && target.matches("details[data-flow-event-date]")) {
         target.open = true;
-        showDate(target.dataset.flowEventDate, false);
+        selectEvent(target.dataset.flowEventDate);
       }
+    }
+    function selectEvent(day) {
+      const chart = visibleCharts()[0];
+      if (chart && indexForDate(points.get(chart) || [], day) < 0) {
+        const history = document.getElementById("flow-range-history");
+        if (history && !history.checked) {
+          history.checked = true;
+          history.dispatchEvent(new Event("change", { bubbles: true }));
+        }
+      }
+      showDate(day, false);
     }
     document.addEventListener("click", function (event) {
       const link = event.target.closest('a[href^="#flow-event-"]');
@@ -123,12 +134,12 @@
       const target = document.getElementById(link.getAttribute("href").slice(1));
       if (target && target.matches("details[data-flow-event-date]")) {
         target.open = true;
-        showDate(target.dataset.flowEventDate, false);
+        selectEvent(target.dataset.flowEventDate);
       }
     });
     document.querySelectorAll("details[data-flow-event-date]").forEach(function (detail) {
       detail.addEventListener("toggle", function () {
-        if (detail.open) showDate(detail.dataset.flowEventDate, false);
+        if (detail.open) selectEvent(detail.dataset.flowEventDate);
       });
     });
     window.addEventListener("hashchange", openEventFromHash);
