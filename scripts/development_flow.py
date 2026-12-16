@@ -1623,15 +1623,8 @@ def _render_chart_figure(
         chart_kind=chart_kind,
     )
     latest_date, latest_strs = _latest_summary_parts(buckets, series_list, unit_suffix=unit_suffix)
-    mode_lbl = "weekly" if is_weekly else "daily"
-    if buckets:
-        span_lbl = f"{buckets[0]['start']} to {buckets[-1]['end']} ({mode_lbl})"
-    else:
-        span_lbl = mode_lbl
-    if latest_strs:
-        cap_text = f"Latest {latest_date}: {', '.join(latest_strs)} · {span_lbl}"
-    else:
-        cap_text = f"No observations · {span_lbl}"
+    cap_text = esc(" · ".join(latest_strs)) if latest_strs else "No observations"
+    date_label = f'<time datetime="{esc(latest_date)}">{esc(latest_date)}</time>' if latest_date else ""
 
     if interactive:
         points = [
@@ -1650,7 +1643,7 @@ def _render_chart_figure(
         figure = '<figure class="flow-chart">'
     parts = [
         figure,
-        f'<figcaption class="flow-caption">{esc(cap_text)}</figcaption>',
+        f'<figcaption class="flow-caption"><strong>{cap_text}</strong>{date_label}</figcaption>',
         svg_html,
     ]
     if len(series_list) >= 2:
@@ -1673,11 +1666,11 @@ def _render_chart_figure(
                 f'<a href="{esc(target, quote=True)}">#{ev["number"]}</a> '
                 f"({esc(ev['landing_date'])})"
             )
-        parts.append('<div class="flow-events-legend">Flow improvements: ' + ", ".join(links) + "</div>")
+        parts.append('<div class="flow-events-legend">Changes · ' + ", ".join(links) + "</div>")
     if gap_note:
         parts.append(f'<p class="flow-gap-note">{esc(gap_note)}</p>')
     if interactive:
-        parts.append('<p class="flow-inspect" aria-hidden="true">Point to the chart or use the arrow keys to compare dates.</p>')
+        parts.append('<p class="flow-inspect" aria-hidden="true"></p>')
     parts.append("</figure>")
     return "\n".join(parts)
 
@@ -1896,10 +1889,6 @@ def _overview(daily_dates, weeks):
         '<label><input type="radio" name="flow-range" id="flow-range-daily" checked> Last 90 days</label>',
         '<label><input type="radio" name="flow-range" id="flow-range-history"> All history</label>',
         '</fieldset>', '', '</div>', "",
-        'Track changes in merge time, CI job-hours per run and runner wait. Chart markers link to '
-        '[before/after comparisons](#changes-by-intervention) for each landed change.', "",
-        'CI job-hours per run divide observed job time, including retries, by core runs created on the same UTC day. '
-        'Weekly values use totals from days with both measurements.', "",
         '<div class="flow-range-daily">',
         f'<p class="flow-period-label">{html.escape(daily_label)}</p>',
         '</div>',
@@ -2164,8 +2153,6 @@ def render_from_store(daily_by_date, observations, events, now=None):
     lines.extend([
         "## Pull request details",
         "",
-        'Daily charts show up to the last 90 UTC days; "All history" aggregates ISO weeks (latency medians and P90s are pooled from per-day samples).',
-        "",
     ])
     _emit_tabbed_chart(
         context_charts,
@@ -2284,8 +2271,7 @@ def render_from_store(daily_by_date, observations, events, now=None):
     lines.extend([
         "## GitHub Actions usage",
         "",
-        "Repository totals in the table cover all workflows. Charts cover the core CI workflow "
-        f"([CI workflow and runs]({REPO_WEB}/actions/workflows/ci.yml)).",
+        f"[Core CI workflow and runs]({REPO_WEB}/actions/workflows/ci.yml)",
         "",
     ])
     _emit_tabbed_chart(
@@ -2315,14 +2301,14 @@ def render_from_store(daily_by_date, observations, events, now=None):
         y_label="Job-hours / run",
         daily_buckets=daily_buckets,
         daily_series=[
-            {"name": "Job-hours per run", "points": [
+            {"name": "Job-hours", "points": [
                 d_point(d, _core_hours_per_run(daily_by_date.get(d) or {}), "Job-hours per run", " h/run")
                 for d in daily_dates
             ]},
         ],
         weekly_buckets=weekly_buckets,
         weekly_series=[
-            {"name": "Job-hours per run", "points": [
+            {"name": "Job-hours", "points": [
                 None if w["core_hours_per_run"] is None else {
                     "value": w["core_hours_per_run"],
                     "title": f"Job-hours per run ({w['start']}..{w['end']}): {w['core_hours_per_run']:.2f} h/run "
@@ -2388,9 +2374,11 @@ def render_from_store(daily_by_date, observations, events, now=None):
         )
     lines.extend([
         "",
-        "    Runs are grouped by their original creation date; retries and job time include all attempts observed. "
-        "Job-hours sum the first-to-last completed step interval on each assigned job. Parallel jobs count separately. "
-        "Queue time and hosted-runner billing are outside this measure. Pending runs can still add time.",
+        '<details class="flow-definition"><summary>CI measurement definitions</summary>',
+        '<p>Runs use their original UTC creation date. Job-hours sum the first-to-last completed step interval '
+        'for assigned jobs, including observed retries and parallel jobs. CI job-hours per run use paired totals. '
+        'Queue time and billing are excluded. Pending runs can add time.</p>',
+        '</details>',
         "",
     ])
 
@@ -2398,10 +2386,11 @@ def render_from_store(daily_by_date, observations, events, now=None):
     lines.extend([
         "## Native build runner wait",
         "",
-        "For Build jobs downstream of Change scope, estimated wait starts at the later of job creation "
-        "and scope success. For allocated jobs it ends at the first recorded step, so runner setup can be included. "
-        "A cancellation before allocation ends at cancellation. Still-queued jobs are measured to the observation time. "
-        "Unknown samples lack the prerequisite or timestamp needed for classification and are excluded from durations. Queue-hours sum parallel waits, not elapsed PR delay.",
+        '<details class="flow-definition"><summary>Runner wait definition</summary>',
+        '<p>Wait starts at the later of job creation or Change scope success and ends at the first recorded step '
+        'or cancellation. Setup can be included. Queued jobs are measured to observation time. '
+        'Unknown samples are excluded. Parallel waits are summed in job-hours.</p>',
+        '</details>',
         "",
     ])
 
@@ -2514,12 +2503,11 @@ def render_from_store(daily_by_date, observations, events, now=None):
     lines.extend([
         "## Improvement comparison data",
         "",
-        "Events come from `alopex-db/alopex` issues and PRs labeled `development-process`. "
-        "Markers show the UTC date the change landed on `main` (or the issue close date if no linked PR merged); "
-        "light bottom ticks mark issue creation dates.",
-        "",
-        "These are 14-day before/after comparisons of daily medians around each landing date (excluding the landing day itself), "
-        "not proof of cause. Traffic changes or overlapping improvements in the same window can affect the numbers.",
+        '<details class="flow-definition"><summary>Event definitions</summary>',
+        '<p>Events use issues and PRs labeled development-process. Markers use the main landing date '
+        'or issue close date. Bottom ticks mark issue creation. Comparisons exclude the landing day '
+        'and cannot establish causality.</p>',
+        '</details>',
         "",
     ])
     if not events:
@@ -2568,13 +2556,11 @@ def render_from_store(daily_by_date, observations, events, now=None):
     ]
     lines[overview_index:overview_index] = overview_charts + context_charts + [
         '',
-        '<p class="flow-help">Focus a chart and use the arrow keys, or point at a date, to compare the same period across charts.</p>',
-        '<button type="button" class="flow-clear">Clear date selection</button>',
+        '<button type="button" class="flow-clear" hidden>Clear date selection</button>',
         '<p class="flow-live" role="status" aria-live="polite"></p>', '',
         '## Changes by intervention', '',
-        'Compare observed daily medians in the 14 UTC days before and after each landed change, '
-        'excluding the landing day. Changes describe the observed difference, not proof of cause. '
-        'Workload and overlapping changes can affect the result.', '',
+        '<p class="flow-gap-note">14 UTC days before / after · Daily medians · Landing day excluded · '
+        'Workload and overlapping changes can affect results.</p>', '',
     ] + impact_details
     # Place adjacent chart panels in a responsive grid. Other content keeps its
     # original order, including the event comparisons and source tables.

@@ -32,6 +32,8 @@
 
     function showDate(day, announce, source) {
       selectedDate = day;
+      const reset = document.querySelector(".flow-clear");
+      if (reset) reset.hidden = false;
       let message = "";
       visibleCharts().forEach(function (chart) {
         const data = points.get(chart) || [];
@@ -59,11 +61,13 @@
 
     function clear() {
       selectedDate = null;
+      const reset = document.querySelector(".flow-clear");
+      if (reset) reset.hidden = true;
       charts.forEach(function (chart) {
         const line = chart.querySelector(".flow-crosshair");
         const output = chart.querySelector(".flow-inspect");
         if (line) line.classList.remove("is-selected");
-        if (output) output.textContent = "Point to the chart or use the arrow keys to compare dates.";
+        if (output) output.textContent = "";
       });
       if (live) live.textContent = "Date selection cleared.";
     }
