@@ -35,6 +35,11 @@ async function run() {
       page.on("pageerror", (error) => errors.push(error.message));
       await page.goto(url);
       await page.locator("html.flow-js").waitFor();
+      assert.equal(await page.getByRole("heading", { name: "Current review queue" }).count(), 1);
+      assert.equal(await page.getByRole("heading", { name: "Recent CI failures" }).count(), 1);
+      assert.equal(await page.locator(".flow-history").evaluate((el) => el.open), false);
+      assert.equal(await page.locator("[data-flow-chart]:visible").count(), 0);
+      await page.locator(".flow-history > summary").click();
       assert.equal(await page.locator("[data-flow-chart]:visible").count(), 8);
       assert.equal(await page.locator(".flow-range-daily:visible .flow-card").count(), 6);
       await page.getByLabel("All history").check();
@@ -62,6 +67,7 @@ async function run() {
       await page.goto(url);
       await page.locator("html.flow-js").waitFor();
       await page.screenshot({ path: "flow-preview/" + (viewport.width > 700 ? "desktop" : "mobile") + ".png" });
+      await page.locator(".flow-history > summary").click();
       const dark = await page.locator(".flow-card").first().evaluate((el) => getComputedStyle(el).backgroundColor);
       await page.evaluate(() => { document.body.dataset.mdColorScheme = "default"; });
       const light = await page.locator(".flow-card").first().evaluate((el) => getComputedStyle(el).backgroundColor);
@@ -75,6 +81,8 @@ async function run() {
       new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
     const staticPage = await staticContext.newPage();
     await staticPage.goto(url);
+    assert.equal(await staticPage.locator("[data-flow-chart]:visible").count(), 0);
+    await staticPage.locator(".flow-history > summary").click();
     assert.equal(await staticPage.locator("[data-flow-chart]:visible").count(), 8);
     await staticPage.getByLabel("All history").check();
     assert.equal(await staticPage.locator(".flow-range-history:visible [data-flow-chart]").count(), 8);

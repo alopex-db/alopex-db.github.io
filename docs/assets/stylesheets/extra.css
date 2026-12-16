@@ -556,3 +556,60 @@ body:has(#flow-range-history:checked) .flow-range-history { display: block; }
         gap: 0.3rem;
     }
 }
+
+/* Operational status is the first view. History remains available on demand. */
+.md-typeset .flow-queue-stats {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 0.5rem;
+    margin: 0.7rem 0 1rem;
+}
+.flow-queue-stats > div {
+    padding: 0.65rem;
+    border: 1px solid var(--flow-border);
+    border-radius: 0.4rem;
+    background: var(--flow-bg);
+}
+.flow-queue-stats dt { font-size: 0.75rem; line-height: 1.35; color: var(--flow-muted); }
+.md-typeset .flow-queue-stats dd { margin: 0.2rem 0 0; font-size: 1.5rem; font-weight: 700; }
+.flow-queue-stats .flow-queue-primary { border: 2px solid var(--flow-series-1); }
+.flow-list-label, .flow-ci-total strong { font-weight: 700; }
+.md-typeset .flow-queue-list {
+    margin: 0.4rem 0 0.8rem;
+    padding-left: 1.6rem;
+    max-height: 18rem;
+    overflow-y: auto;
+}
+.md-typeset .flow-queue-list li {
+    padding: 0.3rem 0.4rem;
+    border-bottom: 1px solid var(--flow-border);
+}
+.flow-queue-list li span { float: right; color: var(--flow-muted); font-size: 0.8rem; }
+.flow-definition, .flow-history {
+    border: 1px solid var(--flow-border);
+    border-radius: 0.4rem;
+    padding: 0.55rem 0.75rem;
+    margin: 0.65rem 0;
+}
+.flow-definition summary, .flow-history > summary { cursor: pointer; font-weight: 600; }
+.flow-history[open] { padding-bottom: 1rem; }
+.md-typeset figure.flow-chart { display: block; width: 100%; margin: 0.75rem 0; }
+.flow-history h3, .flow-history h4 { scroll-margin-top: 5rem; }
+.flow-queue-panel {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
+    gap: 0.8rem;
+    align-items: start;
+}
+.md-typeset .flow-queue-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    margin-top: 0;
+}
+.flow-queue-items .flow-list-label { margin: 0 0 0.1rem; line-height: 1.3; }
+.flow-age-label { margin: 0; color: var(--flow-muted); font-size: 0.7rem; }
+.md-typeset .flow-queue-list { max-height: 12rem; margin-top: 0.2rem; }
+@media (max-width: 600px) {
+    .flow-queue-panel { grid-template-columns: 1fr; gap: 0.3rem; }
+    .flow-queue-list li span { float: none; display: block; }
+    .flow-history { padding: 0.5rem; }
+}

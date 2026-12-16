@@ -97,6 +97,35 @@ class ReviewMetricsTests(unittest.TestCase):
 
         result = _collect_day_ci(fetch, DAY, NOW)
         self.assertEqual(result["failed_jobs_by_group"], {"Build": 1, "Clippy": 1, "Other": 1})
+        self.assertEqual(result["completed_jobs_by_group"], {"Build": 1, "Clippy": 1, "Other": 1})
+        self.assertEqual(result["failed_runs_by_group"], {"Build": [1], "Clippy": [1], "Other": [1]})
+
+    def test_ci_denominator_excludes_skipped_and_cancelled_jobs(self):
+        def fetch(path):
+            if path.startswith("actions/runs?"):
+                return {"workflow_runs": [{"id": 7, "path": ".github/workflows/ci.yml"}]}
+            return {"jobs": [
+                {"name": "Build (ubuntu-latest)", "conclusion": "success"},
+                {"name": "Build (macos-latest)", "conclusion": "failure"},
+                {"name": "Build (windows-latest)", "conclusion": "cancelled"},
+                {"name": "Clippy", "conclusion": "skipped"},
+            ]}
+
+        result = _collect_day_ci(fetch, DAY, NOW)
+        self.assertEqual(result["completed_jobs_by_group"], {"Build": 2})
+        self.assertEqual(result["failed_jobs_by_group"], {"Build": 1})
+        self.assertEqual(result["failed_runs_by_group"], {"Build": [7]})
+
+    def test_missing_job_response_does_not_become_zero_failures(self):
+        def fetch(path):
+            if path.startswith("actions/runs?"):
+                return {"workflow_runs": [{"id": 7, "path": ".github/workflows/ci.yml"}]}
+            return {"jobs": []}
+
+        result = _collect_day_ci(fetch, DAY, NOW)
+        self.assertIsNone(result["failed_jobs_by_group"])
+        self.assertIsNone(result["completed_jobs_by_group"])
+        self.assertIsNone(result["failed_runs_by_group"])
 
     def test_snapshot_persists_new_metrics_without_reviewer_identity(self):
         opened = pr(1, updated_at="2026-12-15T08:00:00Z", base={"ref": "main"})
@@ -122,12 +151,15 @@ class ReviewMetricsTests(unittest.TestCase):
         self.assertNotIn("reviewer", str(snapshot["observation"]))
 
     def test_render_distinguishes_missing_and_measured_zero(self):
-        self.assertIn("has not been collected", "\n".join(_review_and_failure_summary({}, [])))
+        missing = "\n".join(_review_and_failure_summary({}, []))
+        self.assertIn("has not been collected", missing)
+        self.assertIn("Failure rates have not been collected", missing)
         daily = {DAY: {
             "pr_review": {"first_review_hours": [6], "without_review": 1, "unknown": 2},
-            "ci_jobs": {"failed_by_group": {"Build": 3}},
+            "ci_jobs": {"failed_by_group": {"Build": 3}, "completed_by_group": {"Build": 12},
+                        "failed_runs_by_group": {"Build": [7, 7, -2]}},
         }}
-        observations = [{"observed_at": "2026-12-16T12:00:00Z", "pr_review": {
+        observations = [{"observed_at": "2026-12-16T12:00:00Z", "open_prs": 4, "pr_review": {
             "draft": 0, "awaiting_first_review": 1, "reviewed": 2, "unknown": 1,
             "oldest": [{"number": 42, "age_hours": 36}],
         }}]
@@ -136,7 +168,17 @@ class ReviewMetricsTests(unittest.TestCase):
         self.assertIn("6.0 / 6.0 h", rendered)
         self.assertIn("2 unknown", rendered)
         self.assertIn("Build", rendered)
-        self.assertIn("root cause requires investigation", rendered)
+        self.assertIn("3 / 12", rendered)
+        self.assertIn("25.0%", rendered)
+        self.assertIn("actions/runs/7", rendered)
+        self.assertNotIn("actions/runs/-2", rendered)
+        self.assertIn("1/7 days with job counts", rendered)
+
+    def test_legacy_failure_counts_are_not_used_as_a_rate(self):
+        daily = {DAY: {"ci_jobs": {"failed_by_group": {"Build": 3}}}}
+        rendered = "\n".join(_review_and_failure_summary(daily, []))
+        self.assertIn("Failure rates have not been collected", rendered)
+        self.assertNotIn("3 /", rendered)
 
 
 if __name__ == "__main__":

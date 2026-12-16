@@ -21,7 +21,9 @@
     });
 
     function visibleCharts() {
-      return charts.filter(function (chart) { return chart.getClientRects().length > 0; });
+      return charts.filter(function (chart) {
+        return !chart.closest("details:not([open])") && chart.getClientRects().length > 0;
+      });
     }
 
     function indexForDate(data, day) {
@@ -109,7 +111,14 @@
     const reset = document.querySelector(".flow-clear");
     if (reset) reset.addEventListener("click", clear);
 
+    function revealHistory(hash) {
+      if (!hash || hash[0] !== "#") return;
+      const target = document.getElementById(hash.slice(1));
+      const history = target && target.closest("details.flow-history");
+      if (history) history.open = true;
+    }
     function openEventFromHash() {
+      revealHistory(location.hash);
       if (!location.hash.startsWith("#flow-event-")) return;
       const target = document.getElementById(location.hash.slice(1));
       if (target && target.matches("details[data-flow-event-date]")) {
@@ -129,6 +138,8 @@
       showDate(day, false);
     }
     document.addEventListener("click", function (event) {
+      const anchor = event.target.closest('a[href^="#"]');
+      if (anchor) revealHistory(anchor.getAttribute("href"));
       const link = event.target.closest('a[href^="#flow-event-"]');
       if (!link) return;
       const target = document.getElementById(link.getAttribute("href").slice(1));

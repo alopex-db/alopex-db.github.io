@@ -127,7 +127,9 @@ class FlowTests(unittest.TestCase):
         def fetch(path):
             return {"workflow_runs": []} if path.startswith("actions/") else []
 
-        self.assertIn("Open pull requests at observation: 0", render(NOW, fetch))
+        rendered = render(NOW, fetch)
+        self.assertIn("0 open PRs", rendered)
+        self.assertIn("No known PRs are awaiting a first review", rendered)
         self.assertEqual(latency([]), "—")
         self.assertEqual(latency([0, 1, 5, 10]), "3.0 / 10.0")
 

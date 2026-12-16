@@ -346,6 +346,8 @@ def _collect_day_ci(fetch, day, now, include_waiting=False, require_computabilit
     all_dedup_jobs = []
     core_runs = 0
     failed_jobs = Counter()
+    completed_jobs = Counter()
+    failed_runs = {}
     failed_jobs_complete = True
 
     for run in {r["id"]: r for r in runs}.values():
@@ -370,8 +372,14 @@ def _collect_day_ci(fetch, day, now, include_waiting=False, require_computabilit
         dedup_jobs = _dedup_run_jobs(jobs)
         all_dedup_jobs.extend(dedup_jobs)
         for job in dedup_jobs:
+            group = failed_job_group(job.get("name") or "")
+            if job.get("conclusion") in ("success", "failure", "timed_out", "startup_failure"):
+                completed_jobs[group] += 1
             if job.get("conclusion") in ("failure", "timed_out", "startup_failure"):
-                failed_jobs[failed_job_group(job.get("name") or "")] += 1
+                failed_jobs[group] += 1
+                ids = failed_runs.setdefault(group, [])
+                if run["id"] not in ids and len(ids) < 3:
+                    ids.append(run["id"])
             wait = build_wait(job, scopes.get(job.get("run_attempt", 1)), now)
             if wait:
                 cat, dur = wait
@@ -434,6 +442,8 @@ def _collect_day_ci(fetch, day, now, include_waiting=False, require_computabilit
         "scope_computable": scope_computable,
         "core_runs": core_runs,
         "failed_jobs_by_group": dict(failed_jobs) if failed_jobs_complete else None,
+        "completed_jobs_by_group": dict(completed_jobs) if failed_jobs_complete else None,
+        "failed_runs_by_group": failed_runs if failed_jobs_complete else None,
     }
 
 
@@ -519,6 +529,8 @@ def collect_snapshot(now, fetch=get, include_review_metrics=False):
                 "cancelled_unallocated_core_jobs": counts[day]["unassigned"],
                 "core_job_hours": _round4(counts[day]["hours"]),
                 "failed_by_group": res["failed_jobs_by_group"],
+                "completed_by_group": res["completed_jobs_by_group"],
+                "failed_runs_by_group": res["failed_runs_by_group"],
             },
             "native_wait": {
                 "definition": DEFINITION_VERSION,
@@ -948,6 +960,8 @@ def backfill(
             "cancelled_unallocated_core_jobs": c["unassigned"],
             "core_job_hours": _round4(c["hours"]) if res["steps_computable"] else None,
             "failed_by_group": res["failed_jobs_by_group"],
+            "completed_by_group": res["completed_jobs_by_group"],
+            "failed_runs_by_group": res["failed_runs_by_group"],
         }
         if res["core_runs"] == 0:
             if any_prior_native_wait:
@@ -1950,84 +1964,142 @@ def _metric_bars(items):
 
 
 def _review_and_failure_summary(daily_by_date, observations):
-    """Render measured review queues and CI failure locations with coverage."""
+    """Show the latest review queue and recent CI failures before historical charts."""
     latest = observations[-1] if observations else {}
     queue = latest.get("pr_review")
-    days = sorted(daily_by_date)[-7:]
-    reviews = [(d, daily_by_date[d]["pr_review"]) for d in days if daily_by_date[d].get("pr_review") is not None]
-    failures = [
-        (d, (daily_by_date[d].get("ci_jobs") or {}).get("failed_by_group"))
-        for d in days
-        if (daily_by_date[d].get("ci_jobs") or {}).get("failed_by_group") is not None
-    ]
-    lines = ["## Review queue and CI failures", ""]
+    lines = ["## Current review queue", ""]
     if queue is None:
-        lines.extend(["First-review queue has not been collected yet.", ""])
-    else:
+        if latest.get("open_prs") is not None:
+            lines.extend([f'{int(latest["open_prs"])} open PRs at the last observation.', ""])
         lines.extend([
-            f"**Open PRs at {html.escape(latest['observed_at'])}**",
-            "",
-            *_metric_bars([
-                ("Draft", queue["draft"]),
-                ("Awaiting first external review", queue["awaiting_first_review"]),
-                ("Reviewed at least once", queue["reviewed"]),
-                ("Unknown", queue["unknown"]),
-            ]),
-            "",
-            "First external review means a submitted review by a human other than the PR author. "
-            "Reviewed PRs may still require changes or another review. Unknown includes unavailable API results or the request limit.",
+            "First-review queue has not been collected yet. "
+            "The next successful collection will populate this view.",
             "",
         ])
-        if queue["oldest"]:
-            links = [
-                f"[#{int(p['number'])}]({REPO_WEB}/pull/{int(p['number'])}) "
-                f"({float(p['age_hours']):.1f} h since creation)"
-                for p in queue["oldest"]
-            ]
-            lines.extend(["Oldest known PRs awaiting a first review: " + " · ".join(links), ""])
+    else:
+        observed = html.escape(latest["observed_at"])
+        lines.extend([
+            f'<p class="flow-period-label">Snapshot · {observed} · '
+            f'{int(latest["open_prs"])} open PRs</p>',
+            '<div class="flow-queue-panel">',
+            '<div class="flow-queue-status">',
+            '<dl class="flow-queue-stats">',
+        ])
+        for label, key in (
+            ("Awaiting first review", "awaiting_first_review"),
+            ("Reviewed at least once", "reviewed"),
+            ("Draft", "draft"),
+            ("Unknown", "unknown"),
+        ):
+            css = ' class="flow-queue-primary"' if key == "awaiting_first_review" else ""
+            lines.append(f'<div{css}><dt>{label}</dt><dd>{int(queue[key])}</dd></div>')
+        lines.extend(['</dl>', '</div>'])
+        oldest = queue.get("oldest") or []
+        if oldest:
+            lines.extend([
+                '<div class="flow-queue-items">',
+                '<p class="flow-list-label">Oldest known PRs awaiting first review</p>',
+                '<p class="flow-age-label">Age since creation</p>',
+                '<ol class="flow-queue-list">',
+            ])
+            for item in oldest:
+                number = int(item["number"])
+                age = max(0, float(item["age_hours"]))
+                age_text = f"{int(age // 24)}d {int(age % 24)}h" if age >= 24 else f"{age:.1f}h"
+                lines.append(
+                    f'<li><a href="{REPO_WEB}/pull/{number}">PR #{number}</a>'
+                    f'<span>{age_text}</span></li>'
+                )
+            lines.extend(['</ol>', '</div>'])
+        elif queue["awaiting_first_review"] == 0:
+            lines.append('<p>No known PRs are awaiting a first review.</p>')
+        lines.extend(['</div>', ''])
+        if queue["unknown"]:
+            lines.extend(["Some PRs could not be classified. The waiting count may be incomplete.", ""])
+        lines.extend([
+            '<details class="flow-definition"><summary>How the review queue is measured</summary>',
+            '<p>A first review is a submitted review by a human other than the author. '
+            'Age starts at PR creation and can include draft time. A reviewed PR may still '
+            'need changes or another review. Unknown includes unavailable API results or the request limit.</p>',
+            '</details>', '',
+        ])
+
+    last_day = max(daily_by_date) if daily_by_date else None
+    days = _date_range((date.fromisoformat(last_day) - timedelta(days=6)).isoformat(), last_day) if last_day else []
+    covered = []
+    for day in days:
+        jobs = (daily_by_date.get(day) or {}).get("ci_jobs") or {}
+        if jobs.get("failed_by_group") is not None and jobs.get("completed_by_group") is not None:
+            covered.append((day, jobs))
+    lines.extend(["## Recent CI failures", ""])
+    if not covered:
+        lines.extend([
+            "Failure rates have not been collected yet. Older counts without a matching "
+            "completed-job denominator are excluded.",
+            "",
+        ])
+    else:
+        failed, completed = Counter(), Counter()
+        runs = {}
+        for day, jobs in reversed(covered):
+            failed.update(jobs["failed_by_group"])
+            completed.update(jobs["completed_by_group"])
+            for group, ids in (jobs.get("failed_runs_by_group") or {}).items():
+                if group not in FAILED_JOB_GROUPS and group != "Other":
+                    continue
+                dest = runs.setdefault(group, [])
+                for run_id in ids:
+                    if type(run_id) is int and run_id > 0 and run_id not in dest and len(dest) < 3:
+                        dest.append(run_id)
+        total_failed, total_completed = sum(failed.values()), sum(completed.values())
+        rate = f"{100 * total_failed / total_completed:.1f}%" if total_completed else "—"
+        lines.extend([
+            f'<p class="flow-period-label">Last 7 complete UTC days through {last_day} · '
+            f'{len(covered)}/7 days with job counts</p>',
+            f'<p class="flow-ci-total"><strong>{total_failed} / {total_completed}</strong> '
+            f'eligible jobs failed · {rate}</p>',
+            '',
+        ])
+        groups = [(g, n) for g, n in failed.items()
+                  if n and (g in FAILED_JOB_GROUPS or g == "Other")]
+        if groups:
+            lines.extend(["| Job group | Failed / eligible | Failure rate | Affected runs |",
+                          "|---|---:|---:|---|"])
+            for group, count in sorted(groups, key=lambda item: (-item[1], item[0])):
+                denominator = completed[group]
+                percent = f"{100 * count / denominator:.1f}%" if denominator else "—"
+                links = " · ".join(
+                    f"[Run {run_id}]({REPO_WEB}/actions/runs/{run_id})"
+                    for run_id in runs.get(group, [])
+                ) or "—"
+                lines.append(f"| {group} | {count} / {denominator} | {percent} | {links} |")
+            lines.append("")
+        else:
+            lines.extend(["No failed jobs in the covered days.", ""])
+        lines.extend([
+            "Eligible jobs have a success, failure, timeout or startup-failure conclusion. "
+            "Counts include observed retry attempts. Job groups identify where to investigate; "
+            "the cause is recorded in the run logs.",
+            "",
+        ])
+    lines.extend([f"[Open core CI runs]({REPO_WEB}/actions/workflows/ci.yml)", ""])
+
+    reviews = [
+        (day, daily_by_date[day]["pr_review"]) for day in days
+        if (daily_by_date.get(day) or {}).get("pr_review") is not None
+    ]
     if reviews:
         samples = [v for _, row in reviews for v in row["first_review_hours"]]
         med, tail = latency_stats(samples)
+        value = f"{med:.1f} / {tail:.1f} h" if samples else "—"
         missing = sum(row["without_review"] for _, row in reviews)
         unknown = sum(row["unknown"] for _, row in reviews)
-        result = f"{med:.1f} / {tail:.1f} h" if samples else "—"
         lines.extend([
-            f"**Creation to first external review, merged PRs** · {reviews[0][0]} to {reviews[-1][0]}",
-            "",
-            f"Median / P90 {result} · {len(samples)} measured · {missing} without a qualifying review · "
-            f"{unknown} unknown · {len(reviews)}/{len(days)} days collected.",
-            "",
-            "Elapsed time includes draft time. This measure does not isolate reviewer working time.",
-            "",
+            '<details class="flow-definition"><summary>First-review time for merged PRs</summary>',
+            f'<p>Median / P90 {value} · {len(samples)} measured · {missing} without a qualifying review · '
+            f'{unknown} unknown · {len(reviews)}/7 days collected. Time starts at creation and can include draft time.</p>',
+            '</details>', '',
         ])
-    else:
-        lines.extend(["Merged PR review latency has not been collected yet.", ""])
-    if failures:
-        totals = Counter()
-        for _, groups in failures:
-            totals.update(groups)
-        lines.extend([
-            f"**Failed CI jobs by job group** · {failures[0][0]} to {failures[-1][0]} · "
-            f"{len(failures)}/{len(days)} days collected",
-            "",
-        ])
-        groups = [
-            (group, count) for group, count in sorted(totals.items(), key=lambda item: (-item[1], item[0]))
-            if group in FAILED_JOB_GROUPS or group == "Other"
-        ]
-        if groups:
-            lines.extend(_metric_bars(groups))
-        if not totals:
-            lines.append("No failed jobs in the collected days.")
-        lines.extend([
-            "",
-            "Counts include failed, timed-out and startup-failed jobs in the core CI workflow, "
-            "grouped by job name. A job group identifies the location of failure; its root cause requires investigation. "
-            f"[Open core CI runs]({REPO_WEB}/actions/workflows/ci.yml).",
-            "",
-        ])
-    else:
-        lines.extend(["CI failure groups have not been collected yet.", ""])
     return lines
 
 
@@ -2035,21 +2107,10 @@ def render_from_store(daily_by_date, observations, events, now=None):
     """Render docs/development/flow.md purely from persisted JSON/JSONL records."""
     dates = sorted(daily_by_date)
     latest_obs = observations[-1] if observations else None
-    if now is not None:
-        obs_dt = now.astimezone(UTC) if now.tzinfo else now.replace(tzinfo=UTC)
-        obs_label = f"{obs_dt:%Y-%m-%d %H:%M} UTC"
-    elif latest_obs:
-        obs_dt = instant(latest_obs["observed_at"])
-        obs_label = f"{obs_dt:%Y-%m-%d %H:%M} UTC"
-    else:
-        obs_label = "not yet observed"
-
     if latest_obs:
-        open_prs = latest_obs["open_prs"]
         open_age_str = latency(latest_obs.get("open_age_hours") or [])
         open_7d = latest_obs["open_at_least_7d"]
     else:
-        open_prs = 0
         open_age_str = "—"
         open_7d = 0
 
@@ -2058,12 +2119,7 @@ def render_from_store(daily_by_date, observations, events, now=None):
     lines = [
         "# Development flow",
         "",
-        f"Repository: [{OWNER}/{REPO}]({REPO_WEB}). Observed {obs_label}. {history_span} "
-        "Scheduled daily at 02:23 UTC; the displayed timestamp is the last successful collection.",
-        "",
-        f"**Open pull requests at observation: {open_prs}.** "
-        f"Open age, median / P90: {open_age_str} hours. "
-        f"Open at least 7 days: {open_7d}.",
+        f"[{OWNER}/{REPO}]({REPO_WEB}) · Public development activity.",
         "",
     ]
 
@@ -2077,7 +2133,23 @@ def render_from_store(daily_by_date, observations, events, now=None):
     daily_buckets = [{"start": d, "end": d} for d in daily_dates]
     weeks = _aggregate_weeks(daily_by_date)
     weekly_buckets = [{"start": w["start"], "end": min(w["end"], dates[-1])} for w in weeks]
-    lines[2:2] = _overview(daily_by_date, daily_dates, weeks) + _review_and_failure_summary(daily_by_date, observations)
+    lines.extend(_review_and_failure_summary(daily_by_date, observations))
+    if latest_obs:
+        lines.extend([
+            '<details class="flow-definition"><summary>Open PR age at observation</summary>',
+            f'<p>Median / P90 {open_age_str} hours · {open_7d} open at least 7 days.</p>',
+            '</details>', '',
+        ])
+    lines.extend([
+        "## History and comparisons", "",
+        f"{history_span} The charts use complete UTC days.",
+        "",
+        '<details class="flow-history" markdown="1">',
+        '<summary>Explore trends, improvement events and source tables</summary>',
+        "",
+    ])
+    history_start = len(lines)
+    lines.extend(_overview(daily_by_date, daily_dates, weeks))
 
     def d_point(d, val, label, unit="", extra=""):
         if val is None:
@@ -2462,6 +2534,15 @@ def render_from_store(daily_by_date, observations, events, now=None):
                 f"| {ev_link} | {ev['landing_date']} | " + " | ".join(cells) + f" | {overlap_str} |"
             )
     lines.append("")
+    # Keep chart headings accessible inside the expandable history while keeping
+    # the page navigation focused on the operational sections.
+    for index in range(history_start, len(lines)):
+        match = re.fullmatch(r"(#{2,3}) (.+)", lines[index])
+        if match:
+            level = "h3" if len(match[1]) == 2 else "h4"
+            label = match[2]
+            lines[index] = f'<{level} id="{_slugify(label)}">{html.escape(label)}</{level}>'
+    lines.extend(["", "</details>", ""])
     return "\n".join(lines) + "\n"
 
 
