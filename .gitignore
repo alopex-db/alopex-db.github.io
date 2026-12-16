@@ -21,6 +21,9 @@ ENV/
 .DS_Store
 Thumbs.db
 
+# Generated development flow page (rendered from development-flow-data at build time)
+docs/development/flow.md
+
 # Temp files
 *.tmp
 *.temp
