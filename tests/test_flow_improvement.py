@@ -48,6 +48,9 @@ class MeasurementTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             measure.job_totals([dict(job("build"), head_sha=BASE)], 1, 1, SHA)
         self.assertIsNone(measure.job_totals([job("other")], 1, 1, SHA)[0])
+        self.assertEqual(measure.job_totals([], 1, 1, SHA), (None, None, None))
+        self.assertEqual(measure.job_totals([dict(job("CI Success"), conclusion="skipped")],
+                                            1, 1, SHA), (None, None, None))
 
     def test_pr_run_uses_run_sha_for_synthetic_merge_and_all_attempts(self):
         run = {"id": 1, "head_sha": SHA, "created_at": "2026-12-16T00:00:00Z",

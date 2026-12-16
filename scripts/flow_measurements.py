@@ -112,18 +112,22 @@ def _duration(start, end):
 
 def job_totals(jobs, run_id, attempt, sha):
     """Require full, source-matched inventory. Missing times do not become zero."""
+    if not jobs:
+        return None, None, None
     if any(j.get("run_id") != run_id or j.get("run_attempt") != attempt or
            j.get("head_sha") != sha for j in jobs):
         raise ValueError("Job identity mismatch")
     aggregate = [j for j in jobs if j.get("name") == "CI Success"]
     wall = None
-    if len(aggregate) == 1:
+    if (len(aggregate) == 1 and aggregate[0].get("conclusion") == "success"
+            and aggregate[0].get("started_at")):
         wall = aggregate[0].get("completed_at")
-    execution, start_delay, complete = 0.0, 0.0, True
+    execution, start_delay, complete, executed = 0.0, 0.0, True, False
     delay_complete = True
     for job in jobs:
         if job.get("conclusion") == "skipped":
             continue
+        executed = True
         duration = _duration(job.get("started_at"), job.get("completed_at"))
         delay = _duration(job.get("created_at"), job.get("started_at"))
         if duration is None:
@@ -134,7 +138,8 @@ def job_totals(jobs, run_id, attempt, sha):
             delay_complete = False
         else:
             start_delay += delay
-    return wall, round(execution, 3) if complete else None, round(start_delay, 3) if delay_complete else None
+    return (wall, round(execution, 3) if complete and executed else None,
+            round(start_delay, 3) if delay_complete and executed else None)
 
 
 def owner_measurements(artifact, data, run_id, sha):
