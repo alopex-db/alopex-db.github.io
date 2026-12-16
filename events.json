@@ -42,5 +42,27 @@
     "issue_number": 965,
     "issue_url": "https://github.com/alopex-db/alopex/issues/965",
     "issue_created_date": "2026-12-14"
+  },
+  {
+    "number": 1016,
+    "kind": "pr",
+    "title": "ci: route verified process-only main pushes to focused checks",
+    "url": "https://github.com/alopex-db/alopex/pull/1016",
+    "landing_date": "2026-12-16",
+    "created_date": "2026-12-16",
+    "issue_number": 1014,
+    "issue_url": "https://github.com/alopex-db/alopex/issues/1014",
+    "issue_created_date": "2026-12-16"
+  },
+  {
+    "number": 1018,
+    "kind": "pr",
+    "title": "ci(scope): reject process-labeled product pull requests",
+    "url": "https://github.com/alopex-db/alopex/pull/1018",
+    "landing_date": "2026-12-16",
+    "created_date": "2026-12-16",
+    "issue_number": null,
+    "issue_url": null,
+    "issue_created_date": null
   }
 ]
