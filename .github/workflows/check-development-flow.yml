@@ -9,6 +9,8 @@ on:
       - tests/development_flow_browser.cjs
       - docs/assets/javascripts/development-flow.js
       - docs/assets/stylesheets/extra.css
+      - docs/assets/stylesheets/flow-dashboard.css
+      - docs/overrides/flow-dashboard.html
       - mkdocs.yml
       - requirements.txt
       - .github/workflows/check-development-flow.yml

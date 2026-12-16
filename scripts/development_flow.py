@@ -1698,6 +1698,7 @@ def _emit_tabbed_chart(
     show_events=False,
     chart_kind="line",
 ):
+    lines.extend(['<section class="flow-chart-panel" markdown="1">', ""])
     lines.append(f"### {heading}")
     lines.append("")
     base_id = f"flow-{_slugify(heading)}"
@@ -1739,6 +1740,7 @@ def _emit_tabbed_chart(
     lines.extend(fig_all.splitlines())
     lines.append("</div>")
     lines.append("")
+    lines.extend(["</section>", ""])
 
 
 def _daily_metric_for_event(row, metric_key):
@@ -2126,6 +2128,10 @@ def render_from_store(daily_by_date, observations, events, now=None):
     history_span = f"History from {dates[0]} to {dates[-1]} ({len(dates)} UTC days stored; tables show the last 7 complete UTC days)." if dates else "No daily history stored yet."
 
     lines = [
+        "---",
+        "template: flow-dashboard.html",
+        "---",
+        "",
         "# Development flow",
         "",
         f"[{OWNER}/{REPO}]({REPO_WEB}) · Public development activity.",
@@ -2142,7 +2148,14 @@ def render_from_store(daily_by_date, observations, events, now=None):
     daily_buckets = [{"start": d, "end": d} for d in daily_dates]
     weeks = _aggregate_weeks(daily_by_date)
     weekly_buckets = [{"start": w["start"], "end": min(w["end"], dates[-1])} for w in weeks]
-    lines.extend(_review_and_failure_summary(daily_by_date, observations))
+    summary = _review_and_failure_summary(daily_by_date, observations)
+    ci_start = summary.index("## Recent CI failures")
+    lines.extend([
+        '<div class="flow-status-grid" markdown="1">',
+        '<section class="flow-status-panel" markdown="1">',
+        "",
+        *summary[:ci_start],
+    ])
     if latest_obs:
         lines.extend([
             '<details class="flow-definition"><summary>Open PR age at observation</summary>',
@@ -2150,11 +2163,19 @@ def render_from_store(daily_by_date, observations, events, now=None):
             '</details>', '',
         ])
     lines.extend([
+        '</section>', '',
+        '<section class="flow-status-panel" markdown="1">',
+        '',
+        *summary[ci_start:],
+        '</section>', '',
+        '</div>', '',
+    ])
+    lines.extend([
         "## History and comparisons", "",
         f"{history_span} The charts use complete UTC days.",
         "",
-        '<details class="flow-history" markdown="1">',
-        '<summary>Explore trends, improvement events and source tables</summary>',
+        '<details class="flow-history" markdown="1" open>',
+        '<summary>Historical charts and source tables</summary>',
         "",
     ])
     history_start = len(lines)
@@ -2551,6 +2572,26 @@ def render_from_store(daily_by_date, observations, events, now=None):
             level = "h3" if len(match[1]) == 2 else "h4"
             label = match[2]
             lines[index] = f'<{level} id="{_slugify(label)}">{html.escape(label)}</{level}>'
+    # Place adjacent chart panels in a responsive grid. Other content keeps its
+    # original order, including the event comparisons and source tables.
+    panel_start = '<section class="flow-chart-panel" markdown="1">'
+    grouped = []
+    index = 0
+    while index < len(lines):
+        if lines[index] != panel_start:
+            grouped.append(lines[index])
+            index += 1
+            continue
+        grouped.extend(['<div class="flow-chart-grid" markdown="1">', ""])
+        while index < len(lines) and lines[index] == panel_start:
+            end = lines.index("</section>", index)
+            grouped.extend(lines[index:end + 1])
+            index = end + 1
+            while index < len(lines) and lines[index] == "":
+                index += 1
+            grouped.append("")
+        grouped.extend(["</div>", ""])
+    lines = grouped
     lines.extend(["", "</details>", ""])
     return "\n".join(lines) + "\n"
 

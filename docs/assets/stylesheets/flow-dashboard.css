@@ -1,0 +1,95 @@
+/* Page-specific layout for the development dashboard. */
+.md-main__inner.md-grid {
+    display: block;
+    max-width: none;
+    margin: 0;
+}
+.md-header__inner.md-grid {
+    max-width: none;
+    padding-inline: clamp(1rem, 3vw, 3rem);
+}
+.md-header__inner label[for="__drawer"] { display: none; }
+.flow-dashboard {
+    width: 100%;
+    max-width: 1600px;
+    margin-inline: auto;
+    padding: 0 clamp(1rem, 3vw, 3rem) 2rem;
+    color: var(--flow-text);
+}
+.flow-dashboard-nav, .flow-section-links {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.4rem 1rem;
+}
+.flow-dashboard-nav {
+    justify-content: space-between;
+    padding: 0.65rem 0;
+    border-bottom: 1px solid var(--flow-border);
+    font-size: 0.85rem;
+}
+.flow-dashboard-nav a { text-decoration: none; }
+.flow-dashboard-nav a:hover { text-decoration: underline; }
+.flow-dashboard-content { padding-top: 1rem; }
+.flow-dashboard-content > h1 { margin: 0 0 0.25rem; }
+.flow-dashboard-content > p { margin: 0.4rem 0 1rem; }
+.flow-status-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+    align-items: start;
+    gap: 1rem;
+    margin: 1rem 0 1.5rem;
+}
+.flow-status-panel {
+    min-width: 0;
+    padding: clamp(0.8rem, 1.5vw, 1.5rem);
+    border: 1px solid var(--flow-border);
+    border-radius: 0.5rem;
+    background: var(--flow-bg);
+    container-type: inline-size;
+}
+.flow-status-panel > h2 { margin: 0 0 0.5rem; }
+.flow-status-panel .md-typeset__table { max-width: 100%; overflow-x: auto; }
+.flow-status-panel table { width: 100%; }
+.flow-dashboard .flow-history {
+    border: 0;
+    padding: 0;
+    margin: 0;
+    background: transparent;
+}
+.flow-dashboard .flow-history > summary {
+    padding: 0.5rem 0;
+    color: var(--flow-muted);
+}
+.flow-dashboard .flow-cards { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+.flow-dashboard figure.flow-chart { max-width: 1100px; }
+.flow-chart-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.8rem;
+}
+.flow-chart-panel {
+    min-width: 0;
+    padding: 0.7rem;
+    border: 1px solid var(--flow-border);
+    border-radius: 0.45rem;
+    background: var(--flow-bg);
+}
+.flow-chart-grid > .flow-chart-panel:last-child:nth-child(odd) { grid-column: 1 / -1; }
+.flow-chart-panel > h4 { margin: 0 0 0.4rem; }
+.flow-dashboard .flow-period-label { font-size: 0.8rem; }
+.flow-dashboard [id] { scroll-margin-top: 5rem; }
+@container (max-width: 520px) {
+    .flow-queue-panel { grid-template-columns: 1fr; }
+    .flow-queue-list li .flow-age-value { float: right; display: inline; }
+}
+@media (max-width: 1100px) {
+    .flow-status-grid { grid-template-columns: 1fr; }
+    .flow-dashboard .flow-cards { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .flow-chart-grid { grid-template-columns: 1fr; }
+}
+@media (max-width: 600px) {
+    .flow-dashboard-nav { align-items: flex-start; }
+    .flow-dashboard .flow-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .flow-status-panel { padding: 0.7rem; }
+}
