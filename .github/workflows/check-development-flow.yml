@@ -20,6 +20,7 @@ on:
       - mkdocs.yml
       - requirements.txt
       - .github/workflows/check-development-flow.yml
+      - .github/workflows/deploy.yml
 
 permissions:
   contents: read
