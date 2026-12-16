@@ -6,7 +6,7 @@
     "Documentation home": "ドキュメントホーム",
     "Development flow navigation": "開発フローのナビゲーション",
     "Dashboard language": "表示言語",
-    "Impact trends": "改善トレンド",
+    "Impact trends": "改善成果",
     "Comparisons": "施策比較",
     "Review queue": "レビュー待ち",
     "CI failures": "CI 失敗",
@@ -263,7 +263,7 @@
     const nodes = [];
     while (walker.nextNode()) {
       const node = walker.currentNode;
-      if (!node.parentElement.closest("script, style, .flow-language")) {
+      if (!node.parentElement.closest("script, style, .flow-language, [data-flow-copy]")) {
         original.set(node, node.nodeValue);
         nodes.push(node);
       }

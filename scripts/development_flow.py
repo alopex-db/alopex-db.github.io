@@ -15,6 +15,11 @@ from pathlib import Path
 from statistics import median
 from urllib.parse import urlencode
 
+try:
+    from . import flow_outcomes
+except ImportError:
+    import flow_outcomes
+
 OWNER = "alopex-db"
 REPO = "alopex"
 API = f"https://api.github.com/repos/{OWNER}/{REPO}/"
@@ -687,6 +692,14 @@ def save_events(data_dir, events):
     _write_atomic(Path(data_dir) / "events.json", text)
 
 
+def load_outcomes(data_dir=None):
+    """Use the public seed until the data branch has its own snapshot."""
+    path = Path(data_dir) / "outcomes.json" if data_dir is not None else None
+    if path is None or not path.exists():
+        path = Path(__file__).with_name("flow-outcomes-seed.json")
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
 def upsert_daily_records(existing_by_date, new_records, mutable_start):
     """Replace dates >= mutable_start while leaving older dates untouched."""
     merged = dict(existing_by_date)
@@ -841,6 +854,7 @@ def collect_to_store(data_dir, now=None, fetch=get):
     existing_obs = load_observations(data_dir)
     snap = collect_snapshot(now, fetch, include_review_metrics=True)
     events = collect_events(fetch)
+    outcomes = flow_outcomes.collect_outcomes(fetch, load_outcomes(data_dir), now)
 
     mutable_start = snap["days"][0]
     updated_daily = upsert_daily_records(existing_daily, snap["daily_records"], mutable_start)
@@ -849,6 +863,8 @@ def collect_to_store(data_dir, now=None, fetch=get):
     save_daily(data_dir, updated_daily)
     save_observations(data_dir, existing_obs)
     save_events(data_dir, events)
+    _write_atomic(Path(data_dir) / "outcomes.json",
+                  json.dumps(outcomes, ensure_ascii=False, separators=(",", ":")) + "\n")
     return snap, updated_daily, events
 
 
@@ -2298,7 +2314,7 @@ def _review_and_failure_summary(daily_by_date, observations):
     return lines
 
 
-def render_from_store(daily_by_date, observations, events, now=None):
+def render_from_store(daily_by_date, observations, events, now=None, outcomes=None):
     """Render docs/development/flow.md purely from persisted JSON/JSONL records."""
     dates = sorted(daily_by_date)
     latest_obs = observations[-1] if observations else None
@@ -2332,7 +2348,7 @@ def render_from_store(daily_by_date, observations, events, now=None):
     daily_buckets = [{"start": d, "end": d} for d in daily_dates]
     weeks = _aggregate_weeks(daily_by_date)
     weekly_buckets = [{"start": w["start"], "end": min(w["end"], dates[-1])} for w in weeks]
-    lines.extend(_overview(daily_dates, weeks))
+    overview_header = _overview(daily_dates, weeks)
     overview_index = len(lines)
     overview_charts = []
     context_charts = []
@@ -2362,7 +2378,7 @@ def render_from_store(daily_by_date, observations, events, now=None):
         "## History and comparisons", "",
         f"{history_span} The charts use complete UTC days.",
         "",
-        '<details class="flow-history" markdown="1" open>',
+        '<details class="flow-history" markdown="1">',
         '<summary>Historical charts and source tables</summary>',
         "",
     ])
@@ -2774,6 +2790,18 @@ def render_from_store(daily_by_date, observations, events, now=None):
                 f"| {ev_link} | {ev['landing_date']} | " + " | ".join(cells) + f" | {overlap_str} |"
             )
     lines.append("")
+    # Keep generic daily differences and event comparisons in the history.
+    impact_details = _event_comparisons(daily_by_date, events) if events else [
+        "No landed `development-process` events recorded yet.", "",
+    ]
+    lines.extend(overview_header + _daily_improvement(daily_by_date, daily_dates, events) + overview_charts + context_charts + [
+        '',
+        '<button type="button" class="flow-clear" hidden>Clear date selection</button>',
+        '<p class="flow-live" role="status" aria-live="polite"></p>', '',
+        '## Changes by intervention', '',
+        '<p class="flow-gap-note">14 UTC days before / after · Daily medians · Landing day excluded · '
+        'Workload and overlapping changes can affect results.</p>', '',
+    ] + impact_details)
     # Keep chart headings accessible inside the expandable history while keeping
     # the page navigation focused on the operational sections.
     for index in range(history_start, len(lines)):
@@ -2782,18 +2810,7 @@ def render_from_store(daily_by_date, observations, events, now=None):
             level = "h3" if len(match[1]) == 2 else "h4"
             label = match[2]
             lines[index] = f'<{level} id="{_slugify(label)}">{html.escape(label)}</{level}>'
-    # Put the shared flow and reliability trends before the operational queues.
-    impact_details = _event_comparisons(daily_by_date, events) if events else [
-        "No landed `development-process` events recorded yet.", "",
-    ]
-    lines[overview_index:overview_index] = _daily_improvement(daily_by_date, daily_dates, events) + overview_charts + context_charts + [
-        '',
-        '<button type="button" class="flow-clear" hidden>Clear date selection</button>',
-        '<p class="flow-live" role="status" aria-live="polite"></p>', '',
-        '## Changes by intervention', '',
-        '<p class="flow-gap-note">14 UTC days before / after · Daily medians · Landing day excluded · '
-        'Workload and overlapping changes can affect results.</p>', '',
-    ] + impact_details
+    lines[overview_index:overview_index] = flow_outcomes.render_outcomes(outcomes, events)
     # Place adjacent chart panels in a responsive grid. Other content keeps its
     # original order, including the event comparisons and source tables.
     panel_start = '<section class="flow-chart-panel" markdown="1">'
@@ -2826,11 +2843,13 @@ def render(now=None, fetch=get, data_dir=None):
             load_observations(data_dir),
             load_events(data_dir),
             now=now,
+            outcomes=load_outcomes(data_dir),
         )
     if now is None:
         now = datetime.now(UTC)
     snap = collect_snapshot(now, fetch, include_review_metrics=True)
-    return render_from_store(snap["daily_records"], [snap["observation"]], [], now=snap["now"])
+    return render_from_store(snap["daily_records"], [snap["observation"]], [], now=snap["now"],
+                             outcomes=load_outcomes())
 
 
 def _build_parser():

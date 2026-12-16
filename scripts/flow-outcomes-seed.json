@@ -1,0 +1,1056 @@
+{
+  "schema": 1,
+  "collected_at": "2026-12-16T10:57:19.462168+00:00",
+  "runs": {
+    "965-pr-ci": {
+      "id": 49218962258,
+      "attempt": 1,
+      "sha": "30b98ef3cc856a4428bf79f978e9796c8f644cdb",
+      "event": "pull_request",
+      "conclusion": "success",
+      "created_at": "2026-12-14T05:22:54Z",
+      "jobs": [
+        {
+          "name": "Change scope",
+          "conclusion": "success",
+          "started_at": "2026-12-14T08:04:50Z",
+          "completed_at": "2026-12-14T08:05:07Z"
+        },
+        {
+          "name": "Clippy",
+          "conclusion": "success",
+          "started_at": "2026-12-14T10:33:15Z",
+          "completed_at": "2026-12-14T10:35:34Z"
+        },
+        {
+          "name": "SQL transaction model",
+          "conclusion": "success",
+          "started_at": "2026-12-14T11:02:42Z",
+          "completed_at": "2026-12-14T11:02:53Z"
+        },
+        {
+          "name": "Rustfmt",
+          "conclusion": "success",
+          "started_at": "2026-12-14T11:18:06Z",
+          "completed_at": "2026-12-14T11:18:26Z"
+        },
+        {
+          "name": "Build (windows-latest)",
+          "conclusion": "success",
+          "started_at": "2026-12-14T10:31:27Z",
+          "completed_at": "2026-12-14T11:44:56Z"
+        },
+        {
+          "name": "Security Audit",
+          "conclusion": "success",
+          "started_at": "2026-12-14T10:53:52Z",
+          "completed_at": "2026-12-14T10:56:53Z"
+        },
+        {
+          "name": "Build (ubuntu-latest)",
+          "conclusion": "success",
+          "started_at": "2026-12-14T11:17:41Z",
+          "completed_at": "2026-12-14T11:26:22Z"
+        },
+        {
+          "name": "Build (macos-latest)",
+          "conclusion": "success",
+          "started_at": "2026-12-14T11:52:49Z",
+          "completed_at": "2026-12-14T12:06:40Z"
+        },
+        {
+          "name": "Clippy (beta)",
+          "conclusion": "skipped",
+          "started_at": "2026-12-14T08:05:07Z",
+          "completed_at": "2026-12-14T08:05:07Z"
+        },
+        {
+          "name": "HNSW public harness contract",
+          "conclusion": "skipped",
+          "started_at": "2026-12-14T08:05:07Z",
+          "completed_at": "2026-12-14T08:05:07Z"
+        },
+        {
+          "name": "Code Coverage",
+          "conclusion": "skipped",
+          "started_at": "2026-12-14T08:05:07Z",
+          "completed_at": "2026-12-14T08:05:07Z"
+        },
+        {
+          "name": "CI Success",
+          "conclusion": "success",
+          "started_at": "2026-12-14T15:50:54Z",
+          "completed_at": "2026-12-14T15:50:59Z"
+        }
+      ],
+      "job_minutes": 102.23
+    },
+    "965-pr-release": {
+      "id": 49218962249,
+      "attempt": 1,
+      "sha": "30b98ef3cc856a4428bf79f978e9796c8f644cdb",
+      "event": "pull_request",
+      "conclusion": "success",
+      "created_at": "2026-12-14T05:22:54Z",
+      "jobs": [
+        {
+          "name": "Release report state model",
+          "conclusion": "success",
+          "started_at": "2026-12-14T08:08:33Z",
+          "completed_at": "2026-12-14T08:08:55Z"
+        },
+        {
+          "name": "Delivery workflow contract",
+          "conclusion": "success",
+          "started_at": "2026-12-14T08:35:42Z",
+          "completed_at": "2026-12-14T08:36:00Z"
+        }
+      ],
+      "job_minutes": 0.67
+    },
+    "965-pr-compat": {
+      "id": 49218962211,
+      "attempt": 1,
+      "sha": "30b98ef3cc856a4428bf79f978e9796c8f644cdb",
+      "event": "pull_request",
+      "conclusion": "success",
+      "created_at": "2026-12-14T05:22:54Z",
+      "jobs": [],
+      "job_minutes": 10.17
+    },
+    "965-candidate": {
+      "id": 49327761628,
+      "attempt": 2,
+      "sha": "3d485497bb9098559ce1418b9d88ea32f27a8073",
+      "event": "push",
+      "conclusion": "success",
+      "created_at": "2026-12-16T00:15:34Z",
+      "jobs": [
+        {
+          "name": "Build (macos-latest)",
+          "conclusion": "success",
+          "started_at": "2026-12-16T00:45:22Z",
+          "completed_at": "2026-12-16T01:21:50Z"
+        },
+        {
+          "name": "Change scope",
+          "conclusion": "success",
+          "started_at": "2026-12-14T22:01:18Z",
+          "completed_at": "2026-12-14T22:01:45Z"
+        },
+        {
+          "name": "v0.8 Implementation Surface Contract (ubuntu-latest)",
+          "conclusion": "success",
+          "started_at": "2026-12-15T05:05:59Z",
+          "completed_at": "2026-12-15T05:43:32Z"
+        },
+        {
+          "name": "Build (windows-latest)",
+          "conclusion": "success",
+          "started_at": "2026-12-15T04:51:50Z",
+          "completed_at": "2026-12-15T05:47:52Z"
+        },
+        {
+          "name": "Test Suite (ubuntu-latest, beta)",
+          "conclusion": "success",
+          "started_at": "2026-12-15T04:42:13Z",
+          "completed_at": "2026-12-15T05:17:49Z"
+        },
+        {
+          "name": "SQL transaction model",
+          "conclusion": "success",
+          "started_at": "2026-12-15T05:05:24Z",
+          "completed_at": "2026-12-15T05:05:32Z"
+        },
+        {
+          "name": "Build (ubuntu-latest)",
+          "conclusion": "success",
+          "started_at": "2026-12-15T05:23:03Z",
+          "completed_at": "2026-12-15T05:38:56Z"
+        },
+        {
+          "name": "HNSW public harness contract",
+          "conclusion": "skipped",
+          "started_at": "2026-12-16T00:15:41Z",
+          "completed_at": "2026-12-14T22:01:45Z"
+        },
+        {
+          "name": "Security Audit",
+          "conclusion": "success",
+          "started_at": "2026-12-15T05:56:42Z",
+          "completed_at": "2026-12-15T05:59:53Z"
+        },
+        {
+          "name": "Clippy (beta)",
+          "conclusion": "success",
+          "started_at": "2026-12-15T05:23:36Z",
+          "completed_at": "2026-12-15T05:28:29Z"
+        },
+        {
+          "name": "Test Suite (macos-latest, stable)",
+          "conclusion": "success",
+          "started_at": "2026-12-15T10:57:36Z",
+          "completed_at": "2026-12-15T11:33:31Z"
+        },
+        {
+          "name": "Clippy",
+          "conclusion": "success",
+          "started_at": "2026-12-15T05:42:34Z",
+          "completed_at": "2026-12-15T05:46:23Z"
+        },
+        {
+          "name": "Code Coverage",
+          "conclusion": "success",
+          "started_at": "2026-12-15T05:47:05Z",
+          "completed_at": "2026-12-15T06:11:22Z"
+        },
+        {
+          "name": "Rustfmt",
+          "conclusion": "success",
+          "started_at": "2026-12-15T05:59:56Z",
+          "completed_at": "2026-12-15T06:00:07Z"
+        },
+        {
+          "name": "CI Success",
+          "conclusion": "success",
+          "started_at": "2026-12-16T01:21:54Z",
+          "completed_at": "2026-12-16T01:22:00Z"
+        }
+      ],
+      "job_minutes": 254.48
+    },
+    "965-candidate-release": {
+      "id": 49327761732,
+      "attempt": 1,
+      "sha": "3d485497bb9098559ce1418b9d88ea32f27a8073",
+      "event": "push",
+      "conclusion": "success",
+      "created_at": "2026-12-14T15:54:26Z",
+      "jobs": [
+        {
+          "name": "Delivery workflow contract",
+          "conclusion": "success",
+          "started_at": "2026-12-14T21:42:20Z",
+          "completed_at": "2026-12-14T21:42:48Z"
+        },
+        {
+          "name": "Release report state model",
+          "conclusion": "success",
+          "started_at": "2026-12-14T21:55:34Z",
+          "completed_at": "2026-12-14T21:55:57Z"
+        }
+      ],
+      "job_minutes": 0.85
+    },
+    "965-candidate-compat": {
+      "id": 49327761781,
+      "attempt": 1,
+      "sha": "3d485497bb9098559ce1418b9d88ea32f27a8073",
+      "event": "push",
+      "conclusion": "success",
+      "created_at": "2026-12-14T15:54:26Z",
+      "jobs": [],
+      "job_minutes": 15.28
+    },
+    "965-candidate-advisory": {
+      "id": 49327761831,
+      "attempt": 1,
+      "sha": "3d485497bb9098559ce1418b9d88ea32f27a8073",
+      "event": "push",
+      "conclusion": "success",
+      "created_at": "2026-12-14T15:54:26Z",
+      "jobs": [
+        {
+          "name": "measure in read-only job",
+          "conclusion": "success",
+          "started_at": "2026-12-14T15:57:07Z",
+          "completed_at": "2026-12-14T16:04:47Z"
+        },
+        {
+          "name": "persist trusted history and notify",
+          "conclusion": "success",
+          "started_at": "2026-12-14T16:09:24Z",
+          "completed_at": "2026-12-14T16:09:33Z"
+        },
+        {
+          "name": "persist allowlisted public record without diagnostics",
+          "conclusion": "success",
+          "started_at": "2026-12-14T16:09:22Z",
+          "completed_at": "2026-12-14T16:09:32Z"
+        }
+      ],
+      "job_minutes": 7.98
+    },
+    "1014-initial-ci": {
+      "id": 49720100209,
+      "attempt": 1,
+      "sha": "0011a3163b54ad0f0957ba07d5678e463a193ba6",
+      "event": "push",
+      "conclusion": "success",
+      "created_at": "2026-12-16T04:40:17Z",
+      "jobs": [
+        {
+          "name": "Change scope",
+          "conclusion": "success",
+          "started_at": "2026-12-16T04:40:20Z",
+          "completed_at": "2026-12-16T04:40:44Z"
+        },
+        {
+          "name": "Process contract",
+          "conclusion": "success",
+          "started_at": "2026-12-16T04:41:47Z",
+          "completed_at": "2026-12-16T04:41:52Z"
+        },
+        {
+          "name": "Security Audit",
+          "conclusion": "success",
+          "started_at": "2026-12-16T04:41:55Z",
+          "completed_at": "2026-12-16T04:46:12Z"
+        },
+        {
+          "name": "Rustfmt",
+          "conclusion": "skipped",
+          "started_at": "2026-12-16T04:40:45Z",
+          "completed_at": "2026-12-16T04:40:44Z"
+        },
+        {
+          "name": "Clippy",
+          "conclusion": "skipped",
+          "started_at": "2026-12-16T04:40:45Z",
+          "completed_at": "2026-12-16T04:40:44Z"
+        },
+        {
+          "name": "SQL transaction model",
+          "conclusion": "skipped",
+          "started_at": "2026-12-16T04:40:45Z",
+          "completed_at": "2026-12-16T04:40:44Z"
+        },
+        {
+          "name": "Clippy (beta)",
+          "conclusion": "skipped",
+          "started_at": "2026-12-16T04:40:45Z",
+          "completed_at": "2026-12-16T04:40:44Z"
+        },
+        {
+          "name": "HNSW public harness contract",
+          "conclusion": "skipped",
+          "started_at": "2026-12-16T04:40:45Z",
+          "completed_at": "2026-12-16T04:40:44Z"
+        },
+        {
+          "name": "Code Coverage",
+          "conclusion": "skipped",
+          "started_at": "2026-12-16T04:40:45Z",
+          "completed_at": "2026-12-16T04:40:44Z"
+        },
+        {
+          "name": "CI Success",
+          "conclusion": "success",
+          "started_at": "2026-12-16T04:46:15Z",
+          "completed_at": "2026-12-16T04:46:26Z"
+        }
+      ],
+      "job_minutes": 4.95
+    },
+    "1014-initial-release": {
+      "id": 49720100320,
+      "attempt": 1,
+      "sha": "0011a3163b54ad0f0957ba07d5678e463a193ba6",
+      "event": "push",
+      "conclusion": "success",
+      "created_at": "2026-12-16T04:40:17Z",
+      "jobs": [
+        {
+          "name": "Release report state model",
+          "conclusion": "success",
+          "started_at": "2026-12-16T04:40:20Z",
+          "completed_at": "2026-12-16T04:40:42Z"
+        },
+        {
+          "name": "Delivery workflow contract",
+          "conclusion": "success",
+          "started_at": "2026-12-16T04:40:21Z",
+          "completed_at": "2026-12-16T04:40:54Z"
+        }
+      ],
+      "job_minutes": 0.92
+    },
+    "1014-initial-advisory": {
+      "id": 49720100440,
+      "attempt": 1,
+      "sha": "0011a3163b54ad0f0957ba07d5678e463a193ba6",
+      "event": "push",
+      "conclusion": "cancelled",
+      "created_at": "2026-12-16T04:40:17Z",
+      "jobs": [],
+      "job_minutes": 0
+    },
+    "1014-routing-ci": {
+      "id": 49721969744,
+      "attempt": 1,
+      "sha": "609f51260a43383f958bb49cda1ad1e30d0ab8b8",
+      "event": "push",
+      "conclusion": "success",
+      "created_at": "2026-12-16T04:54:16Z",
+      "jobs": [
+        {
+          "name": "Change scope",
+          "conclusion": "success",
+          "started_at": "2026-12-16T04:54:19Z",
+          "completed_at": "2026-12-16T04:54:35Z"
+        },
+        {
+          "name": "Process contract",
+          "conclusion": "success",
+          "started_at": "2026-12-16T04:54:37Z",
+          "completed_at": "2026-12-16T04:54:43Z"
+        },
+        {
+          "name": "Security Audit",
+          "conclusion": "success",
+          "started_at": "2026-12-16T04:54:37Z",
+          "completed_at": "2026-12-16T04:58:24Z"
+        },
+        {
+          "name": "HNSW public harness contract",
+          "conclusion": "skipped",
+          "started_at": "2026-12-16T04:54:35Z",
+          "completed_at": "2026-12-16T04:54:35Z"
+        },
+        {
+          "name": "SQL transaction model",
+          "conclusion": "skipped",
+          "started_at": "2026-12-16T04:54:35Z",
+          "completed_at": "2026-12-16T04:54:35Z"
+        },
+        {
+          "name": "Clippy (beta)",
+          "conclusion": "skipped",
+          "started_at": "2026-12-16T04:54:35Z",
+          "completed_at": "2026-12-16T04:54:35Z"
+        },
+        {
+          "name": "Rustfmt",
+          "conclusion": "skipped",
+          "started_at": "2026-12-16T04:54:35Z",
+          "completed_at": "2026-12-16T04:54:35Z"
+        },
+        {
+          "name": "Clippy",
+          "conclusion": "skipped",
+          "started_at": "2026-12-16T04:54:35Z",
+          "completed_at": "2026-12-16T04:54:35Z"
+        },
+        {
+          "name": "Code Coverage",
+          "conclusion": "skipped",
+          "started_at": "2026-12-16T04:54:35Z",
+          "completed_at": "2026-12-16T04:54:35Z"
+        },
+        {
+          "name": "CI Success",
+          "conclusion": "success",
+          "started_at": "2026-12-16T04:58:27Z",
+          "completed_at": "2026-12-16T04:58:34Z"
+        }
+      ],
+      "job_minutes": 4.27
+    },
+    "1014-routing-release": {
+      "id": 49721969758,
+      "attempt": 1,
+      "sha": "609f51260a43383f958bb49cda1ad1e30d0ab8b8",
+      "event": "push",
+      "conclusion": "success",
+      "created_at": "2026-12-16T04:54:16Z",
+      "jobs": [
+        {
+          "name": "Release report state model",
+          "conclusion": "success",
+          "started_at": "2026-12-16T04:54:19Z",
+          "completed_at": "2026-12-16T04:54:41Z"
+        },
+        {
+          "name": "Delivery workflow contract",
+          "conclusion": "success",
+          "started_at": "2026-12-16T04:54:20Z",
+          "completed_at": "2026-12-16T04:54:47Z"
+        }
+      ],
+      "job_minutes": 0.82
+    },
+    "1014-routing-advisory": {
+      "id": 49721969696,
+      "attempt": 1,
+      "sha": "609f51260a43383f958bb49cda1ad1e30d0ab8b8",
+      "event": "push",
+      "conclusion": "success",
+      "created_at": "2026-12-16T04:54:16Z",
+      "jobs": [
+        {
+          "name": "Select advisory measurement from source diff",
+          "conclusion": "success",
+          "started_at": "2026-12-16T04:54:20Z",
+          "completed_at": "2026-12-16T04:54:42Z"
+        },
+        {
+          "name": "measure in read-only job",
+          "conclusion": "skipped",
+          "started_at": "2026-12-16T04:54:42Z",
+          "completed_at": "2026-12-16T04:54:42Z"
+        },
+        {
+          "name": "persist allowlisted public record without diagnostics",
+          "conclusion": "skipped",
+          "started_at": "2026-12-16T04:54:42Z",
+          "completed_at": "2026-12-16T04:54:42Z"
+        },
+        {
+          "name": "persist trusted history and notify",
+          "conclusion": "skipped",
+          "started_at": "2026-12-16T04:54:42Z",
+          "completed_at": "2026-12-16T04:54:42Z"
+        }
+      ],
+      "job_minutes": 0.37
+    },
+    "1014-guard-ci": {
+      "id": 49735305755,
+      "attempt": 1,
+      "sha": "2659e8123fe90ef69d0f3ac78309bda6ab7937d7",
+      "event": "push",
+      "conclusion": "success",
+      "created_at": "2026-12-16T06:29:38Z",
+      "jobs": [
+        {
+          "name": "Change scope",
+          "conclusion": "success",
+          "started_at": "2026-12-16T06:29:46Z",
+          "completed_at": "2026-12-16T06:30:04Z"
+        },
+        {
+          "name": "Process contract",
+          "conclusion": "success",
+          "started_at": "2026-12-16T06:31:14Z",
+          "completed_at": "2026-12-16T06:31:22Z"
+        },
+        {
+          "name": "Security Audit",
+          "conclusion": "success",
+          "started_at": "2026-12-16T06:30:54Z",
+          "completed_at": "2026-12-16T06:34:06Z"
+        },
+        {
+          "name": "SQL transaction model",
+          "conclusion": "skipped",
+          "started_at": "2026-12-16T06:30:04Z",
+          "completed_at": "2026-12-16T06:30:04Z"
+        },
+        {
+          "name": "HNSW public harness contract",
+          "conclusion": "skipped",
+          "started_at": "2026-12-16T06:30:04Z",
+          "completed_at": "2026-12-16T06:30:04Z"
+        },
+        {
+          "name": "Code Coverage",
+          "conclusion": "skipped",
+          "started_at": "2026-12-16T06:30:04Z",
+          "completed_at": "2026-12-16T06:30:04Z"
+        },
+        {
+          "name": "Rustfmt",
+          "conclusion": "skipped",
+          "started_at": "2026-12-16T06:30:04Z",
+          "completed_at": "2026-12-16T06:30:04Z"
+        },
+        {
+          "name": "Clippy",
+          "conclusion": "skipped",
+          "started_at": "2026-12-16T06:30:04Z",
+          "completed_at": "2026-12-16T06:30:04Z"
+        },
+        {
+          "name": "Clippy (beta)",
+          "conclusion": "skipped",
+          "started_at": "2026-12-16T06:30:04Z",
+          "completed_at": "2026-12-16T06:30:04Z"
+        },
+        {
+          "name": "CI Success",
+          "conclusion": "success",
+          "started_at": "2026-12-16T06:34:10Z",
+          "completed_at": "2026-12-16T06:34:22Z"
+        }
+      ],
+      "job_minutes": 3.83
+    },
+    "1014-guard-release": {
+      "id": 49735305710,
+      "attempt": 1,
+      "sha": "2659e8123fe90ef69d0f3ac78309bda6ab7937d7",
+      "event": "push",
+      "conclusion": "success",
+      "created_at": "2026-12-16T06:29:38Z",
+      "jobs": [
+        {
+          "name": "Delivery workflow contract",
+          "conclusion": "success",
+          "started_at": "2026-12-16T06:29:58Z",
+          "completed_at": "2026-12-16T06:30:23Z"
+        },
+        {
+          "name": "Release report state model",
+          "conclusion": "success",
+          "started_at": "2026-12-16T06:30:06Z",
+          "completed_at": "2026-12-16T06:30:27Z"
+        }
+      ],
+      "job_minutes": 0.77
+    },
+    "1014-guard-advisory": {
+      "id": 49735305756,
+      "attempt": 1,
+      "sha": "2659e8123fe90ef69d0f3ac78309bda6ab7937d7",
+      "event": "push",
+      "conclusion": "success",
+      "created_at": "2026-12-16T06:29:38Z",
+      "jobs": [
+        {
+          "name": "Select advisory measurement from source diff",
+          "conclusion": "success",
+          "started_at": "2026-12-16T06:30:26Z",
+          "completed_at": "2026-12-16T06:30:36Z"
+        },
+        {
+          "name": "measure in read-only job",
+          "conclusion": "skipped",
+          "started_at": "2026-12-16T06:30:36Z",
+          "completed_at": "2026-12-16T06:30:36Z"
+        },
+        {
+          "name": "persist allowlisted public record without diagnostics",
+          "conclusion": "skipped",
+          "started_at": "2026-12-16T06:30:36Z",
+          "completed_at": "2026-12-16T06:30:36Z"
+        },
+        {
+          "name": "persist trusted history and notify",
+          "conclusion": "skipped",
+          "started_at": "2026-12-16T06:30:36Z",
+          "completed_at": "2026-12-16T06:30:36Z"
+        }
+      ],
+      "job_minutes": 0.17
+    },
+    "pr-49759188584-1": {
+      "id": 49759188584,
+      "attempt": 1,
+      "sha": "5ea5617c71aa518c65f3e50e2cb53c86c8255ab0",
+      "event": "pull_request",
+      "conclusion": "cancelled",
+      "created_at": "2026-12-16T09:01:06Z",
+      "jobs": [
+        {
+          "name": "Change scope",
+          "conclusion": "success",
+          "started_at": "2026-12-16T09:02:27Z",
+          "completed_at": "2026-12-16T09:02:46Z"
+        },
+        {
+          "name": "SQL transaction model",
+          "conclusion": "success",
+          "started_at": "2026-12-16T09:26:10Z",
+          "completed_at": "2026-12-16T09:26:22Z"
+        },
+        {
+          "name": "Build (ubuntu-latest)",
+          "conclusion": "success",
+          "started_at": "2026-12-16T09:27:04Z",
+          "completed_at": "2026-12-16T09:35:06Z"
+        },
+        {
+          "name": "Clippy",
+          "conclusion": "success",
+          "started_at": "2026-12-16T09:22:46Z",
+          "completed_at": "2026-12-16T09:27:01Z"
+        },
+        {
+          "name": "Clippy (beta)",
+          "conclusion": "success",
+          "started_at": "2026-12-16T09:10:48Z",
+          "completed_at": "2026-12-16T09:13:19Z"
+        },
+        {
+          "name": "Rustfmt",
+          "conclusion": "success",
+          "started_at": "2026-12-16T09:12:25Z",
+          "completed_at": "2026-12-16T09:12:38Z"
+        },
+        {
+          "name": "Build (windows-latest)",
+          "conclusion": "success",
+          "started_at": "2026-12-16T09:03:33Z",
+          "completed_at": "2026-12-16T10:09:17Z"
+        },
+        {
+          "name": "Build (macos-latest)",
+          "conclusion": "cancelled",
+          "started_at": "2026-12-16T10:37:39Z",
+          "completed_at": "2026-12-16T10:54:32Z"
+        },
+        {
+          "name": "Security Audit",
+          "conclusion": "success",
+          "started_at": "2026-12-16T09:14:38Z",
+          "completed_at": "2026-12-16T09:17:47Z"
+        },
+        {
+          "name": "Code Coverage",
+          "conclusion": "success",
+          "started_at": "2026-12-16T09:14:33Z",
+          "completed_at": "2026-12-16T09:33:53Z"
+        },
+        {
+          "name": "Test Suite (ubuntu-latest, beta)",
+          "conclusion": "success",
+          "started_at": "2026-12-16T09:30:06Z",
+          "completed_at": "2026-12-16T09:58:02Z"
+        },
+        {
+          "name": "Test Suite (macos-latest, stable)",
+          "conclusion": "success",
+          "started_at": "2026-12-16T10:07:37Z",
+          "completed_at": "2026-12-16T10:46:43Z"
+        },
+        {
+          "name": "v0.8 Implementation Surface Contract (ubuntu-latest)",
+          "conclusion": "success",
+          "started_at": "2026-12-16T09:27:05Z",
+          "completed_at": "2026-12-16T09:49:33Z"
+        },
+        {
+          "name": "HNSW public harness contract",
+          "conclusion": "skipped",
+          "started_at": "2026-12-16T09:02:47Z",
+          "completed_at": "2026-12-16T09:02:47Z"
+        },
+        {
+          "name": "CI Success",
+          "conclusion": "cancelled",
+          "started_at": "2026-12-16T10:54:32Z",
+          "completed_at": "2026-12-16T10:54:32Z"
+        }
+      ],
+      "job_minutes": 210.13
+    },
+    "pr-49754173659-1": {
+      "id": 49754173659,
+      "attempt": 1,
+      "sha": "08476a485a01a19cb197885a45d9001b66100fc6",
+      "event": "pull_request",
+      "conclusion": "success",
+      "created_at": "2026-12-16T08:31:47Z",
+      "jobs": [
+        {
+          "name": "Change scope",
+          "conclusion": "success",
+          "started_at": "2026-12-16T08:31:50Z",
+          "completed_at": "2026-12-16T08:32:10Z"
+        },
+        {
+          "name": "Clippy",
+          "conclusion": "success",
+          "started_at": "2026-12-16T09:14:57Z",
+          "completed_at": "2026-12-16T09:19:23Z"
+        },
+        {
+          "name": "Clippy (beta)",
+          "conclusion": "success",
+          "started_at": "2026-12-16T08:51:50Z",
+          "completed_at": "2026-12-16T08:53:50Z"
+        },
+        {
+          "name": "Test Suite (macos-latest, stable)",
+          "conclusion": "success",
+          "started_at": "2026-12-16T09:54:48Z",
+          "completed_at": "2026-12-16T10:37:14Z"
+        },
+        {
+          "name": "SQL transaction model",
+          "conclusion": "success",
+          "started_at": "2026-12-16T08:40:54Z",
+          "completed_at": "2026-12-16T08:41:04Z"
+        },
+        {
+          "name": "v0.8 Implementation Surface Contract (ubuntu-latest)",
+          "conclusion": "success",
+          "started_at": "2026-12-16T09:17:14Z",
+          "completed_at": "2026-12-16T09:43:36Z"
+        },
+        {
+          "name": "Test Suite (ubuntu-latest, beta)",
+          "conclusion": "success",
+          "started_at": "2026-12-16T08:55:35Z",
+          "completed_at": "2026-12-16T09:23:30Z"
+        },
+        {
+          "name": "Build (ubuntu-latest)",
+          "conclusion": "success",
+          "started_at": "2026-12-16T08:55:00Z",
+          "completed_at": "2026-12-16T09:02:24Z"
+        },
+        {
+          "name": "Rustfmt",
+          "conclusion": "success",
+          "started_at": "2026-12-16T09:14:25Z",
+          "completed_at": "2026-12-16T09:14:35Z"
+        },
+        {
+          "name": "Security Audit",
+          "conclusion": "success",
+          "started_at": "2026-12-16T09:04:46Z",
+          "completed_at": "2026-12-16T09:08:09Z"
+        },
+        {
+          "name": "Build (windows-latest)",
+          "conclusion": "success",
+          "started_at": "2026-12-16T08:39:35Z",
+          "completed_at": "2026-12-16T10:02:10Z"
+        },
+        {
+          "name": "Build (macos-latest)",
+          "conclusion": "success",
+          "started_at": "2026-12-16T08:41:51Z",
+          "completed_at": "2026-12-16T09:18:03Z"
+        },
+        {
+          "name": "Code Coverage",
+          "conclusion": "success",
+          "started_at": "2026-12-16T09:17:51Z",
+          "completed_at": "2026-12-16T09:44:57Z"
+        },
+        {
+          "name": "HNSW public harness contract",
+          "conclusion": "skipped",
+          "started_at": "2026-12-16T08:32:13Z",
+          "completed_at": "2026-12-16T08:32:10Z"
+        },
+        {
+          "name": "CI Success",
+          "conclusion": "success",
+          "started_at": "2026-12-16T10:49:15Z",
+          "completed_at": "2026-12-16T10:49:18Z"
+        }
+      ],
+      "job_minutes": 260.53
+    },
+    "pr-49748959995-1": {
+      "id": 49748959995,
+      "attempt": 1,
+      "sha": "fa765c1a2086291f6ad2d0c4777b6290496f715c",
+      "event": "pull_request",
+      "conclusion": "success",
+      "created_at": "2026-12-16T08:00:27Z",
+      "jobs": [
+        {
+          "name": "Change scope",
+          "conclusion": "success",
+          "started_at": "2026-12-16T08:00:58Z",
+          "completed_at": "2026-12-16T08:01:16Z"
+        },
+        {
+          "name": "Clippy",
+          "conclusion": "success",
+          "started_at": "2026-12-16T08:04:25Z",
+          "completed_at": "2026-12-16T08:09:37Z"
+        },
+        {
+          "name": "Test Suite (macos-latest, stable)",
+          "conclusion": "success",
+          "started_at": "2026-12-16T08:42:02Z",
+          "completed_at": "2026-12-16T09:25:58Z"
+        },
+        {
+          "name": "Rustfmt",
+          "conclusion": "success",
+          "started_at": "2026-12-16T08:02:36Z",
+          "completed_at": "2026-12-16T08:02:48Z"
+        },
+        {
+          "name": "Code Coverage",
+          "conclusion": "success",
+          "started_at": "2026-12-16T08:02:27Z",
+          "completed_at": "2026-12-16T08:24:39Z"
+        },
+        {
+          "name": "v0.8 Implementation Surface Contract (ubuntu-latest)",
+          "conclusion": "success",
+          "started_at": "2026-12-16T08:09:38Z",
+          "completed_at": "2026-12-16T08:40:18Z"
+        },
+        {
+          "name": "SQL transaction model",
+          "conclusion": "success",
+          "started_at": "2026-12-16T08:02:51Z",
+          "completed_at": "2026-12-16T08:03:00Z"
+        },
+        {
+          "name": "Test Suite (ubuntu-latest, beta)",
+          "conclusion": "success",
+          "started_at": "2026-12-16T08:09:22Z",
+          "completed_at": "2026-12-16T08:37:09Z"
+        },
+        {
+          "name": "Security Audit",
+          "conclusion": "success",
+          "started_at": "2026-12-16T08:06:06Z",
+          "completed_at": "2026-12-16T08:09:32Z"
+        },
+        {
+          "name": "Build (macos-latest)",
+          "conclusion": "success",
+          "started_at": "2026-12-16T08:44:27Z",
+          "completed_at": "2026-12-16T09:24:46Z"
+        },
+        {
+          "name": "Build (ubuntu-latest)",
+          "conclusion": "success",
+          "started_at": "2026-12-16T08:07:08Z",
+          "completed_at": "2026-12-16T08:23:45Z"
+        },
+        {
+          "name": "Clippy (beta)",
+          "conclusion": "success",
+          "started_at": "2026-12-16T08:09:39Z",
+          "completed_at": "2026-12-16T08:11:53Z"
+        },
+        {
+          "name": "Build (windows-latest)",
+          "conclusion": "success",
+          "started_at": "2026-12-16T08:07:04Z",
+          "completed_at": "2026-12-16T09:12:22Z"
+        },
+        {
+          "name": "HNSW public harness contract",
+          "conclusion": "skipped",
+          "started_at": "2026-12-16T08:01:16Z",
+          "completed_at": "2026-12-16T08:01:16Z"
+        },
+        {
+          "name": "CI Success",
+          "conclusion": "success",
+          "started_at": "2026-12-16T09:26:05Z",
+          "completed_at": "2026-12-16T09:26:07Z"
+        }
+      ],
+      "job_minutes": 258.37
+    },
+    "pr-49747103793-1": {
+      "id": 49747103793,
+      "attempt": 1,
+      "sha": "c099ccebcc7bb2a936f887864dcd23e9ec6862c9",
+      "event": "pull_request",
+      "conclusion": "success",
+      "created_at": "2026-12-16T07:48:25Z",
+      "jobs": [
+        {
+          "name": "Change scope",
+          "conclusion": "success",
+          "started_at": "2026-12-16T07:48:38Z",
+          "completed_at": "2026-12-16T07:48:58Z"
+        },
+        {
+          "name": "Clippy",
+          "conclusion": "success",
+          "started_at": "2026-12-16T07:49:01Z",
+          "completed_at": "2026-12-16T07:53:18Z"
+        },
+        {
+          "name": "SQL transaction model",
+          "conclusion": "success",
+          "started_at": "2026-12-16T07:49:01Z",
+          "completed_at": "2026-12-16T07:49:10Z"
+        },
+        {
+          "name": "Rustfmt",
+          "conclusion": "success",
+          "started_at": "2026-12-16T07:49:01Z",
+          "completed_at": "2026-12-16T07:49:13Z"
+        },
+        {
+          "name": "Build (windows-latest)",
+          "conclusion": "success",
+          "started_at": "2026-12-16T07:49:01Z",
+          "completed_at": "2026-12-16T08:39:44Z"
+        },
+        {
+          "name": "Security Audit",
+          "conclusion": "success",
+          "started_at": "2026-12-16T07:49:01Z",
+          "completed_at": "2026-12-16T07:53:04Z"
+        },
+        {
+          "name": "Build (macos-latest)",
+          "conclusion": "success",
+          "started_at": "2026-12-16T07:49:03Z",
+          "completed_at": "2026-12-16T08:41:59Z"
+        },
+        {
+          "name": "Build (ubuntu-latest)",
+          "conclusion": "success",
+          "started_at": "2026-12-16T07:49:02Z",
+          "completed_at": "2026-12-16T08:07:01Z"
+        },
+        {
+          "name": "Process contract",
+          "conclusion": "skipped",
+          "started_at": "2026-12-16T07:48:59Z",
+          "completed_at": "2026-12-16T07:48:58Z"
+        },
+        {
+          "name": "Clippy (beta)",
+          "conclusion": "skipped",
+          "started_at": "2026-12-16T07:48:59Z",
+          "completed_at": "2026-12-16T07:48:58Z"
+        },
+        {
+          "name": "Code Coverage",
+          "conclusion": "skipped",
+          "started_at": "2026-12-16T07:48:59Z",
+          "completed_at": "2026-12-16T07:48:58Z"
+        },
+        {
+          "name": "HNSW public harness contract",
+          "conclusion": "skipped",
+          "started_at": "2026-12-16T07:48:59Z",
+          "completed_at": "2026-12-16T07:48:58Z"
+        },
+        {
+          "name": "CI Success",
+          "conclusion": "success",
+          "started_at": "2026-12-16T08:48:37Z",
+          "completed_at": "2026-12-16T08:48:44Z"
+        }
+      ],
+      "job_minutes": 130.85
+    }
+  },
+  "recent": [
+    "pr-49759188584-1",
+    "pr-49754173659-1",
+    "pr-49748959995-1",
+    "pr-49747103793-1"
+  ],
+  "recent_limit": 11,
+  "tracked": {
+    "number": 1020,
+    "sha": "e8c6bafe582fa05dde4b863f108248ed647c044b",
+    "observed_at": "2026-12-16T11:10:46+00:00",
+    "workflows": {
+      "CI": {"id": 49775068778, "attempt": 1, "status": "queued", "conclusion": null},
+      "Release Process Contract": {"id": 49775068996, "attempt": 1, "status": "queued", "conclusion": null}
+    }
+  },
+  "unavailable": []
+}

@@ -4,7 +4,10 @@ on:
   pull_request:
     paths:
       - scripts/development_flow.py
+      - scripts/flow_outcomes.py
+      - scripts/flow-outcomes-seed.json
       - tests/test_development_flow.py
+      - tests/test_flow_outcomes.py
       - tests/test_flow_review_metrics.py
       - tests/development_flow_browser.cjs
       - docs/assets/javascripts/development-flow.js

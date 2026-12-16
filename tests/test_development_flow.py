@@ -241,9 +241,13 @@ class FlowTests(unittest.TestCase):
                 path = urlsplit(url).path
                 if path == "pulls":
                     return []
+                if path == "pulls/1020":
+                    return {"head": {"sha": "a" * 40}}
                 if path == "issues":
                     return []
                 if path == "actions/runs":
+                    return {"workflow_runs": []}
+                if path == "actions/workflows/ci.yml/runs":
                     return {"workflow_runs": []}
                 raise AssertionError(url)
 
@@ -650,20 +654,22 @@ class FlowTests(unittest.TestCase):
             self.assertTrue(md.startswith("---\ntemplate: flow-dashboard.html\n---\n"))
             self.assertIn('<div class="flow-status-grid" markdown="1">', md)
             self.assertIn('<div class="flow-chart-grid" markdown="1">', md)
-            impact = md.index("## Improvement impact")
-            overview = md.index("## Changes by intervention")
-            self.assertLess(impact, md.index("### Open-to-merge latency"))
-            self.assertLess(md.index("### Open-to-merge latency"), overview)
+            outcomes = md.index('id="process-outcomes"')
+            impact = md.index("Improvement impact")
+            overview = md.index('id="changes-by-intervention"')
+            self.assertLess(outcomes, md.index('<div class="flow-status-grid" markdown="1">'))
+            self.assertLess(impact, md.index('id="open-to-merge-latency"'))
+            self.assertLess(md.index('id="open-to-merge-latency"'), overview)
             self.assertLess(overview, md.index('id="flow-event-pr-201"'))
             self.assertIn('id="flow-event-pr-201" data-flow-event-date="2026-11-25" open', md)
             self.assertIn("Observed change -10.0 · -50.0%", md)
             queue = md.index('<div class="flow-status-grid" markdown="1">')
             for heading in ("Pull requests opened and merged per day", "Core CI job-hours per run",
                             "Open-to-merge latency", "Allocated build wait median"):
-                self.assertLess(impact, md.index("### " + heading))
-                self.assertLess(md.index("### " + heading), overview)
-                self.assertLess(md.index("### " + heading), queue)
-            self.assertIn('<details class="flow-history" markdown="1" open>', md)
+                chart = md.index(heading)
+                self.assertLess(chart, overview)
+            self.assertLess(queue, impact)
+            self.assertIn('<details class="flow-history" markdown="1">', md)
             self.assertIn("cannot establish causality", md)
             self.assertNotIn("Track changes in merge time", md)
             self.assertNotIn("Point to the chart or use the arrow keys", md)
