@@ -1,3 +1,5 @@
+import html
+import json
 import math
 import re
 import tempfile
@@ -8,7 +10,9 @@ from urllib.parse import parse_qs, urlsplit
 
 from scripts.development_flow import (
     _aggregate_weeks,
+    _collect_day_ci,
     _core_hours_per_run,
+    _render_chart_figure,
     backfill,
     build_wait,
     collect,
@@ -715,6 +719,49 @@ class FlowTests(unittest.TestCase):
             for fig in re.findall(r'<figure class="flow-chart".*?</figure>', md, re.DOTALL):
                 self.assertNotIn("\n\n", fig)
 
+    def test_interactive_chart_uses_compact_structured_values(self):
+        buckets = [{"start": "2026-12-01", "end": "2026-12-01"}]
+        series = [
+            {"name": "Median", "points": [{"value": 13.1, "sample_n": 3,
+             "title": "Open to merge Median on 2026-12-01: 13.1 h (n=3)"}]},
+            {"name": "P90", "points": [{"value": 21.5, "sample_n": 3,
+             "title": "Open to merge P90 on 2026-12-01: 21.5 h (n=3)"}]},
+        ]
+        figure = _render_chart_figure("Open to merge", "Hours", buckets, series, [],
+                                      unit_suffix="h", interactive=True)
+        payload = re.search(r'data-flow-points="([^"]+)"', figure).group(1)
+        self.assertEqual(json.loads(html.unescape(payload)), [
+            ["2026-12-01", "2026-12-01", [
+                {"name": "Median", "value": "13.1 h", "n": 3, "days": None},
+                {"name": "P90", "value": "21.5 h", "n": 3, "days": None},
+            ]]
+        ])
+        self.assertNotIn("Open to merge Median on", figure)
+        self.assertIn("<title>13.1h</title>", figure)
+        self.assertIn('data-plot-width="588"', figure)
+        self.assertNotIn(">Median ·", figure)
+
+    def test_ci_hours_are_unknown_when_job_steps_are_missing_or_run_is_pending(self):
+        run = {"id": 1, "path": ".github/workflows/ci.yml", "status": "completed"}
+        job = {"name": "Check", "runner_id": 1, "status": "completed",
+               "conclusion": "success", "steps": []}
+
+        def fetch(url):
+            path = urlsplit(url).path
+            if path == "actions/runs":
+                return {"workflow_runs": [run]}
+            return {"jobs": [job]}
+
+        def collect():
+            return _collect_day_ci(fetch, "2026-12-01", NOW, require_computability=True)
+
+        self.assertFalse(collect()["steps_computable"])
+        job["steps"] = [{"started_at": "2026-12-01T01:00:00Z",
+                         "completed_at": "2026-12-01T02:00:00Z", "conclusion": "success"}]
+        self.assertTrue(collect()["steps_computable"])
+        run["status"] = "in_progress"
+        self.assertFalse(collect()["steps_computable"])
+
     def test_event_comparisons_preserve_missing_days_and_link_targets(self):
         daily = {
             "2026-12-13": {"ci_runs": {"core_runs": 8}},
@@ -745,7 +792,9 @@ class FlowTests(unittest.TestCase):
                             interactive=True, chart_kind="bars")
         self.assertIn('href="#flow-event-pr-42"', svg)
         self.assertIn('aria-roledescription="grouped bar chart"', svg)
-        self.assertIn("<title>Opened: 3</title></rect>", svg)
+        self.assertIn("<title>3</title></rect>", svg)
+        static_svg, _ = render_svg("PRs", "PRs/day", buckets, series, [], chart_kind="bars")
+        self.assertIn("<title>Opened: 3</title></rect>", static_svg)
         self.assertNotIn("<polyline", svg)
 
     def test_workflow_splits_collect_and_drops_report_cache(self):

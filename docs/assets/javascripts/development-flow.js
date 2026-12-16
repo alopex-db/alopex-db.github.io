@@ -40,21 +40,58 @@
         const index = indexForDate(data, day);
         const line = chart.querySelector(".flow-crosshair");
         const output = chart.querySelector(".flow-inspect");
-        if (index < 0 || !line) {
+        if (index < 0 || !line || !output) {
           if (line) line.classList.remove("is-selected");
-          if (output) output.textContent = "No data for the selected date.";
+          chart.classList.remove("flow-has-selection");
+          if (output) output.replaceChildren();
           return;
         }
-        // These coordinates match the plot area in render_svg's 660 × 255 viewBox.
-        const x = data.length <= 1 ? 275 : 48 + 454 * index / (data.length - 1);
+        const svg = chart.querySelector(":scope > svg");
+        const left = Number(svg.dataset.plotLeft);
+        const width = Number(svg.dataset.plotWidth);
+        const x = left + width * (data.length <= 1 ? 0.5 : index / (data.length - 1));
         line.setAttribute("x1", x);
         line.setAttribute("x2", x);
         line.classList.add("is-selected");
         const point = data[index];
         const period = point[0] === point[1] ? point[0] : point[0] + " – " + point[1];
-        const text = period + " · " + point[2].join(" · ");
-        if (output) output.textContent = text;
-        if (chart === source) message = chart.dataset.flowChart + ": " + text;
+        output.replaceChildren();
+        const date = document.createElement("time");
+        date.dateTime = point[0];
+        date.textContent = period;
+        output.append(date);
+        const values = point[2].filter(function (entry) { return entry.value !== null; });
+        const sharedN = values.length && values[0].n != null &&
+          values.every(function (entry) { return entry.n === values[0].n; }) ? values[0].n : null;
+        const sharedDays = values.length && values[0].days != null &&
+          values.every(function (entry) { return entry.days === values[0].days; }) ? values[0].days : null;
+        const announcements = [];
+        point[2].forEach(function (entry, i) {
+          const item = document.createElement("span");
+          item.className = "flow-inspect-series";
+          item.dataset.series = String(i % 3 + 1);
+          const sample = sharedN === null && entry.n != null ? " (n=" + entry.n + ")" : "";
+          const days = sharedDays === null && entry.days != null ? " (" + entry.days + "/7 d)" : "";
+          item.textContent = entry.name + " " + (entry.value === null ? "—" : entry.value) + sample + days;
+          output.append(item);
+          announcements.push(item.textContent);
+        });
+        if (sharedN !== null) {
+          const sample = document.createElement("span");
+          sample.className = "flow-inspect-n";
+          sample.textContent = "n=" + sharedN;
+          output.append(sample);
+          announcements.push(sample.textContent);
+        }
+        if (sharedDays !== null && sharedDays < 7) {
+          const days = document.createElement("span");
+          days.className = "flow-inspect-n";
+          days.textContent = sharedDays + "/7 d";
+          output.append(days);
+          announcements.push(days.textContent);
+        }
+        chart.classList.add("flow-has-selection");
+        if (chart === source) message = chart.dataset.flowChart + ": " + period + ", " + announcements.join(", ");
       });
       if (announce && live) live.textContent = message || "Selected " + day;
     }
@@ -67,7 +104,8 @@
         const line = chart.querySelector(".flow-crosshair");
         const output = chart.querySelector(".flow-inspect");
         if (line) line.classList.remove("is-selected");
-        if (output) output.textContent = "";
+        chart.classList.remove("flow-has-selection");
+        if (output) output.replaceChildren();
       });
       if (live) live.textContent = "Date selection cleared.";
     }
@@ -82,8 +120,10 @@
         point.x = event.clientX;
         point.y = event.clientY;
         const position = point.matrixTransform(matrix.inverse());
-        if (position.x < 48 || position.x > 502 || position.y < 36 || position.y > 221) return;
-        const index = Math.round((position.x - 48) / 454 * (data.length - 1));
+        const left = Number(svg.dataset.plotLeft);
+        const width = Number(svg.dataset.plotWidth);
+        if (position.x < left || position.x > left + width || position.y < 36 || position.y > 221) return;
+        const index = Math.round((position.x - left) / width * (data.length - 1));
         showDate(data[index][0], false, chart);
       }
       if (svg) {

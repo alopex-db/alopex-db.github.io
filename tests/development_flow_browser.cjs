@@ -67,9 +67,12 @@ async function run() {
       await page.keyboard.press("Home");
       await page.keyboard.press("ArrowRight");
       assert.equal(await page.locator(".flow-crosshair.is-selected").count(), 9);
-      assert.match(await chart.locator(".flow-inspect").innerText(), / · /);
+      assert.equal(await chart.locator(".flow-inspect time").count(), 1);
+      assert.ok(await chart.locator(".flow-inspect-series").count() > 0);
+      assert.doesNotMatch(await chart.locator(".flow-inspect").innerText(), / on \d{4}-\d{2}-\d{2}/);
       await page.getByRole("button", { name: "Clear date selection" }).click();
       assert.equal(await page.locator(".flow-crosshair.is-selected").count(), 0);
+      assert.equal(await page.locator(".flow-has-selection").count(), 0);
       await page.getByLabel("Last 90 days").check();
       const eventLink = page.locator(".flow-range-daily:visible a.flow-event-link").first();
       if (await eventLink.count()) {

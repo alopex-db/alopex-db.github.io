@@ -422,9 +422,15 @@ def _collect_day_ci(fetch, day, now, include_waiting=False, require_computabilit
             j for j in all_dedup_jobs
             if j.get("runner_id") and j.get("status") == "completed" and j.get("conclusion") != "skipped"
         ]
+        steps_computable = failed_jobs_complete and counts["pending"] == 0
         if target_jobs:
-            with_steps = sum(1 for j in target_jobs if j.get("steps"))
-            steps_computable = with_steps > 0 and (with_steps / len(target_jobs)) >= 0.9
+            steps_computable = steps_computable and all(
+                any(s.get("started_at") and s.get("completed_at") and s.get("conclusion") != "skipped"
+                    for s in (j.get("steps") or []))
+                for j in target_jobs
+            )
+        elif any(j.get("runner_id") for j in all_dedup_jobs):
+            steps_computable = False
 
         has_scope = any(j["name"] == "Change scope" for j in all_dedup_jobs)
         assigned_builds = [
@@ -489,7 +495,7 @@ def collect_snapshot(now, fetch=get, include_review_metrics=False):
     daily_records = {}
 
     for day in days:
-        res = _collect_day_ci(fetch, day, now, include_waiting=True, require_computability=False)
+        res = _collect_day_ci(fetch, day, now, include_waiting=True, require_computability=True)
         c = res["counts"]
         counts[day].update(c)
         for label, info in res["daily_waits"].items():
@@ -527,7 +533,7 @@ def collect_snapshot(now, fetch=get, include_review_metrics=False):
                 "definition": DEFINITION_VERSION,
                 "source": "observed",
                 "cancelled_unallocated_core_jobs": counts[day]["unassigned"],
-                "core_job_hours": _round4(counts[day]["hours"]),
+                "core_job_hours": _round4(counts[day]["hours"]) if res["steps_computable"] else None,
                 "failed_by_group": res["failed_jobs_by_group"],
                 "completed_by_group": res["completed_jobs_by_group"],
                 "failed_runs_by_group": res["failed_runs_by_group"],
@@ -1299,7 +1305,7 @@ def render_svg(
     width = 660
     height = 255
     pad_left = 48
-    pad_right = 158
+    pad_right = 24 if interactive else 158
     pad_top = 36
     pad_bottom = 34
     plot_w = width - pad_left - pad_right
@@ -1361,7 +1367,7 @@ def render_svg(
     desc_text = " ".join(desc_bits)
 
     svg = [
-        f'<svg viewBox="0 0 {width} {height}" role="graphics-document" '
+        f'<svg viewBox="0 0 {width} {height}" data-plot-left="{pad_left}" data-plot-width="{plot_w}" role="graphics-document" '
         f'aria-roledescription="{"grouped bar" if chart_kind == "bars" else "line"} chart" '
         f'aria-labelledby="{esc(title_id, quote=True)}" aria-describedby="{esc(desc_id, quote=True)}" '
         'xmlns="http://www.w3.org/2000/svg">',
@@ -1555,7 +1561,8 @@ def render_svg(
                 continue
             x = _bucket_x(idx, n, pad_left, plot_w)
             y = map_y(pt["value"])
-            tip = pt.get("title") or f"{series['name']} on {buckets[idx]['start']}: {pt['value']}"
+            tip = (_fmt_value(pt["value"], unit_suffix) if interactive else
+                   pt.get("title") or f"{series['name']} on {buckets[idx]['start']}: {pt['value']}")
             if chart_kind == "bars":
                 bar_w = min(12, (plot_w / max(1, n - 1)) * 0.75 / max(1, len(series_list)))
                 group_w = bar_w * len(series_list)
@@ -1570,7 +1577,7 @@ def render_svg(
                 svg.append(_render_point_marker(idx_s, x, y, color, esc(tip)))
         svg.append("</g>")
 
-        if last_pt is not None:
+        if last_pt is not None and not interactive:
             label_text = f"{series['name']} · {_fmt_value(last_val, unit_suffix)}"
             end_labels.append((label_text, last_pt[1], color))
 
@@ -1622,14 +1629,47 @@ def _render_chart_figure(
         interactive=interactive,
         chart_kind=chart_kind,
     )
-    latest_date, latest_strs = _latest_summary_parts(buckets, series_list, unit_suffix=unit_suffix)
-    cap_text = esc(" · ".join(latest_strs)) if latest_strs else "No observations"
-    date_label = f'<time datetime="{esc(latest_date)}">{esc(latest_date)}</time>' if latest_date else ""
+    latest = []
+    for idx_s, series in enumerate(series_list):
+        for idx in range(len(buckets) - 1, -1, -1):
+            pt = series["points"][idx]
+            if pt is not None and pt.get("value") is not None:
+                latest.append((idx_s, series["name"], pt, buckets[idx]["end"]))
+                break
+    caption = []
+    if latest:
+        latest_date = max(day for _, _, _, day in latest)
+        caption.append(f'<time datetime="{esc(latest_date)}">{esc(latest_date)}</time>')
+        counts = [pt.get("sample_n") for _, _, pt, _ in latest]
+        shared_n = counts[0] if counts[0] is not None and len(set(counts)) == 1 and all(
+            day == latest_date for _, _, _, day in latest
+        ) else None
+        days = [pt.get("coverage_days") for _, _, pt, _ in latest]
+        shared_days = days[0] if days[0] is not None and len(set(days)) == 1 else None
+        for idx_s, name, pt, day in latest:
+            value = _fmt_value(pt["value"], (" " + unit_suffix.strip()) if unit_suffix.strip() else "")
+            sample = f' (n={pt["sample_n"]})' if shared_n is None and pt.get("sample_n") is not None else ""
+            if shared_days is None and pt.get("coverage_days") is not None:
+                sample += f' ({pt["coverage_days"]}/7 d)'
+            date = f" ({day})" if day != latest_date else ""
+            caption.append(f'<span class="flow-inspect-series" data-series="{idx_s % 3 + 1}">'
+                           f'{esc(name)} {esc(value)}{esc(sample + date)}</span>')
+        if shared_n is not None:
+            caption.append(f'<span class="flow-inspect-n">n={shared_n}</span>')
+        if shared_days is not None and shared_days < 7:
+            caption.append(f'<span class="flow-inspect-n">{shared_days}/7 d</span>')
+    else:
+        caption.append("No observations")
+    cap_html = "".join(caption)
 
     if interactive:
         points = [
             [bucket["start"], bucket["end"], [
-                (series["points"][idx] or {}).get("title", f"{series['name']}: no data")
+                {"name": series["name"],
+                 "value": (_fmt_value(pt["value"]) + (" " + unit_suffix.strip() if unit_suffix.strip() else ""))
+                          if (pt := series["points"][idx]) is not None and pt.get("value") is not None else None,
+                 "n": pt.get("sample_n") if pt else None,
+                 "days": pt.get("coverage_days") if pt else None}
                 for series in series_list
             ]]
             for idx, bucket in enumerate(buckets)
@@ -1637,13 +1677,15 @@ def _render_chart_figure(
         payload = esc(json.dumps(points, separators=(",", ":")), quote=True)
         figure = (
             f'<figure class="flow-chart" data-flow-chart="{esc(title, quote=True)}" '
+            f'data-chart-kind="{esc(chart_kind, quote=True)}" '
             f'data-flow-points="{payload}">'
         )
     else:
         figure = '<figure class="flow-chart">'
     parts = [
         figure,
-        f'<figcaption class="flow-caption"><strong>{cap_text}</strong>{date_label}</figcaption>',
+        f'<figcaption class="flow-caption"><span class="flow-caption-latest">{cap_html}</span>'
+        '<span class="flow-inspect" aria-hidden="true"></span></figcaption>',
         svg_html,
     ]
     if len(series_list) >= 2:
@@ -1668,9 +1710,7 @@ def _render_chart_figure(
             )
         parts.append('<div class="flow-events-legend">Changes · ' + ", ".join(links) + "</div>")
     if gap_note:
-        parts.append(f'<p class="flow-gap-note">{esc(gap_note)}</p>')
-    if interactive:
-        parts.append('<p class="flow-inspect" aria-hidden="true"></p>')
+        parts.append(f'<span class="flow-gap-key" title="{esc(gap_note, quote=True)}">Gaps</span>')
     parts.append("</figure>")
     return "\n".join(parts)
 
@@ -2146,6 +2186,7 @@ def render_from_store(daily_by_date, observations, events, now=None):
         tot_str = f"{total:.2f}" if isinstance(total, float) else f"{total}"
         return {
             "value": float(val),
+            "coverage_days": n_days,
             "title": f"{label} ({w['start']}..{w['end']}): {val:.2f}{unit}/day avg (total {tot_str}, {n_days}/7 days)",
         }
 
@@ -2205,7 +2246,7 @@ def render_from_store(daily_by_date, observations, events, now=None):
         if val is None:
             return None
         label = "Median" if idx_stat == "median" else "P90"
-        return {"value": float(val), "title": f"Open to merge {label} on {d}: {val:.1f} h (n={len(vals)})"}
+        return {"value": float(val), "sample_n": len(vals), "title": f"{d} · {label} {val:.1f} h · n={len(vals)}"}
 
     _emit_tabbed_chart(
         overview_charts,
@@ -2222,14 +2263,14 @@ def render_from_store(daily_by_date, observations, events, now=None):
             {
                 "name": "Median",
                 "points": [
-                    None if w["otm_median"] is None else {"value": float(w["otm_median"]), "title": f"Open to merge Median ({w['start']}..{w['end']}): {w['otm_median']:.1f} h (n={w['otm_n']})"}
+                    None if w["otm_median"] is None else {"value": float(w["otm_median"]), "sample_n": w["otm_n"], "title": f"{w['start']}–{w['end']} · Median {w['otm_median']:.1f} h · n={w['otm_n']}"}
                     for w in weeks
                 ],
             },
             {
                 "name": "P90",
                 "points": [
-                    None if w["otm_p90"] is None else {"value": float(w["otm_p90"]), "title": f"Open to merge P90 ({w['start']}..{w['end']}): {w['otm_p90']:.1f} h (n={w['otm_n']})"}
+                    None if w["otm_p90"] is None else {"value": float(w["otm_p90"]), "sample_n": w["otm_n"], "title": f"{w['start']}–{w['end']} · P90 {w['otm_p90']:.1f} h · n={w['otm_n']}"}
                     for w in weeks
                 ],
             },
@@ -2311,6 +2352,8 @@ def render_from_store(daily_by_date, observations, events, now=None):
             {"name": "Job-hours", "points": [
                 None if w["core_hours_per_run"] is None else {
                     "value": w["core_hours_per_run"],
+                    "sample_n": w["core_hours_per_run_meta"][1],
+                    "coverage_days": w["core_hours_per_run_meta"][2],
                     "title": f"Job-hours per run ({w['start']}..{w['end']}): {w['core_hours_per_run']:.2f} h/run "
                              f"({w['core_hours_per_run_meta'][1]} runs, {w['core_hours_per_run_meta'][2]} days)",
                 } for w in weeks
@@ -2402,7 +2445,8 @@ def render_from_store(daily_by_date, observations, events, now=None):
             return None
         return {
             "value": float(med),
-            "title": f"{label} allocated wait on {d}: median {med:.2f} h, P90 {ninety:.2f} h (n={len(samples)})",
+            "sample_n": len(samples),
+            "title": f"{d} · {label} {med:.2f} h · n={len(samples)}",
         }
 
     def w_runner_wait(w, label):
@@ -2411,7 +2455,8 @@ def render_from_store(daily_by_date, observations, events, now=None):
             return None
         return {
             "value": float(r["median"]),
-            "title": f"{label} allocated wait ({w['start']}..{w['end']}): median {r['median']:.2f} h, P90 {r['p90']:.2f} h (n={r['n']})",
+            "sample_n": r["n"],
+            "title": f"{w['start']}–{w['end']} · {label} {r['median']:.2f} h · n={r['n']}",
         }
 
     _emit_tabbed_chart(
