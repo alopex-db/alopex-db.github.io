@@ -3,6 +3,7 @@
 {% block extrahead %}
   {{ super() }}
   <link rel="stylesheet" href="{{ 'assets/stylesheets/flow-dashboard.css' | url }}">
+  <script defer src="{{ 'assets/javascripts/development-flow-i18n.js' | url }}"></script>
 {% endblock %}
 
 {% block announce %}{% endblock %}
@@ -24,6 +25,10 @@
         <a href="#current-review-queue">Review queue</a>
         <a href="#recent-ci-failures">CI failures</a>
         <a href="#history-and-comparisons">History</a>
+      </div>
+      <div class="flow-language" role="group" aria-label="Dashboard language">
+        <button type="button" data-flow-language="en" lang="en" aria-pressed="true">English</button>
+        <button type="button" data-flow-language="ja" lang="ja" aria-pressed="false">日本語</button>
       </div>
     </nav>
     <article class="flow-dashboard-content md-typeset">

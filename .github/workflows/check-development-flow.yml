@@ -8,6 +8,7 @@ on:
       - tests/test_flow_review_metrics.py
       - tests/development_flow_browser.cjs
       - docs/assets/javascripts/development-flow.js
+      - docs/assets/javascripts/development-flow-i18n.js
       - docs/assets/stylesheets/extra.css
       - docs/assets/stylesheets/flow-dashboard.css
       - docs/overrides/flow-dashboard.html
@@ -47,6 +48,7 @@ jobs:
       - name: Check JavaScript and unit tests
         run: |
           node --check docs/assets/javascripts/development-flow.js
+          node --check docs/assets/javascripts/development-flow-i18n.js
           python -m unittest discover -s tests -p 'test_*.py'
 
       - name: Render and build the site

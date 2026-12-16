@@ -30,6 +30,23 @@
 }
 .flow-dashboard-nav a { text-decoration: none; }
 .flow-dashboard-nav a:hover { text-decoration: underline; }
+.flow-language { display: none; align-items: center; gap: 0.2rem; }
+.flow-localized .flow-language { display: flex; }
+.flow-language button {
+    border: 1px solid var(--flow-border);
+    border-radius: 0.3rem;
+    padding: 0.25rem 0.55rem;
+    background: var(--flow-bg);
+    color: var(--flow-muted);
+    font: inherit;
+    cursor: pointer;
+}
+.flow-language button[aria-pressed="true"] {
+    border-color: var(--flow-series-1);
+    color: var(--flow-text);
+    font-weight: 700;
+}
+.flow-language button:focus-visible { outline: 2px solid var(--flow-series-1); outline-offset: 2px; }
 .flow-dashboard-content { padding-top: 0.5rem; }
 .flow-dashboard-content > h1 { margin: 0 0 0.25rem; }
 .flow-dashboard-content > p { margin: 0.4rem 0 1rem; }
@@ -116,6 +133,23 @@
     transform: none;
 }
 .flow-inspect-n { color: var(--flow-muted); }
+.flow-delta-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.8rem;
+}
+.flow-delta-grid .flow-chart-panel > h4 { margin: 0 0 0.4rem; }
+.flow-chart[data-chart-kind="delta"] .flow-inspect-series::before { display: none; }
+.flow-delta-context, .flow-week-context {
+    color: var(--flow-muted);
+    font-size: 0.76rem;
+    font-variant-numeric: tabular-nums;
+}
+.flow-dashboard .flow-week-context {
+    border-top: 1px solid var(--flow-border);
+    padding-top: 0.35rem;
+    margin: 0.35rem 0 0;
+}
 .flow-gap-key {
     display: inline-flex;
     align-items: center;
@@ -159,6 +193,7 @@
     .flow-dashboard .flow-comparisons { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-width: 600px) {
+    .flow-delta-grid { grid-template-columns: 1fr; }
     .flow-dashboard-nav { align-items: flex-start; }
     .flow-status-panel { padding: 0.7rem; }
     .flow-dashboard .flow-comparisons { grid-template-columns: 1fr; }

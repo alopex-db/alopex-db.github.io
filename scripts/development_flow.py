@@ -1322,11 +1322,16 @@ def render_svg(
         for pt in s["points"]
         if pt is not None and pt.get("value") is not None
     ]
-    ticks = _nice_ticks(max(all_vals) if all_vals else 0.0)
+    if chart_kind == "delta":
+        positive_ticks = _nice_ticks(max((abs(v) for v in all_vals), default=0.0))
+        ticks = [-v for v in reversed(positive_ticks[1:])] + positive_ticks
+    else:
+        ticks = _nice_ticks(max(all_vals) if all_vals else 0.0)
     y_top = ticks[-1] if ticks else 1.0
+    y_bottom = ticks[0] if chart_kind == "delta" else 0.0
 
     def map_y(val):
-        ratio = 0.0 if y_top <= 0 else (val / y_top)
+        ratio = (val - y_bottom) / (y_top - y_bottom) if y_top > y_bottom else 0.0
         return pad_top + plot_h - ratio * plot_h
 
     n = len(buckets)
@@ -1368,7 +1373,7 @@ def render_svg(
 
     svg = [
         f'<svg viewBox="0 0 {width} {height}" data-plot-left="{pad_left}" data-plot-width="{plot_w}" role="graphics-document" '
-        f'aria-roledescription="{"grouped bar" if chart_kind == "bars" else "line"} chart" '
+        f'aria-roledescription="{"grouped bar" if chart_kind == "bars" else "bar" if chart_kind == "delta" else "line"} chart" '
         f'aria-labelledby="{esc(title_id, quote=True)}" aria-describedby="{esc(desc_id, quote=True)}" '
         'xmlns="http://www.w3.org/2000/svg">',
         f'<title id="{esc(title_id, quote=True)}">{esc(title)}</title>',
@@ -1396,6 +1401,10 @@ def render_svg(
         f'<line x1="{pad_left}" y1="{pad_top + plot_h}" x2="{pad_left + plot_w}" '
         f'y2="{pad_top + plot_h}" stroke="var(--flow-axis)" stroke-width="1"/>'
     )
+    if chart_kind == "delta":
+        zero_y = map_y(0)
+        svg.append(f'<line x1="{pad_left}" y1="{zero_y:.1f}" x2="{pad_left + plot_w}" '
+                   f'y2="{zero_y:.1f}" stroke="var(--flow-axis)" stroke-width="1.5"/>')
     svg.append(
         f'<line x1="{pad_left}" y1="{pad_top}" x2="{pad_left}" '
         f'y2="{pad_top + plot_h}" stroke="var(--flow-axis)" stroke-width="1"/>'
@@ -1536,7 +1545,7 @@ def render_svg(
         last_val = None
         for idx, pt in enumerate(pts):
             if pt is None or pt.get("value") is None:
-                if len(run) >= 2 and chart_kind != "bars":
+                if len(run) >= 2 and chart_kind not in ("bars", "delta"):
                     coord = " ".join(f"{x:.1f},{y:.1f}" for x, y in run)
                     svg.append(
                         f'<polyline fill="none" stroke="{color}" stroke-width="var(--flow-stroke-width, 2)"'
@@ -1549,7 +1558,7 @@ def render_svg(
             run.append((x, y))
             last_pt = (x, y)
             last_val = pt["value"]
-        if len(run) >= 2 and chart_kind != "bars":
+        if len(run) >= 2 and chart_kind not in ("bars", "delta"):
             coord = " ".join(f"{x:.1f},{y:.1f}" for x, y in run)
             svg.append(
                 f'<polyline fill="none" stroke="{color}" stroke-width="var(--flow-stroke-width, 2)"'
@@ -1561,16 +1570,19 @@ def render_svg(
                 continue
             x = _bucket_x(idx, n, pad_left, plot_w)
             y = map_y(pt["value"])
-            tip = (_fmt_value(pt["value"], unit_suffix) if interactive else
+            tip = (("+" if chart_kind == "delta" and pt["value"] > 0 else "") +
+                   _fmt_value(pt["value"], unit_suffix) if interactive else
                    pt.get("title") or f"{series['name']} on {buckets[idx]['start']}: {pt['value']}")
-            if chart_kind == "bars":
+            if chart_kind in ("bars", "delta"):
                 bar_w = min(12, (plot_w / max(1, n - 1)) * 0.75 / max(1, len(series_list)))
                 group_w = bar_w * len(series_list)
                 left = min(pad_left + plot_w - group_w, max(pad_left, x - group_w / 2))
                 bx = left + idx_s * bar_w
+                base_y = map_y(0) if chart_kind == "delta" else pad_top + plot_h
+                bar_color = ("var(--flow-series-1)" if pt["value"] >= 0 else "var(--flow-series-2)") if chart_kind == "delta" else color
                 svg.append(
-                    f'<rect x="{bx:.1f}" y="{y:.1f}" width="{bar_w:.1f}" '
-                    f'height="{max(0, pad_top + plot_h - y):.1f}" fill="{color}">'
+                    f'<rect x="{bx:.1f}" y="{min(y, base_y):.1f}" width="{bar_w:.1f}" '
+                    f'height="{abs(base_y - y):.1f}" fill="{bar_color}">'
                     f'<title>{esc(tip)}</title></rect>'
                 )
             else:
@@ -1598,6 +1610,18 @@ def render_svg(
         svg.append('<line class="flow-crosshair" x1="48" x2="48" y1="36" y2="221"/>')
     svg.append("</svg>")
     return "\n".join(svg), [ev for _, ev in in_range_events]
+
+
+def _chart_value(value, unit, signed=False):
+    return ("+" if signed and value > 0 else "") + _fmt_value(value, (" " + unit.strip()) if unit.strip() else "")
+
+
+def _chart_comparison(point):
+    if not point or "comparison" not in point:
+        return None
+    before, after, before_n, after_n, unit = point["comparison"]
+    return {"before": _chart_value(before, unit), "after": _chart_value(after, unit),
+            "beforeN": before_n, "afterN": after_n}
 
 
 def _render_chart_figure(
@@ -1647,13 +1671,17 @@ def _render_chart_figure(
         days = [pt.get("coverage_days") for _, _, pt, _ in latest]
         shared_days = days[0] if days[0] is not None and len(set(days)) == 1 else None
         for idx_s, name, pt, day in latest:
-            value = _fmt_value(pt["value"], (" " + unit_suffix.strip()) if unit_suffix.strip() else "")
+            value = _chart_value(pt["value"], unit_suffix, chart_kind == "delta")
             sample = f' (n={pt["sample_n"]})' if shared_n is None and pt.get("sample_n") is not None else ""
             if shared_days is None and pt.get("coverage_days") is not None:
                 sample += f' ({pt["coverage_days"]}/7 d)'
             date = f" ({day})" if day != latest_date else ""
             caption.append(f'<span class="flow-inspect-series" data-series="{idx_s % 3 + 1}">'
                            f'{esc(name)} {esc(value)}{esc(sample + date)}</span>')
+            comparison = _chart_comparison(pt)
+            if comparison:
+                caption.append(f'<span class="flow-delta-context">{esc(comparison["before"])} → '
+                               f'{esc(comparison["after"])} · n={comparison["beforeN"]}→{comparison["afterN"]}</span>')
         if shared_n is not None:
             caption.append(f'<span class="flow-inspect-n">n={shared_n}</span>')
         if shared_days is not None and shared_days < 7:
@@ -1666,10 +1694,11 @@ def _render_chart_figure(
         points = [
             [bucket["start"], bucket["end"], [
                 {"name": series["name"],
-                 "value": (_fmt_value(pt["value"]) + (" " + unit_suffix.strip() if unit_suffix.strip() else ""))
+                 "value": _chart_value(pt["value"], unit_suffix, chart_kind == "delta")
                           if (pt := series["points"][idx]) is not None and pt.get("value") is not None else None,
                  "n": pt.get("sample_n") if pt else None,
-                 "days": pt.get("coverage_days") if pt else None}
+                 "days": pt.get("coverage_days") if pt else None,
+                 **({"comparison": _chart_comparison(pt)} if pt and "comparison" in pt else {})}
                 for series in series_list
             ]]
             for idx, bucket in enumerate(buckets)
@@ -1950,6 +1979,116 @@ def _metric_bars(items):
             f'style="width:{100 * count / peak:.2f}%"></span></span><span>{int(count)}</span></div>'
         )
     return lines + ["</div>"]
+
+
+def _quality_value(rows, metric):
+    """Pool observed samples or paired totals across complete UTC days."""
+    samples, numerator, denominator, days = [], 0.0, 0, 0
+    for row in rows:
+        if metric == "merge":
+            values = (row.get("pr") or {}).get("open_to_merge_hours") or []
+        elif metric.startswith("wait:"):
+            runner = metric.split(":", 1)[1]
+            values = ((((row.get("native_wait") or {}).get("by_runner") or {}).get(runner) or {})
+                      .get("allocated_hours") or [])
+        else:
+            values = []
+        if metric == "merge" or metric.startswith("wait:"):
+            if values:
+                samples.extend(values)
+                days += 1
+        elif metric == "ci":
+            runs = row.get("ci_runs") or {}
+            hours_value = (row.get("ci_jobs") or {}).get("core_job_hours")
+            count = runs.get("core_runs")
+            if hours_value is not None and count and not runs.get("pending_core_runs", 0):
+                numerator += hours_value
+                denominator += count
+                days += 1
+        elif metric == "failure":
+            jobs = row.get("ci_jobs") or {}
+            failed, completed = jobs.get("failed_by_group"), jobs.get("completed_by_group")
+            if failed is not None and completed is not None and sum(completed.values()) > 0:
+                numerator += sum(failed.values())
+                denominator += sum(completed.values())
+                days += 1
+    if samples:
+        return median(samples), len(samples), days
+    if denominator:
+        return numerator / denominator * (100 if metric == "failure" else 1), denominator, days
+    return None
+
+
+def _daily_improvement(daily_by_date, daily_dates, events):
+    """Show signed day-to-day improvements with pooled seven-day context."""
+    metrics = [
+        ("Open-to-merge median", "merge", "h", "h"),
+        ("CI effort per run", "ci", "h/run", "h/run"),
+        ("CI failure rate", "failure", "pp", "%"),
+        *[(f"Runner wait · {runner}", f"wait:{runner}", "h", "h") for runner in RUNNER_LABELS],
+    ]
+    lines = [
+        '<div class="flow-daily-improvement" markdown="1">', "",
+        '<h3 id="daily-improvement">Daily improvement</h3>',
+        '<p class="flow-period-label">Previous UTC day − current UTC day · positive means lower</p>',
+        '<div class="flow-delta-grid" markdown="1">', "",
+    ]
+    buckets = [{"start": d, "end": d} for d in daily_dates]
+    for label, metric, unit, value_unit in metrics:
+        points = []
+        for day in daily_dates:
+            prev = (date.fromisoformat(day) - timedelta(days=1)).isoformat()
+            before = _quality_value([daily_by_date.get(prev, {})], metric)
+            after = _quality_value([daily_by_date.get(day, {})], metric)
+            if before is None or after is None:
+                points.append(None)
+                continue
+            points.append({
+                "value": before[0] - after[0],
+                "comparison": [before[0], after[0], before[1], after[1], value_unit],
+            })
+        figure = _render_chart_figure(
+            f"Daily change · {label}", f"Improvement / {unit}", buckets,
+            [{"name": "Δ", "points": points}], events, interactive=True,
+            chart_id=f"flow-daily-change-{_slugify(metric)}", unit_suffix=unit, chart_kind="delta",
+            gap_note="A day needs observations on both it and the preceding UTC day."
+                     if any(p is None for p in points) else None,
+        )
+        lines.extend(['<div class="flow-chart-panel" markdown="1">', "",
+                      f'<h4>{html.escape(label)}</h4>', figure])
+        if daily_dates:
+            last = date.fromisoformat(daily_dates[-1])
+            windows = [
+                [(last - timedelta(days=n)).isoformat() for n in range(13, 6, -1)],
+                [(last - timedelta(days=n)).isoformat() for n in range(6, -1, -1)],
+            ]
+            values = [_quality_value([daily_by_date.get(d, {}) for d in window], metric) for window in windows]
+            if all(v is not None for v in values):
+                a, b = values
+                a_text = _fmt_value(a[0], " " + value_unit)
+                b_text = _fmt_value(b[0], " " + value_unit)
+                delta = _chart_value(a[0] - b[0], unit, signed=True)
+                lines.append(f'<p class="flow-week-context">7d · {a_text} → {b_text} · Δ {delta} · {a[2]}/7 → {b[2]}/7 d</p>')
+            else:
+                lines.append('<p class="flow-week-context">7d · —</p>')
+        lines.extend(["</div>", ""])
+    lines.extend([
+        "</div>", "",
+        '<details class="flow-definition"><summary>Daily metric definitions</summary>',
+        '<p>Daily differences compare consecutive complete UTC days. Positive values mean a decrease. '
+        'Seven-day values pool samples or paired totals over adjacent windows. Coverage is shown in days. '
+        'A daily change can reflect normal variation. PR merge time is a local proxy for delivery lead time.</p>',
+        '<ul><li>Merge time uses PR creation to merge, grouped by merge day.</li>'
+        '<li>CI effort divides observed core job-hours, including retries, by core runs created that day. '
+        'Pending runs and days with missing job steps are excluded.</li>'
+        '<li>CI failure rate divides failed eligible jobs by all eligible completed jobs. '
+        'Observed retry attempts are included.</li>'
+        '<li>Runner wait uses the median of allocated build waits for each runner label.</li></ul>',
+        '<p><a href="https://dora.dev/guides/dora-metrics/">DORA delivery metrics</a> · '
+        '<a href="https://itl.nist.gov/div898/handbook/pmc/section3/pmc322.htm">NIST process variation</a></p>',
+        "</details>", "", "</div>", "",
+    ])
+    return lines
 
 
 def _review_and_failure_summary(daily_by_date, observations):
@@ -2599,7 +2738,7 @@ def render_from_store(daily_by_date, observations, events, now=None):
     impact_details = _event_comparisons(daily_by_date, events) if events else [
         "No landed `development-process` events recorded yet.", "",
     ]
-    lines[overview_index:overview_index] = overview_charts + context_charts + [
+    lines[overview_index:overview_index] = _daily_improvement(daily_by_date, daily_dates, events) + overview_charts + context_charts + [
         '',
         '<button type="button" class="flow-clear" hidden>Clear date selection</button>',
         '<p class="flow-live" role="status" aria-live="polite"></p>', '',

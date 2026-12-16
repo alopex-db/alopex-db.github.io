@@ -12,6 +12,8 @@ from scripts.development_flow import (
     _aggregate_weeks,
     _collect_day_ci,
     _core_hours_per_run,
+    _daily_improvement,
+    _quality_value,
     _render_chart_figure,
     backfill,
     build_wait,
@@ -710,14 +712,49 @@ class FlowTests(unittest.TestCase):
             self.assertEqual(md.count('class="flow-range-history"'), 10)
             self.assertEqual(md.count('??? "Last 7 days table"'), 4)
             self.assertEqual(md.count('<div class="flow-legend">'), 10)
-            self.assertEqual(md.count('<figcaption class="flow-caption">'), 18)
-            self.assertEqual(md.count('role="graphics-document"'), 18)
+            self.assertEqual(md.count('<figcaption class="flow-caption">'), 24)
+            self.assertEqual(md.count('role="graphics-document"'), 24)
             self.assertNotIn("<script", md.lower())
-            self.assertEqual(md.count('data-flow-chart='), 18)
-            self.assertEqual(md.count('class="flow-crosshair"'), 18)
+            self.assertEqual(md.count('data-flow-chart='), 24)
+            self.assertEqual(md.count('class="flow-crosshair"'), 24)
             self.assertIn('aria-roledescription="grouped bar chart"', md)
             for fig in re.findall(r'<figure class="flow-chart".*?</figure>', md, re.DOTALL):
                 self.assertNotIn("\n\n", fig)
+
+    def test_daily_improvement_uses_paired_days_and_pooled_denominators(self):
+        a = {"pr": {"open_to_merge_hours": [2, 4, 8]},
+             "ci_runs": {"core_runs": 2, "pending_core_runs": 0},
+             "ci_jobs": {"core_job_hours": 8, "failed_by_group": {"Build": 1},
+                         "completed_by_group": {"Build": 4}}}
+        b = {"pr": {"open_to_merge_hours": [1]},
+             "ci_runs": {"core_runs": 8, "pending_core_runs": 0},
+             "ci_jobs": {"core_job_hours": 8, "failed_by_group": {"Build": 0},
+                         "completed_by_group": {"Build": 6}}}
+        self.assertEqual(_quality_value([a, b], "ci"), (1.6, 10, 2))
+        self.assertEqual(_quality_value([a, b], "failure"), (10.0, 10, 2))
+        self.assertEqual(_quality_value([a, b], "merge"), (3.0, 4, 2))
+        self.assertIsNone(_quality_value([{}], "merge"))
+        b["ci_runs"]["pending_core_runs"] = 1
+        self.assertEqual(_quality_value([a, b], "ci"), (4.0, 2, 1))
+        md = "\n".join(_daily_improvement({"2026-12-14": a, "2026-12-15": b},
+                                        ["2026-12-14", "2026-12-15", "2026-12-16"], []))
+        payloads = re.findall(r'data-flow-points="([^"]+)"', md)
+        points = json.loads(html.unescape(payloads[0]))
+        self.assertIsNone(points[0][2][0]["value"])
+        self.assertEqual(points[1][2][0]["value"], "+3 h")
+        self.assertEqual(points[1][2][0]["comparison"],
+                         {"before": "4 h", "after": "1 h", "beforeN": 3, "afterN": 1})
+        self.assertIsNone(points[2][2][0]["value"])
+
+    def test_delta_chart_has_zero_baseline_and_signed_bars(self):
+        buckets = [{"start": d, "end": d} for d in ("2026-12-14", "2026-12-15")]
+        svg, _ = render_svg("Delta", "h", buckets, [{"name": "Δ", "points": [
+            {"value": -2}, {"value": 3}]}], interactive=True, chart_kind="delta")
+        self.assertIn('aria-roledescription="bar chart"', svg)
+        self.assertIn("<title>-2</title>", svg)
+        self.assertIn("<title>+3</title>", svg)
+        self.assertNotIn("<polyline", svg)
+        self.assertIn('fill="var(--flow-series-2)"', svg)
 
     def test_interactive_chart_uses_compact_structured_values(self):
         buckets = [{"start": "2026-12-01", "end": "2026-12-01"}]

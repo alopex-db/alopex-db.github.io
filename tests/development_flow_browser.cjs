@@ -27,7 +27,7 @@ async function run() {
   const url = origin + "/development/flow/";
   try {
     for (const viewport of [{ width: 1280, height: 800 }, { width: 390, height: 844 }]) {
-      const context = await browser.newContext({ viewport });
+      const context = await browser.newContext({ viewport, locale: "en-US" });
       await context.route("**/*", (route) =>
         new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
       const page = await context.newPage();
@@ -38,6 +38,8 @@ async function run() {
       assert.equal(await page.getByRole("heading", { name: "Current review queue" }).count(), 1);
       assert.equal(await page.getByRole("heading", { name: "Recent CI failures" }).count(), 1);
       assert.equal(await page.getByRole("heading", { name: "Improvement impact" }).count(), 1);
+      assert.equal(await page.getByRole("heading", { name: "Daily improvement" }).count(), 1);
+      assert.equal(await page.locator('.flow-delta-grid [data-chart-kind="delta"]').count(), 6);
       assert.equal(await page.getByRole("heading", { name: "Changes by intervention" }).count(), 1);
       assert.equal(await page.locator(".flow-event[open]").count(), 1);
       assert.ok(await page.locator(".flow-chart-grid").first().evaluate((grid) =>
@@ -55,14 +57,14 @@ async function run() {
       assert.ok(viewport.width > 1100 ? second.x > first.x : second.y > first.y, "status panels adapt to width");
       assert.equal(await page.locator(".flow-history").evaluate((el) => el.open), true);
       await page.locator(".flow-history > summary").click();
-      assert.equal(await page.locator("[data-flow-chart]:visible").count(), 4);
+      assert.equal(await page.locator("[data-flow-chart]:visible").count(), 10);
       await page.locator(".flow-history > summary").click();
-      assert.equal(await page.locator("[data-flow-chart]:visible").count(), 9);
+      assert.equal(await page.locator("[data-flow-chart]:visible").count(), 15);
       assert.equal(await page.locator(".flow-chart-grid").first().locator(".flow-range-daily:visible [data-flow-chart]").count(), 4);
       await page.getByLabel("All history").check();
       assert.equal(await page.locator(".flow-chart-grid").first().locator(".flow-range-history:visible [data-flow-chart]").count(), 4);
       assert.equal(await page.locator(".flow-range-daily:visible").count(), 0);
-      const chart = page.locator("[data-flow-chart]:visible").first();
+      const chart = page.locator(".flow-chart-grid [data-flow-chart]:visible").first();
       await chart.focus();
       await page.keyboard.press("Home");
       await page.keyboard.press("ArrowRight");
@@ -73,13 +75,25 @@ async function run() {
       await page.getByRole("button", { name: "Clear date selection" }).click();
       assert.equal(await page.locator(".flow-crosshair.is-selected").count(), 0);
       assert.equal(await page.locator(".flow-has-selection").count(), 0);
+      await page.getByRole("button", { name: "日本語" }).click();
+      assert.equal(await page.getByRole("heading", { name: "日次の改善度" }).count(), 1);
+      assert.equal(await page.getByRole("button", { name: "日本語" }).getAttribute("aria-pressed"), "true");
+      await page.reload();
+      await page.locator("html.flow-js").waitFor();
+      assert.equal(await page.getByRole("heading", { name: "日次の改善度" }).count(), 1);
+      const delta = page.locator('.flow-delta-grid [data-flow-chart]').first();
+      await delta.press("End");
+      assert.equal(await delta.locator(".flow-inspect time").count(), 1);
+      await page.getByRole("button", { name: "English" }).click();
+      assert.equal(await page.getByRole("heading", { name: "Daily improvement" }).count(), 1);
+      await page.getByRole("button", { name: "Clear date selection" }).click();
       await page.getByLabel("Last 90 days").check();
       const eventLink = page.locator(".flow-range-daily:visible a.flow-event-link").first();
       if (await eventLink.count()) {
         const target = (await eventLink.getAttribute("href")).slice(1);
         await eventLink.click();
         assert.equal(await page.locator("#" + target).evaluate((el) => el.open), true);
-        assert.equal(await page.locator(".flow-crosshair.is-selected").count(), 9);
+        assert.equal(await page.locator(".flow-crosshair.is-selected").count(), 15);
       }
       const bounds = await chart.locator("svg").first().boundingBox();
       assert.ok(bounds && bounds.width <= viewport.width, "chart fits the viewport");
@@ -100,11 +114,11 @@ async function run() {
       new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
     const staticPage = await staticContext.newPage();
     await staticPage.goto(url);
-    assert.equal(await staticPage.locator("[data-flow-chart]:visible").count(), 9);
+    assert.equal(await staticPage.locator("[data-flow-chart]:visible").count(), 15);
     await staticPage.locator(".flow-history > summary").click();
-    assert.equal(await staticPage.locator("[data-flow-chart]:visible").count(), 4);
+    assert.equal(await staticPage.locator("[data-flow-chart]:visible").count(), 10);
     await staticPage.locator(".flow-history > summary").click();
-    assert.equal(await staticPage.locator("[data-flow-chart]:visible").count(), 9);
+    assert.equal(await staticPage.locator("[data-flow-chart]:visible").count(), 15);
     await staticPage.getByLabel("All history").check();
     assert.equal(await staticPage.locator(".flow-range-history:visible [data-flow-chart]").count(), 9);
     await staticContext.close();

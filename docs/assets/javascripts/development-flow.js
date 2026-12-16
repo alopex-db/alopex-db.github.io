@@ -5,6 +5,9 @@
   function init() {
     const control = document.querySelector(".flow-range-control");
     if (!control) return;
+    const locale = window.FlowLocale;
+    if (locale) locale.init();
+    function tr(value) { return locale ? locale.text(value) : value; }
     const charts = Array.from(document.querySelectorAll("[data-flow-chart]"));
     const points = new WeakMap();
     const live = document.querySelector(".flow-live");
@@ -14,7 +17,7 @@
       try {
         points.set(chart, JSON.parse(chart.dataset.flowPoints));
         chart.tabIndex = 0;
-        chart.setAttribute("aria-label", chart.dataset.flowChart + ". Use left and right arrow keys to compare dates.");
+        chart.setAttribute("aria-label", tr(chart.dataset.flowChart + " · Use left and right arrow keys to compare dates."));
       } catch (_) {
         points.set(chart, []);
       }
@@ -72,9 +75,17 @@
           item.dataset.series = String(i % 3 + 1);
           const sample = sharedN === null && entry.n != null ? " (n=" + entry.n + ")" : "";
           const days = sharedDays === null && entry.days != null ? " (" + entry.days + "/7 d)" : "";
-          item.textContent = entry.name + " " + (entry.value === null ? "—" : entry.value) + sample + days;
+          item.textContent = tr(entry.name) + " " + (entry.value === null ? "—" : entry.value) + sample + days;
           output.append(item);
           announcements.push(item.textContent);
+          if (entry.comparison) {
+            const context = document.createElement("span");
+            context.className = "flow-delta-context";
+            const c = entry.comparison;
+            context.textContent = c.before + " → " + c.after + " · n=" + c.beforeN + "→" + c.afterN;
+            output.append(context);
+            announcements.push(context.textContent);
+          }
         });
         if (sharedN !== null) {
           const sample = document.createElement("span");
@@ -91,9 +102,9 @@
           announcements.push(days.textContent);
         }
         chart.classList.add("flow-has-selection");
-        if (chart === source) message = chart.dataset.flowChart + ": " + period + ", " + announcements.join(", ");
+        if (chart === source) message = tr(chart.dataset.flowChart) + ": " + period + ", " + announcements.join(", ");
       });
-      if (announce && live) live.textContent = message || "Selected " + day;
+      if (announce && live) live.textContent = message || tr("Selected " + day);
     }
 
     function clear() {
@@ -107,7 +118,7 @@
         chart.classList.remove("flow-has-selection");
         if (output) output.replaceChildren();
       });
-      if (live) live.textContent = "Date selection cleared.";
+      if (live) live.textContent = tr("Date selection cleared.");
     }
 
     charts.forEach(function (chart) {
@@ -150,7 +161,13 @@
 
     control.addEventListener("change", function () {
       clear();
-      if (live) live.textContent = "Chart period changed.";
+      if (live) live.textContent = tr("Chart period changed.");
+    });
+    document.addEventListener("flowlanguagechange", function () {
+      charts.forEach(function (chart) {
+        chart.setAttribute("aria-label", tr(chart.dataset.flowChart + " · Use left and right arrow keys to compare dates."));
+      });
+      if (selectedDate) showDate(selectedDate, false);
     });
     const reset = document.querySelector(".flow-clear");
     if (reset) reset.addEventListener("click", clear);
