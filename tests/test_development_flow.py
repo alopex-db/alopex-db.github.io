@@ -137,8 +137,8 @@ class FlowTests(unittest.TestCase):
             return {"workflow_runs": []} if path.startswith("actions/") else []
 
         rendered = render(NOW, fetch)
-        self.assertIn("0 open PRs", rendered)
-        self.assertIn("No known PRs are awaiting a first review", rendered)
+        self.assertIn('class="flow-slice-data"', rendered)
+        self.assertNotIn("0 open PRs", rendered)
         self.assertEqual(latency([]), "—")
         self.assertEqual(latency([0, 1, 5, 10]), "3.0 / 10.0")
 
@@ -206,8 +206,9 @@ class FlowTests(unittest.TestCase):
         def fail(_):
             raise OSError("unavailable")
 
+        self.assertIn('class="flow-slice-data"', render(NOW, fail))
         with self.assertRaises(OSError):
-            render(NOW, fail)
+            collect(NOW, fail)
 
     def test_upsert_and_freeze_older_than_7_days(self):
         frozen_old = {
@@ -625,59 +626,17 @@ class FlowTests(unittest.TestCase):
         self.assertIn("var(--flow-event-tick)", gapped_svg)
         self.assertEqual(len(in_range), 1)
 
-    def test_flow_improvements_before_after_and_collecting(self):
-        daily = {}
-        start = datetime(2026, 11, 1, tzinfo=timezone.utc).date()
-        for offset in range(45):
-            d = (start + __import__("datetime").timedelta(days=offset)).isoformat()
-            after_20 = d > "2026-11-20"
-            daily[d] = {
-                "date": d,
-                "pr": {"opened": 2, "merged": 2, "into_main": 2, "closed_unmerged": 0, "open_eod": 5, "open_to_merge_hours": [4.0 if not after_20 else 2.0]},
-                "ci_runs": {"all_runs": 20, "all_retries": 0, "core_runs": 20 if not after_20 else 10, "core_retries": 1, "failed_core_runs": 0, "pending_core_runs": 0},
-                "ci_jobs": {"cancelled_unallocated_core_jobs": 0, "core_job_hours": 30.0 if not after_20 else 15.0},
-                "native_wait": {
-                    "wait_allocated_hours": 5.0,
-                    "wait_cancelled_hours": 0.0,
-                    "by_runner": {"macos-latest": {"allocated_hours": [3.0 if not after_20 else 1.0], "cancelled_hours": [], "unknown_count": 0}},
-                },
-            }
-        events = [
-            {"number": 200, "kind": "pr", "title": "First improvement", "url": "https://github.com/alopex-db/alopex/pull/200", "landing_date": "2026-11-20", "created_date": "2026-11-19", "issue_number": None, "issue_url": None, "issue_created_date": None},
-            {"number": 201, "kind": "pr", "title": "Overlapping improvement", "url": "https://github.com/alopex-db/alopex/pull/201", "landing_date": "2026-11-25", "created_date": "2026-11-24", "issue_number": None, "issue_url": None, "issue_created_date": None},
-            {"number": 966, "kind": "pr", "title": "Recent improvement", "url": "https://github.com/alopex-db/alopex/pull/966", "landing_date": "2026-12-14", "created_date": "2026-12-14", "issue_number": 965, "issue_url": "https://github.com/alopex-db/alopex/issues/965", "issue_created_date": "2026-12-14"},
-        ]
+    def test_dashboard_does_not_publish_legacy_snapshots(self):
         with tempfile.TemporaryDirectory() as tmp:
             data_dir = Path(tmp)
-            save_daily(data_dir, daily)
-            save_observations(data_dir, [{"observed_at": "2026-12-16T02:00:00Z", "definition": 1, "open_prs": 5, "open_age_hours": [3.0], "open_age_median_hours": 3.0, "open_age_p90_hours": 3.0, "open_at_least_7d": 0, "waiting_now_by_runner": {}}])
-            save_events(data_dir, events)
-            md = render(data_dir=data_dir)
+            save_daily(data_dir, {"2026-12-14": {"date": "2026-12-14"}})
+            save_observations(data_dir, [{"observed_at": "2026-12-16T02:00:00Z"}])
+            save_events(data_dir, [{"number": 200, "kind": "pr", "title": "Old chart"}])
+            md = render(NOW, data_dir=data_dir)
             self.assertTrue(md.startswith("---\ntemplate: flow-dashboard.html\n---\n"))
-            self.assertIn('<div class="flow-status-grid" markdown="1">', md)
-            self.assertIn('<div class="flow-chart-grid" markdown="1">', md)
-            outcomes = md.index('id="process-outcomes"')
-            impact = md.index("Improvement impact")
-            overview = md.index('id="changes-by-intervention"')
-            self.assertLess(outcomes, md.index('<div class="flow-status-grid" markdown="1">'))
-            self.assertLess(impact, md.index('id="open-to-merge-latency"'))
-            self.assertLess(md.index('id="open-to-merge-latency"'), overview)
-            self.assertLess(overview, md.index('id="flow-event-pr-201"'))
-            self.assertIn('id="flow-event-pr-201" data-flow-event-date="2026-11-25" open', md)
-            self.assertIn("Observed change -10.0 · -50.0%", md)
-            queue = md.index('<div class="flow-status-grid" markdown="1">')
-            for heading in ("Pull requests opened and merged per day", "Core CI job-hours per run",
-                            "Open-to-merge latency", "Allocated build wait median"):
-                chart = md.index(heading)
-                self.assertLess(chart, overview)
-            self.assertLess(queue, impact)
-            self.assertIn('<details class="flow-history" markdown="1">', md)
-            self.assertIn("cannot establish causality", md)
-            self.assertNotIn("Track changes in merge time", md)
-            self.assertNotIn("Point to the chart or use the arrow keys", md)
-            self.assertIn("20.0 (14d) → 10.0 (14d)", md)
-            self.assertIn("collecting (1/14 days)", md)
-            self.assertIn("[#201](https://github.com/alopex-db/alopex/pull/201) (2026-11-25)", md)
+            self.assertIn('class="flow-slice-data"', md)
+            for legacy in ("flow-history", "flow-chart-grid", "flow-event-pr-", "Old chart"):
+                self.assertNotIn(legacy, md)
 
     def test_series_colors_pass_colorblind_safety_both_schemes(self):
         css = (ROOT / "docs" / "assets" / "stylesheets" / "extra.css").read_text(encoding="utf-8")
@@ -696,43 +655,6 @@ class FlowTests(unittest.TestCase):
                         de = _delta_e_cvd(colors[i], colors[j], kind)
                         self.assertGreaterEqual(de, 20.0, f"{scheme_name} {kind} {colors[i]} vs {colors[j]} dE={de:.1f}")
 
-    def test_render_from_store_uses_no_network_and_emits_tabs_and_collapsed_tables(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            data_dir = Path(tmp)
-            save_daily(
-                data_dir,
-                {
-                    "2026-12-14": {
-                        "date": "2026-12-14",
-                        "pr": {"definition": 1, "source": "observed", "opened": 3, "merged": 2, "into_main": 1, "closed_unmerged": 0, "open_eod": 5, "open_to_merge_hours": [4.0, 8.0]},
-                        "ci_runs": {"definition": 1, "source": "observed", "all_runs": 10, "all_retries": 1, "core_runs": 4, "core_retries": 1, "failed_core_runs": 1, "pending_core_runs": 0},
-                        "ci_jobs": {"definition": 1, "source": "observed", "cancelled_unallocated_core_jobs": 2, "core_job_hours": 12.5},
-                        "native_wait": {"definition": 1, "source": "observed", "wait_allocated_hours": 1.5, "wait_cancelled_hours": 0.5, "by_runner": {"macos-latest": {"allocated_hours": [0.75], "cancelled_hours": [0.5], "unknown_count": 0}}},
-                    }
-                },
-            )
-            save_observations(
-                data_dir,
-                [{"observed_at": "2026-12-16T02:23:00Z", "definition": 1, "open_prs": 5, "open_age_hours": [10.0], "open_age_median_hours": 10.0, "open_age_p90_hours": 10.0, "open_at_least_7d": 0, "waiting_now_by_runner": {"macos-latest": {"count": 1, "oldest_hours": 0.4}}}],
-            )
-            save_events(data_dir, [])
-            md = render(data_dir=data_dir)
-            self.assertEqual(md.count('id="flow-range-daily"'), 1)
-            self.assertEqual(md.count('id="flow-range-history"'), 1)
-            self.assertEqual(md.count('class="flow-range-daily"'), 10)
-            self.assertEqual(md.count('class="flow-range-history"'), 10)
-            self.assertEqual(md.count('??? "Last 7 days table"'), 4)
-            self.assertEqual(md.count('<div class="flow-legend">'), 8)
-            self.assertEqual(md.count('<figcaption class="flow-caption">'), 22)
-            self.assertEqual(md.count('role="graphics-document"'), 22)
-            payloads_removed = re.sub(r'<script type="application/json" class="flow-slice-data">.*?</script>',
-                                      "", md, flags=re.DOTALL | re.IGNORECASE)
-            self.assertNotIn("<script", payloads_removed.lower())
-            self.assertEqual(md.count('data-flow-chart='), 22)
-            self.assertEqual(md.count('class="flow-crosshair"'), 22)
-            self.assertIn('aria-roledescription="grouped bar chart"', md)
-            for fig in re.findall(r'<figure class="flow-chart".*?</figure>', md, re.DOTALL):
-                self.assertNotIn("\n\n", fig)
 
     def test_daily_improvement_uses_paired_days_and_pooled_denominators(self):
         a = {"pr": {"open_to_merge_hours": [2, 4, 8]},

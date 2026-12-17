@@ -323,4 +323,6 @@
     text: function (value) { return language === "ja" ? translate(value) : value; },
     language: function () { return language; }
   };
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init);
+  else init();
 }());

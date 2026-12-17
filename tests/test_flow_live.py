@@ -13,6 +13,16 @@ SHA = "a" * 40
 
 
 class LiveCollectionTests(unittest.TestCase):
+    def test_pr_and_issue_titles_are_collected_for_detail_views(self):
+        issue = {"number": 1, "title": "Issue " + "x" * 200, "state": "open"}
+        pr = {"number": 2, "title": "Pull request", "state": "open"}
+        def inventory(_fetch, endpoint, **_kwargs):
+            return ([issue] if endpoint.startswith("issues") else [pr]), True
+        with patch.object(live, "inventory", side_effect=inventory), patch.object(live.slices, "release_gates", return_value=[]):
+            data = live.collect_prs(None, {}, NOW)
+        self.assertEqual(data["prs"]["2"]["title"], "Pull request")
+        self.assertEqual(data["issues"]["1"]["title"], issue["title"][:160])
+
     def test_schedules_match_workflow(self):
         wf = Path(".github/workflows/flow-live-data.yml").read_text(encoding="utf-8")
         self.assertEqual(set(re.findall(r"cron: '([^']+)'", wf)), set(planner.SCHEDULES))
