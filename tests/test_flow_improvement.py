@@ -128,15 +128,29 @@ class MeasurementTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             measure.public_local_record(dict(receipt, active_bytes=101))
         pair = {"schema": measure.LOCAL_SCHEMA, "kind": "ci-pair", "source_sha": SHA,
-                "recorded_at": NOW.isoformat(), "baseline": [{"run_id": 1, "attempt": 1}],
-                "candidate": [{"run_id": 2, "attempt": 1}]}
+                "recorded_at": NOW.isoformat(), "baseline": [{"run_id": 1, "attempt": 1, "checkout_artifact_id": 101}],
+                "candidate": [{"run_id": 2, "attempt": 1, "checkout_artifact_id": 102}]}
         def fetch(path):
+            if path.startswith("actions/artifacts/"):
+                aid = int(path.split("/")[-1])
+                return {"id": aid, "name": "flow-checkout-test", "workflow_run": {"id": aid - 100}}
+            if path.startswith("contents/"):
+                return {"sha": BASE}
             rid = int(path.split("/")[2])
             if "/jobs?" in path:
                 return {"total_count": 1, "jobs": [dict(job("CI Success"), run_id=rid)]}
             return {"id": rid, "run_attempt": 1, "head_sha": SHA, "status": "completed",
                     "conclusion": "success", "path": ".github/workflows/ci.yml"}
-        self.assertEqual(measure.verify_ci_pair(fetch, pair)["baseline"][".github/workflows/ci.yml"]["job_minutes"], 10)
+        def download(aid):
+            buf = io.BytesIO()
+            with zipfile.ZipFile(buf, "w") as archive:
+                archive.writestr("checkout.json", json.dumps({"schema": "flow-checkout-v1", "run_id": aid - 100,
+                    "attempt": 1, "checkout_sha": SHA, "workflow_sha": BASE,
+                    "workflow": ".github/workflows/ci.yml", "validation_scope": "c" * 64}))
+            return buf.getvalue()
+        self.assertEqual(measure.verify_ci_pair(fetch, pair, download)["baseline"][".github/workflows/ci.yml"]["job_minutes"], 10)
+        with self.assertRaises(ValueError):
+            measure.verify_ci_pair(fetch, pair)
         with self.assertRaises(ValueError):
             measure.verify_ci_pair(fetch, dict(pair, candidate=pair["baseline"]))
 

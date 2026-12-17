@@ -725,7 +725,9 @@ class FlowTests(unittest.TestCase):
             self.assertEqual(md.count('<div class="flow-legend">'), 8)
             self.assertEqual(md.count('<figcaption class="flow-caption">'), 22)
             self.assertEqual(md.count('role="graphics-document"'), 22)
-            self.assertNotIn("<script", md.lower())
+            payloads_removed = re.sub(r'<script type="application/json" class="flow-slice-data">.*?</script>',
+                                      "", md, flags=re.DOTALL | re.IGNORECASE)
+            self.assertNotIn("<script", payloads_removed.lower())
             self.assertEqual(md.count('data-flow-chart='), 22)
             self.assertEqual(md.count('class="flow-crosshair"'), 22)
             self.assertIn('aria-roledescription="grouped bar chart"', md)

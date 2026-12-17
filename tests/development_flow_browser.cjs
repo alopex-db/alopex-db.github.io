@@ -67,7 +67,18 @@ async function run() {
       assert.equal(await page.getByRole("heading", { name: "Changes and observed effects" }).count(), 1);
       assert.ok(await page.locator("#process-outcomes .flow-impact-chart").count() >= 6);
       assert.equal(await page.locator(".flow-age-bar").count(), 0);
-      assert.ok(await page.locator(".flow-review-group").count() > 0);
+      assert.ok(await page.locator(".flow-review-slice").count() > 0);
+      await page.locator("[data-overview-version]").selectOption("0.8.18");
+      assert.equal(await page.locator(".flow-overview-filtered .flow-slice-facet").count(), 4);
+      await page.locator("[data-overview-label]").selectOption("bug");
+      await page.locator("[data-overview-version]").selectOption("all");
+      await page.locator("[data-overview-label]").selectOption("all");
+      await page.locator('[data-slice-mode="label"]').click();
+      assert.ok(await page.locator(".flow-slice-matrix tbody tr").count() > 0);
+      await page.locator(".flow-slice-matrix tbody button").first().click();
+      assert.ok(await page.locator(".flow-slice-facet").count() > 0);
+      await page.locator('[data-slice-mode="condition"]').click();
+      assert.ok(await page.locator(".flow-slice-composition").count() > 0);
       assert.equal(await page.locator(".flow-history").evaluate((el) => el.open), false);
       await page.locator(".flow-history > summary").click();
       assert.equal(await page.getByRole("heading", { name: "Improvement impact" }).count(), 1);
@@ -122,7 +133,7 @@ async function run() {
       assert.equal(await page.locator(".flow-history .flow-chart-subtitle").getByText("加速度", { exact: true }).count(), 0);
       assert.equal(await page.getByRole("button", { name: "日本語" }).getAttribute("aria-pressed"), "true");
       fs.mkdirSync("flow-preview", { recursive: true });
-      await page.locator("#current-review-queue").scrollIntoViewIfNeeded();
+      await page.locator("#next-release-work").scrollIntoViewIfNeeded();
       await page.screenshot({ path: "flow-preview/" + (viewport.width > 700 ? "desktop" : "mobile") + "-review-ja.png" });
       await page.reload();
       await page.locator("html.flow-js").waitFor();
