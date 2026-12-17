@@ -99,3 +99,16 @@
 .flow-live-issue { margin: .45rem 0; }
 .flow-live-issue p { margin: .2rem 0; }
 .flow-live-issue-summary summary, .flow-live-related > details > summary { cursor: pointer; }
+
+.md-typeset .flow-live-dialog details,
+.md-typeset .flow-live-dialog details:focus-within {
+  margin: .2rem 0; padding: 0; border: 0; border-radius: 0;
+  background: transparent; color: inherit; box-shadow: none; font-size: inherit;
+}
+.md-typeset .flow-live-dialog details > summary,
+.md-typeset .flow-live-dialog details:not([open]) > summary {
+  display: list-item; padding: 0; background: transparent; color: inherit; font-weight: 400;
+}
+.md-typeset .flow-live-dialog details > summary::before,
+.md-typeset .flow-live-dialog details > summary::after { display: none; }
+.flow-live-pending { color: var(--flow-muted); font-size: .82rem; margin: .25rem 0; }
