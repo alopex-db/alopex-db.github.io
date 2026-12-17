@@ -607,7 +607,7 @@
   function render(force = false) {
     if (!force && body?.contains(document.activeElement)) { redrawTimer = setTimeout(() => render(false), 1000); return; }
     const focusKey = body?.contains(document.activeElement) ? document.activeElement.dataset.liveFocus : null;
-    if (!streams.ci || !streams.prs || !window.FlowSlices || !templates) return;
+    if (!Object.keys(streams).length || !window.FlowSlices || !templates) return;
     if (dialog?.open) { redrawTimer = setTimeout(render, 1000); return; }
     const oldRoot = body.querySelector(".flow-slices"), state = oldRoot ? window.FlowSlices.state(oldRoot) : null;
     const open = new Set(Array.from(body.querySelectorAll("details[open][data-live-key]")).map(d => d.dataset.liveKey));

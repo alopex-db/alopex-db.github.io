@@ -23,13 +23,13 @@ async function verifyLive(browser, url, origin) {
     dependencies: { history: [] }, resources: { history: [], artifact_complete: true, by_run: {} },
     local: { records: [] }, owners: { runs: {} }, lifecycle: { prs: {}, issues: {}, complete: true }
   };
-  let fail = false;
+  let fail = false, unavailable = new Set(["ci"]);
   await context.route("**/*", async route => {
     const u = new URL(route.request().url());
     if (u.origin === origin) return route.continue();
     if (u.hostname === "raw.githubusercontent.com" && u.pathname.includes("/live/v1/")) {
       const name = u.pathname.split("/").pop().replace(".json", "");
-      if (fail && name === "ci") return route.abort();
+      if (unavailable.has(name) || (fail && name === "ci")) return route.abort();
       return route.fulfill({ status: 200, contentType: "application/json", headers: { "access-control-allow-origin": "*" },
         body: JSON.stringify({ schema: "flow-live-v1", stream: name, status: "ok",
           last_success_at: new Date().toISOString(), data: data[name] }) });
@@ -42,6 +42,12 @@ async function verifyLive(browser, url, origin) {
     await page.goto(url);
     const live = page.locator("#flow-live");
     await live.locator(".flow-live-card").first().waitFor();
+    assert.equal(await live.locator(".flow-live-card").count(), 1);
+    assert.equal(await page.locator("#flow-static").evaluate(n => !!n.closest("details")), true);
+    await live.locator(".flow-live-status > summary").click();
+    unavailable.clear();
+    await live.getByRole("button", { name: "Refresh" }).click();
+    await live.locator(".flow-live-card").nth(3).waitFor();
     assert.equal(await live.locator(".flow-live-card").count(), 4);
     assert.equal(await page.locator("#flow-static").evaluate(n => !!n.closest("details")), true);
     const plot = live.locator(".flow-live-card svg").first();
@@ -54,7 +60,6 @@ async function verifyLive(browser, url, origin) {
     await dialog.getByRole("button", { name: "Close" }).click();
     const timeOrigin = await page.evaluate(() => performance.timeOrigin);
     Object.values(runs).forEach(r => { r.facts.minutes = 120; });
-    await live.locator(".flow-live-status > summary").click();
     await live.getByRole("button", { name: "Refresh" }).click();
     await live.locator(".flow-live-card").nth(1).getByText("2 h/run", { exact: true }).waitFor();
     assert.equal(await page.evaluate(() => performance.timeOrigin), timeOrigin);
@@ -64,6 +69,20 @@ async function verifyLive(browser, url, origin) {
     await live.getByRole("button", { name: "再取得" }).click();
     await live.getByText(/ci · 取得失敗/).waitFor();
     assert.equal(await live.locator(".flow-live-card").count(), 4);
+    fail = false; unavailable = new Set(["prs"]);
+    await page.goto(url);
+    await live.locator(".flow-live-card").nth(2).waitFor();
+    assert.equal(await live.locator(".flow-live-card").count(), 3);
+    unavailable = new Set(Object.keys(data).filter(name => name !== "resources"));
+    await page.goto(url);
+    await page.locator(".flow-live-archive").waitFor({ state: "attached" });
+    assert.equal(await live.locator(".flow-live-card").count(), 0);
+    unavailable = new Set(Object.keys(data));
+    await page.goto(url);
+    await page.locator("#flow-static").waitFor({ state: "visible" });
+    await live.locator(".flow-live-status > summary").click();
+    await live.getByText(/ci · (Fetch failed|取得失敗)/).waitFor();
+    assert.equal(await live.locator(".flow-live-card").count(), 0);
     assert.deepEqual(errors, []);
   } finally {
     await context.close();
