@@ -73,6 +73,10 @@ async function verifyLive(browser, url, origin) {
     await live.getByRole("button", { name: "Refresh" }).click();
     await live.locator(".flow-live-card").nth(1).getByText("2 h/run", { exact: true }).waitFor();
     assert.equal(await page.evaluate(() => performance.timeOrigin), timeOrigin);
+    data.routing.runs[1].scope = "unknown";
+    await live.getByRole("button", { name: "Refresh" }).click();
+    await live.locator("#routing-impact").getByText("Verified scope · 0/2").waitFor();
+    assert.equal(await live.locator("#routing-impact > svg").count(), 0);
     await page.getByRole("button", { name: "日本語" }).click();
     await live.getByRole("heading", { name: "開発プロセスの改善度" }).waitFor();
     fail = true;
