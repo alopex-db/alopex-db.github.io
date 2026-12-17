@@ -626,6 +626,7 @@
   }
   function routingPanel(today) {
     const sec = section("routing-impact", tr("CI scope for main updates", "main 更新時の CI 実行範囲"));
+    sec.classList.add("flow-live-routing");
     const data = streams.routing?.data;
     if (!data?.runs || !data.through) {
       sec.append(el("p", tr("Route observations pending", "経路の計測待ち"))); return sec;
@@ -690,10 +691,14 @@
     const counts = categories.map(([k, label, color]) => [label, runs.filter(r => category(r) === k).length, color]);
     const verified = runs.filter(r => category(r) !== "unknown").length;
     sec.append(el("small", tr("Last 30 complete UTC days", "完了済み UTC 30日間")));
-    if (verified) sec.append(chart);
-    sec.append(distribution(counts.filter(([, n]) => n > 0), runs.length));
-    if (!verified && runs.length) sec.append(el("small", tr("No updates with verified scope in this period",
-      "この期間に変更範囲を検証できた更新なし")));
+    if (verified) {
+      sec.append(chart, distribution(counts.filter(([, n]) => n > 0), runs.length));
+    } else if (runs.length) {
+      sec.append(el("p", tr("Verified scope", "変更範囲の検証済み") + " · 0/" + runs.length),
+        el("small", tr("CI scope comparison pending", "CI 実行範囲の比較は保留")));
+    } else {
+      sec.append(el("small", tr("No main updates observed", "main 更新の観測なし")));
+    }
     const current = Object.values(data.runs).filter(r => r.created && dateLabel(r.created) === today);
     if (current.length) {
       const parts = categories.map(([k, label]) => [label, current.filter(r => category(r) === k).length])
