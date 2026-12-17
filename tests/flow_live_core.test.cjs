@@ -9,7 +9,7 @@ function sample() {
     const d = core.day(today, -i);
     prs[i] = { number: i, created: d + "T00:00:00Z", merged: d + "T03:00:00Z" };
     runs[i] = { id: i, created: d + "T00:00:00Z", status: "completed", conclusion: "success",
-      event: "pull_request", scope: "product", facts: { minutes: 60, job_minutes: 40, wait: [2, 4], wait_unknown: 0 } };
+      event: "pull_request", scope: "product", facts: { minutes: 40, job_minutes: 60, wait: [2, 4], wait_unknown: 0 } };
   }
   return core.join({ prs: { data: { prs, issues: {}, complete: { prs: true, issues: true }, through: today } },
     ci: { data: { runs, complete: true, through: today } } }, today + "T01:00:00Z");
@@ -45,7 +45,7 @@ test("gaps, missing facts and stale data never become zero", () => {
 });
 test("daily change and acceleration use consecutive rolling values", () => {
   const ctx = sample();
-  ctx.runs[1].facts.minutes = 120;
+  ctx.runs[1].facts.job_minutes = 120;
   const { rows } = core.series("effort", ctx, today);
   const last = rows.at(-1);
   assert.equal(last.value, 8 / 7);
@@ -58,7 +58,7 @@ test("CI targets exclude unclassified runs and use measured job minutes", () => 
   const ctx = sample();
   const target = core.ciTarget(ctx.runs, "2026-12-16", true);
   assert.equal(target.n, 20);
-  assert.equal(target.cost, 40);
+  assert.equal(target.cost, 60);
   assert.equal(target.verified, false);
   Object.values(ctx.runs).forEach(r => { r.facts.wall = 20; });
   assert.equal(core.ciTarget(ctx.runs, "2026-12-16", true).verified, true);
@@ -71,4 +71,38 @@ test("links reviews and PR metadata without matching ambiguous SHAs", () => {
     reviews: { data: { reviews: { 1: { state: "requested_first" } } } } }, today);
   assert.equal(joined.runs[8].pr, null);
   assert.equal(joined.prs[1].review.state, "requested_first");
+});
+
+test("job time, step time, missing measurements and cancelled runs stay distinct", () => {
+  const ctx = sample();
+  ctx.runs[1].facts.minutes = 900;
+  ctx.runs[1].facts.job_minutes = 120;
+  ctx.runs[1].conclusion = "cancelled";
+  const value = core.windowValue("effort", ctx, "2026-12-10", "2026-12-16");
+  assert.equal(value.value, 8 / 7);
+  const mix = core.effortMix(ctx.runs, "2026-12-10", "2026-12-16");
+  assert.equal(mix.product, 7);
+  assert.equal(mix.cancelled, 1);
+  ctx.runs[1].facts.job_minutes = null;
+  assert.equal(core.windowValue("effort", ctx, "2026-12-10", "2026-12-16").complete, false);
+});
+
+test("groups related changes only with a shared target and a nearby merge", () => {
+  const rows = [
+    { number: 1, merged: "2026-12-10T00:00:00Z", target_issues: [42] },
+    { number: 2, merged: "2026-12-11T00:00:00Z", target_issues: [42] },
+    { number: 3, merged: "2026-12-11T01:00:00Z", target_issues: [43] },
+    { number: 4, merged: "2026-12-16T00:00:00Z", target_issues: [42] }
+  ];
+  assert.deepEqual(core.interventionGroups(rows).map(g => g.events.map(e => e.number)), [[1, 2], [3], [4]]);
+});
+
+test("a retried or unknown-scope run cannot establish the CI target", () => {
+  const ctx = sample();
+  Object.values(ctx.runs).forEach(r => { r.facts.wall = 20; });
+  ctx.runs[1].attempt = 2;
+  assert.equal(core.ciTarget(ctx.runs, "2026-12-16", true).verified, false);
+  ctx.runs[1].attempt = 1;
+  ctx.runs[2].scope = "unknown";
+  assert.equal(core.ciTarget(ctx.runs, "2026-12-16", true).unknown, true);
 });

@@ -1,8 +1,9 @@
 # Development flow data lifecycle
 
 The page is deployed when site source changes or through a manual Pages deployment.
-An optional local WSL collector can publish the same stream envelopes on its own
-schedule. See flow-local-runner.md for installation and fallback behavior.
+A local collector can publish the same stream envelopes on its own schedule.
+The Linux systemd installer and the Windows WSL option are documented in
+flow-local-runner.md. Install only one local collector for this data branch.
 The browser fetches public JSON from the development-flow-data branch independently
 of the Pages deployment. It fetches on entry, on return to the tab, on request,
 and at the stream's polling interval. A failed fetch keeps the last in-memory
@@ -10,12 +11,12 @@ observation. The published page remains available as a fallback.
 
 ## Collection
 
-The collection workflow publishes one file per stream under live/v1/. Its schedules
-are independent and staggered in UTC. GitHub Actions schedules can be delayed.
+The collector publishes one file per stream under live/v1/. The local timer selects
+due streams independently. Scheduled Actions runs provide a fallback and can be delayed.
 
 | Stream | Collection and browser interval | Source |
 | --- | --- | --- |
-| ci | 15 min | CI runs, attempts, jobs and allocated build waits |
+| ci | 15 min | CI runs, attempts, job durations and estimated Build start delays |
 | prs | 30 min | PRs, issues, explicit links and release gates |
 | reviews | 30 min | Active review requests and submitted human reviews |
 | routing | 1 hour | Main pushes, workflow contract, validated domains and jobs |
@@ -34,8 +35,9 @@ are computed only for consecutive complete windows. Partial plotted values are
 dotted and do not produce an improvement comparison.
 
 The 7-day comparison uses adjacent, non-overlapping windows. The CI effort measure
-sums elapsed job steps, including observed retries, per run. It is not billed
-runner time. Build wait is an estimate from job eligibility to first step start.
+sums elapsed job time, including observed retries, per run. It is not billed
+runner time. Missing job timestamps leave effort unknown. Build start delay is an
+estimate from job eligibility to first step start.
 Cancelled and unknown waits are retained separately. CI failure rates exclude
 cancellations from the denominator and show the outcome distribution alongside it.
 
@@ -45,9 +47,10 @@ events are collected separately for historical inspection. Ready-to-review and
 ready-to-merge intervals require explicit ready events. Release gates and review
 requests are independent of process outcomes.
 
-The product PR CI target uses the latest 20 classified product runs and checks
-whether scope or success is missing. The paired configuration target requires
-the same source SHA and matching validation scope. The routing contract binds
+The product PR CI target uses the latest 20 classified product runs. Unknown scope,
+incomplete inventory, retries or missing successful durations prevent verification.
+The paired configuration target requires the same source SHA, workflow set and
+matching validation scope. Each comparison links to its source runs. The routing contract binds
 expected process jobs to a specific workflow blob and validated domain declaration.
 The scope job validates the source commit's Verification-Domains trailer against
 the actual changed paths. The collector checks the successful scope job and pins
@@ -56,10 +59,12 @@ public push event leaves the before SHA unknown, while the validated domain can
 still be observed. Unknown workflow or selector versions remain unclassified.
 Update flow-routing-contract.json only after reviewing both source files.
 
-Intervention targets are maintained in flow-intervention-targets.json. A referenced
-issue connects a merged change to its intended measure. Markers open issue context
-and a comparison when sufficient observations exist. Comparisons do not establish
-causality. Product release work and process interventions remain separate.
+Intervention targets are maintained in flow-intervention-targets.json or declared
+with a Flow-Metrics trailer. Path-based suggestions remain candidates until the
+intended metric is confirmed. Changes tied to the same issue within three days
+share a marker. Markers open issue context and a comparison when sufficient
+observations exist. Comparisons do not establish causality. Product release work
+and process interventions remain separate.
 
 ## Operations
 

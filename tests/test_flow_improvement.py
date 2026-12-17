@@ -88,6 +88,7 @@ class MeasurementTests(unittest.TestCase):
         deny = '[bans]\nskip=[{name="a",version="1"}]\n'
         self.assertEqual(measure.dependency_counts(lock, deny),
                          {"packages": 2, "duplicate_families": 1, "exceptions": 1})
+        self.assertEqual(measure.duplicate_family_names(lock), ["a"])
 
     def test_owner_archive_is_bound_and_redacted(self):
         output = io.BytesIO()

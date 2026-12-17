@@ -6,7 +6,7 @@ const http = require("node:http");
 const path = require("node:path");
 const { chromium } = require("playwright");
 
-const root = path.resolve("site");
+const root = path.resolve(process.env.FLOW_SITE_DIR || "site");
 const mime = { ".html": "text/html", ".css": "text/css", ".js": "text/javascript",
   ".svg": "image/svg+xml", ".png": "image/png", ".woff2": "font/woff2" };
 const server = http.createServer((req, res) => {
@@ -74,8 +74,9 @@ async function run() {
       await page.locator("[data-overview-version]").selectOption("all");
       await page.locator("[data-overview-label]").selectOption("all");
       await page.locator('[data-slice-mode="label"]').click();
-      assert.ok(await page.locator(".flow-slice-matrix .flow-slice-tile").count() > 0);
-      await page.locator(".flow-slice-matrix .flow-slice-tile").first().click();
+      await page.locator(".flow-slice-backlog > summary").click();
+      assert.ok(await page.locator(".flow-slice-backlog-row").count() > 0);
+      await page.locator(".flow-slice-backlog-row").first().click();
       assert.ok(await page.locator(".flow-slice-facet").count() > 0);
       await page.locator('[data-slice-mode="condition"]').click();
       assert.ok(await page.locator(".flow-slice-composition").count() > 0);

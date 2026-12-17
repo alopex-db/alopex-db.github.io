@@ -22,6 +22,9 @@
 .flow-slice-facet .slice-upper { fill: none; stroke: var(--flow-muted); stroke-width: 1.5; stroke-dasharray: 4 3; }
 .flow-slice-facet .slice-band { fill: var(--flow-series-1); opacity: .12; }
 .flow-slice-facet .slice-point { fill: var(--flow-series-1); }
+.flow-slice-plot-key { display: flex; flex-wrap: wrap; gap: .65rem; color: var(--flow-muted); font-size: .72rem; }
+.flow-slice-plot-key span::before { content: ""; display: inline-block; width: .8rem; margin-right: .25rem; vertical-align: middle; border-top: 2px solid var(--flow-series-1); }
+.flow-slice-plot-key span + span::before { border-top: 2px dashed var(--flow-muted); }
 .flow-slice-matrix { margin-top: .9rem; }
 .flow-slice-matrix h3 { font-size: .95rem; }
 .flow-slice-scroll { overflow-x: auto; }
@@ -33,6 +36,18 @@
     background: color-mix(in srgb, var(--flow-series-1) calc(var(--slice-intensity, 0) * 55%), var(--flow-bg));
 }
 .flow-slice-matrix small { color: var(--flow-muted); }
+.flow-slice-backlog { margin: .8rem 0; border-top: 1px solid var(--flow-border); padding: .5rem 0; }
+.flow-slice-backlog > summary { cursor: pointer; color: var(--flow-text); font-weight: 600; }
+.flow-slice-backlog label, .flow-slice-result > label { display: inline-flex; align-items: center; gap: .4rem; font-size: .8rem; }
+.flow-slice-backlog-bars { margin-top: .4rem; }
+.flow-slices .flow-slice-backlog-row {
+    display: grid; grid-template-columns: minmax(5rem, 1fr) minmax(4rem, 3fr) 2.5rem;
+    align-items: center; gap: .5rem; width: 100%; border: 0; text-align: left;
+    padding: .2rem .3rem; font-size: .8rem;
+}
+.flow-slice-backlog-track { display: block; height: .65rem; background: var(--flow-border); border-radius: .2rem; overflow: hidden; }
+.flow-slice-backlog-track > span { display: block; height: 100%; background: var(--flow-series-1); }
+.flow-slice-backlog-row strong { text-align: right; font-variant-numeric: tabular-nums; }
 .flow-slice-dots { margin: .8rem 0; }
 .flow-slice-dot-row { display: grid; grid-template-columns: minmax(6rem, 1fr) minmax(5rem, 3fr) minmax(5rem, 1fr);
     align-items: center; gap: .4rem; width: 100%; text-align: left; margin: .12rem 0; }

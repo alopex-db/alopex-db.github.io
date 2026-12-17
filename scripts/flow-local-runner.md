@@ -3,9 +3,9 @@
 ## Ownership
 
 The public data branch remains the source of truth. The browser reads the same
-`live/v1/` JSON and Pages remains independent. A Windows scheduled task starts
-the collector in WSL every five minutes. The collector selects only streams that
-are due. GitHub Actions remains the fallback.
+`live/v1/` JSON and Pages remains independent. A local timer starts the
+collector periodically. The collector selects only streams that are due.
+GitHub Actions remains the fallback. Use one local collector at a time.
 
 | Stream | Interval |
 | --- | --- |
@@ -22,6 +22,32 @@ within twice the interval plus five minutes. Missing, failed, stale or
 unreadable local observations allow the Actions run to proceed. Pushes and
 manual dispatches still collect normally. A stopped or sleeping PC cannot
 collect until it resumes, and Actions fallback may itself be delayed.
+
+## Install on Linux with systemd
+
+Use an existing signed-in `gh` with write access to the site repository, Git,
+Python 3.11 or later, and a running systemd user manager. From the reviewed
+source, install a pinned merged commit:
+
+```sh
+python3 scripts/flow_linux_install.py --commit <merged-40-character-sha> --gh "$(command -v gh)"
+systemctl --user status alopex-flow-collector.timer
+journalctl --user -u alopex-flow-collector.service -n 20 --no-pager
+```
+
+The installer creates a separate pinned checkout and a five-minute user timer.
+It checks existing GitHub access without copying credentials. It refuses to
+overwrite an existing installation. The user manager must remain active for
+collection to continue. Stop collection with
+`systemctl --user disable --now alopex-flow-collector.timer`. An already running
+service can finish. Check the public stream's `collector` and `attempted_at`
+after the first run. A timer being active does not prove publication succeeded.
+
+For an upgrade, stop the timer, wait for the service to finish, verify the
+checkout is clean, fetch main and check out the reviewed merged SHA with
+`git -C ~/.local/share/alopex-flow-collector/source checkout --detach <sha>`.
+Check access with the pinned runner before restarting the timer. Preserve the
+state directory and inspect the journal after the first run.
 
 ## Install on Windows with WSL
 

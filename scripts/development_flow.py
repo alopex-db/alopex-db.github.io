@@ -43,7 +43,7 @@ DEFINITION_VERSION = 1
 REVIEW_REQUEST_LIMIT = 200
 FAILED_JOB_GROUPS = (
     "Change scope", "Process contract", "Rustfmt", "Clippy", "Test Suite",
-    "Build", "Code Coverage", "Security Audit", "SQL transaction model",
+    "Build", "Code Coverage", "Security Audit", "SQL transaction model", "CI Success",
 )
 CLOSING_RE_TEMPLATE = r"(?i)\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\s+#{number}\b"
 
