@@ -74,15 +74,20 @@
         [tr("PR", "PR"), r => r.event === "pull_request" && r.scope === "product"],
         [tr("Candidate integration", "候補統合"), r => r.event === "push" && /^integration\/.*candidate/.test(r.branch || "")]
       ] : [[metrics[kind](), () => true]];
+      let compared = false;
       groups.forEach(([title, test]) => {
         const subset = { ...context, runner: kind === "wait" ? waitOS : "all",
           runs: Object.fromEntries(Object.entries(context.runs).filter(([, r]) => test(r))) };
         const before = core.windowValue(kind, subset, start, core.day(d, -1));
         const after = core.windowValue(kind, subset, core.day(d, 1), finish);
+        if (!before.complete || !after.complete || before.value === null || after.value === null) {
+          dialog.append(el("p", title + " · " + tr("Comparison pending", "比較未確定"), "flow-live-pending"));
+          return;
+        }
+        compared = true;
         const block = el("div", undefined, "flow-live-comparison");
         block.append(el("h3", title), el("small", start + " – " + core.day(d, -1) + " → " +
           core.day(d, 1) + " – " + finish));
-        if (before.complete && after.complete && before.value !== null && after.value !== null) {
           const max = Math.max(1, before.value, after.value);
           const chart = svg("svg", { viewBox: "0 0 260 42", role: "img", "aria-label": title });
           const x = v => 12 + 230 * v / max;
@@ -91,10 +96,9 @@
             svg("circle", { cx: x(after.value), cy: 21, r: 5, class: "flow-outcome-point" }));
           block.append(chart, el("strong", fmt(before.value, units[kind]) + " → " + fmt(after.value, units[kind])),
             el("small", " · n=" + before.n + " → " + after.n));
-        } else block.append(el("p", tr("Comparison pending", "比較未確定")));
         dialog.append(block);
       });
-      dialog.append(el("small", tr("Other changes and workload can affect this comparison.",
+      if (compared) dialog.append(el("small", tr("Other changes and workload can affect this comparison.",
         "他の変更や作業量が比較に影響する場合があります。")));
     }
     const related = (event.issues || []).slice().sort((a, b) =>

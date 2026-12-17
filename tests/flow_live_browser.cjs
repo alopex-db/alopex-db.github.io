@@ -57,7 +57,7 @@ async function verifyLive(browser, url, origin) {
     const dialog = live.locator("dialog");
     assert.equal(await dialog.isVisible(), true);
     assert.equal(await dialog.getByRole("link", { name: "#965" }).count(), 1);
-    assert.equal(await dialog.locator(".flow-live-comparison").first().evaluate(n =>
+    assert.equal(await dialog.locator(".flow-live-pending").first().evaluate(n =>
       !!(n.compareDocumentPosition(document.querySelector(".flow-live-related")) & Node.DOCUMENT_POSITION_FOLLOWING)), true);
     await dialog.locator(".flow-live-issue-summary summary").click();
     assert.equal(await dialog.locator(".flow-live-issue-summary[open]").count(), 1);
