@@ -432,7 +432,7 @@ def routing_job_group(name):
 def routing_evidence(fetch, run, jobs, before, contract):
     """Verify the workflow contract and the domain declaration validated by Change scope."""
     sha, rid = run.get("head_sha"), run.get("id")
-    if not measure.valid_sha(before) or not measure.valid_sha(sha):
+    if not measure.valid_sha(sha):
         return {}
     if any(j.get("run_id") != rid or j.get("head_sha") != sha for j in jobs):
         return {}
@@ -440,6 +440,9 @@ def routing_evidence(fetch, run, jobs, before, contract):
         return {}
     workflow = fetch(f"contents/.github/workflows/ci.yml?ref={sha}")
     if workflow.get("sha") != contract["workflow_blob"]:
+        return {}
+    selector = fetch(f"contents/scripts/ci/select_verification_domains.py?ref={sha}")
+    if selector.get("sha") != contract["selector_blob"]:
         return {}
     commit = fetch(f"commits/{sha}")
     if commit.get("sha") != sha:
@@ -458,24 +461,26 @@ def routing_evidence(fetch, run, jobs, before, contract):
     if len(declarations) != 1:
         return {}
     domains = set(declarations[0].split(","))
-    if "" in domains:
+    if "" in domains or len(domains) != len(declarations[0].split(",")):
         return {}
     product = any(d.startswith(("product:", "build:")) for d in domains)
-    process = bool(domains.intersection(contract["process_domains"]))
+    process = bool(domains) and domains.issubset(set(contract["process_domains"]))
     scope = "product" if product else "process" if process else "unknown"
     required = contract["process_required"] if scope == "process" else ["Change scope", "CI Success"]
     successful = {routing_job_group(j.get("name") or "") for j in jobs if j.get("conclusion") == "success"}
-    return {"scope": scope, "scope_basis": "validated-domains", "required": required,
+    return {"scope": scope, "scope_basis": "validated-workflow-domains", "required": required,
             "missing_required": [name for name in required if name not in successful],
             "heavy_started": sum(1 for j in jobs if j.get("started_at") and j.get("conclusion") != "skipped"
                                  and routing_job_group(j.get("name") or "") in contract["heavy_jobs"])}
 
 
 def collect_routing(fetch, old, now):
-    """Only classify a push with its actual before/after and a matching workflow contract."""
+    """Classify validated domains; retain actual push endpoints when available."""
     contract = json.loads(Path(__file__).with_name("flow-routing-contract.json").read_text(encoding="utf-8"))
-    if contract.get("schema") != "flow-routing-contract-v1" or not measure.valid_sha(contract["workflow_blob"]):
+    if (contract.get("schema") != "flow-routing-contract-v1" or not measure.valid_sha(contract["workflow_blob"]) or
+            not measure.valid_sha(contract["selector_blob"])):
         raise ValueError("Invalid routing contract")
+    contract_id = contract["workflow_blob"] + ":" + contract["selector_blob"]
     events, event_full = inventory(fetch, "events", limit=3)
     pushes = {}
     for event in events:
@@ -493,14 +498,15 @@ def collect_routing(fetch, old, now):
             continue
         sha, rid = run["head_sha"], run["id"]
         cached = old.get("runs", {}).get(str(rid), {})
-        same = cached.get("sha") == sha and cached.get("attempt") == run.get("run_attempt", 1)
-        if same and cached.get("complete") and cached.get("scope_basis") == "validated-domains":
+        same_run = cached.get("sha") == sha and cached.get("attempt") == run.get("run_attempt", 1)
+        same = same_run and cached.get("contract") == contract_id
+        if same and cached.get("complete") and cached.get("scope_basis") == "validated-workflow-domains":
             records[str(rid)] = cached
             continue
         if same and cached.get("checked_at") and (now - flow.instant(cached["checked_at"])).total_seconds() < 21600:
             records[str(rid)] = cached
             continue
-        before, evidence, complete = pushes.get(sha), {}, False
+        before, evidence, complete = pushes.get(sha) or (cached.get("before") if same_run else None), {}, False
         groups, started = {}, {}
         if run.get("status") == "completed":
             try:
@@ -517,7 +523,7 @@ def collect_routing(fetch, old, now):
             except ERRORS:
                 complete = False
         records[str(rid)] = {"id": rid, "sha": sha, "before": before, "scope": "unknown",
-                              "scope_basis": "unknown", "attempt": run.get("run_attempt", 1),
+                              "scope_basis": "unknown", "contract": contract_id, "attempt": run.get("run_attempt", 1),
                               "created": run.get("created_at"), "status": run.get("status"),
                               "jobs": groups, "started": started, "complete": complete,
                               "checked_at": stamp(now), **evidence}

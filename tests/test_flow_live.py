@@ -89,13 +89,15 @@ class LiveCollectionTests(unittest.TestCase):
         self.assertEqual(result["by_run"], {})
 
     def test_routing_contract_requires_exact_workflow_and_validated_domains(self):
-        contract = {"workflow_blob": "c" * 40, "process_domains": ["ci"],
+        contract = {"workflow_blob": "c" * 40, "selector_blob": "e" * 40, "process_domains": ["ci"],
                     "process_required": ["Change scope", "Process contract", "CI Success"],
                     "heavy_jobs": ["Build"]}
         jobs = [{"name": name, "run_id": 7, "head_sha": SHA, "conclusion": "success",
                  "started_at": "2026-12-16T00:00:00Z"} for name in
                 ("Change scope", "Process contract", "CI Success", "Build (ubuntu-latest)")]
         def fetch(path):
+            if path.startswith("contents/scripts/"):
+                return {"sha": "e" * 40}
             if path.startswith("contents/"):
                 return {"sha": "c" * 40}
             return {"sha": SHA, "parents": [], "commit": {"message": "Fix\n\nVerification-Domains: ci"}}
@@ -103,9 +105,36 @@ class LiveCollectionTests(unittest.TestCase):
         self.assertEqual(result["scope"], "process")
         self.assertEqual(result["missing_required"], [])
         self.assertEqual(result["heavy_started"], 1)
+        self.assertEqual(live.routing_evidence(fetch, {"id": 7, "head_sha": SHA}, jobs, None, contract)["scope"], "process")
+        self.assertEqual(live.routing_evidence(fetch, {"id": 7, "head_sha": SHA}, jobs[1:], None, contract), {})
+        contract["selector_blob"] = "f" * 40
         self.assertEqual(live.routing_evidence(fetch, {"id": 7, "head_sha": SHA}, jobs, None, contract), {})
+        contract["selector_blob"] = "e" * 40
         contract["workflow_blob"] = "d" * 40
         self.assertEqual(live.routing_evidence(fetch, {"id": 7, "head_sha": SHA}, jobs, "b" * 40, contract), {})
+
+    def test_routing_rechecks_on_contract_change_and_retains_push_before(self):
+        contract = json.loads(Path("scripts/flow-routing-contract.json").read_text(encoding="utf-8"))
+        old = {"runs": {"7": {"sha": SHA, "attempt": 1, "before": "b" * 40,
+                              "complete": True, "scope_basis": "unknown", "checked_at": live.stamp(NOW)}}}
+        def fetch(path):
+            if path.startswith("events?"):
+                return []
+            if path.startswith("actions/workflows/"):
+                return {"workflow_runs": [{"id": 7, "head_sha": SHA, "run_attempt": 1,
+                                           "event": "push", "status": "completed"}]}
+            if path.startswith("actions/runs/"):
+                return {"jobs": [{"name": "Change scope", "run_id": 7, "head_sha": SHA,
+                                  "conclusion": "success"}]}
+            if path.startswith("contents/scripts/"):
+                return {"sha": contract["selector_blob"]}
+            if path.startswith("contents/"):
+                return {"sha": contract["workflow_blob"]}
+            return {"sha": SHA, "parents": [], "commit": {"message": "Fix\n\nVerification-Domains: ci"}}
+        result = live.collect_routing(fetch, old, NOW)["runs"]["7"]
+        self.assertEqual(result["scope"], "process")
+        self.assertEqual(result["before"], "b" * 40)
+        self.assertEqual(result["scope_basis"], "validated-workflow-domains")
 
     def test_owner_collection_requires_bound_ci_snapshot(self):
         result = live.collect_owners(None, {}, NOW, lambda _: b"", {})

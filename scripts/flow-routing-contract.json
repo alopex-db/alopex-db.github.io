@@ -1,7 +1,27 @@
 {
   "schema": "flow-routing-contract-v1",
   "workflow_blob": "1fe619d4ce8cbacb8fc98882929f334ebb7b7d7d",
-  "process_domains": ["ci", "release", "docs", "harness", "security", "test:ci", "test:release"],
-  "process_required": ["Change scope", "Process contract", "CI Success"],
-  "heavy_jobs": ["Rustfmt", "Clippy", "Test Suite", "Build", "Code Coverage", "SQL transaction model"]
+  "process_domains": [
+    "ci",
+    "release",
+    "docs",
+    "harness",
+    "security",
+    "test:ci",
+    "test:release"
+  ],
+  "process_required": [
+    "Change scope",
+    "Process contract",
+    "CI Success"
+  ],
+  "heavy_jobs": [
+    "Rustfmt",
+    "Clippy",
+    "Test Suite",
+    "Build",
+    "Code Coverage",
+    "SQL transaction model"
+  ],
+  "selector_blob": "cea4b002ebe99dacad79182af6748fe46eac2e62"
 }
