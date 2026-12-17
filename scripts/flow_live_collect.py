@@ -1,0 +1,633 @@
+"""Collect one public dashboard stream at a time.
+
+GitHub credentials stay in the collector. Published files contain only the
+fields explicitly constructed below. A failed collection retains its last data.
+"""
+import argparse
+import http.client
+import json
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+try:
+    from . import development_flow as flow, flow_measurements as measure, flow_slices as slices
+except ImportError:
+    import development_flow as flow
+    import flow_measurements as measure
+    import flow_slices as slices
+
+SCHEMA = "flow-live-v1"
+STREAMS = ("ci", "prs", "reviews", "routing", "interventions", "dependencies", "resources", "local", "owners", "lifecycle")
+ERRORS = (RuntimeError, OSError, ValueError, KeyError, TypeError, TimeoutError, http.client.HTTPException)
+
+
+def stamp(now):
+    return now.astimezone(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z")
+
+
+def inventory(fetch, path, key=None, cutoff=None, limit=10):
+    rows = []
+    for page in range(1, limit + 1):
+        sep = "&" if "?" in path else "?"
+        response = fetch(f"{path}{sep}per_page=100&page={page}")
+        batch = response.get(key) if key else response
+        if not isinstance(batch, list):
+            raise ValueError("Invalid inventory")
+        rows.extend(batch)
+        if len(batch) < 100 or (cutoff and batch[-1].get("updated_at", "") < cutoff):
+            return rows, True
+    return rows, False
+
+
+def ci_inventory(fetch, now):
+    # Split the GitHub 1,000-result search cap into smaller UTC ranges.
+    rows, complete = [], True
+    for offset in range(0, 41, 7):
+        end = (now.date() - timedelta(days=offset)).isoformat()
+        start = (now.date() - timedelta(days=min(offset + 6, 40))).isoformat()
+        batch, full = inventory(fetch, f"actions/workflows/ci.yml/runs?created={start}..{end}", "workflow_runs")
+        if full and len(batch) < 1000:
+            rows.extend(batch)
+            continue
+        for n in range(offset, min(offset + 7, 41)):
+            d = (now.date() - timedelta(days=n)).isoformat()
+            batch, full = inventory(fetch, f"actions/workflows/ci.yml/runs?created={d}", "workflow_runs")
+            rows.extend(batch)
+            complete &= full and len(batch) < 1000
+    return rows, complete
+
+def ci_facts(fetch, run, now):
+    rid, sha = run["id"], run["head_sha"]
+    jobs, full = inventory(fetch, f"actions/runs/{rid}/jobs?filter=all", "jobs")
+    if not full or not jobs or any(j.get("run_id") != rid or j.get("head_sha") != sha for j in jobs):
+        return None
+    jobs = flow._dedup_run_jobs(jobs)
+    scopes = {j.get("run_attempt", 1): flow.instant(j["completed_at"])
+              for j in jobs if j.get("name") == "Change scope" and
+              j.get("conclusion") == "success" and j.get("completed_at")}
+    minutes, waits, unknown, cancelled = 0.0, [], 0, 0
+    wait_by_os = {os: {"values": [], "unknown": 0, "cancelled": 0} for os in ("ubuntu", "macos", "windows")}
+    job_minutes, job_complete = 0.0, True
+    wall = None
+    groups = {}
+    for job in jobs:
+        name = job.get("name") or ""
+        conclusion = job.get("conclusion")
+        if conclusion in ("failure", "timed_out", "startup_failure"):
+            group = flow.failed_job_group(name)
+            groups[group] = groups.get(group, 0) + 1
+        if name == "CI Success" and job.get("run_attempt", 1) == 1 and conclusion == "success":
+            if job.get("completed_at"):
+                wall = measure._duration(run.get("created_at"), job["completed_at"])
+        if conclusion == "skipped":
+            continue
+        duration = measure._duration(job.get("started_at"), job.get("completed_at"))
+        if duration is None:
+            job_complete = False
+        else:
+            job_minutes += duration
+        steps = [s for s in job.get("steps") or [] if s.get("started_at") and
+                 s.get("completed_at") and s.get("conclusion") != "skipped"]
+        if job.get("runner_id") and steps:
+            seconds = (flow.instant(max(s["completed_at"] for s in steps)) -
+                       flow.instant(min(s["started_at"] for s in steps))).total_seconds()
+            if seconds < 0:
+                return None
+            minutes += seconds / 60
+        elif conclusion != "cancelled":
+            return None
+        if name in flow.BUILD_LABELS:
+            os = next(k for k in wait_by_os if k in name)
+            wait = flow.build_wait(job, scopes.get(job.get("run_attempt", 1)), now)
+            if wait and wait[0] == "allocated":
+                waits.append(round(wait[1] * 60, 4))
+                wait_by_os[os]["values"].append(round(wait[1] * 60, 4))
+            elif wait and wait[0] == "cancelled":
+                cancelled += 1
+                wait_by_os[os]["cancelled"] += 1
+            else:
+                unknown += 1
+                wait_by_os[os]["unknown"] += 1
+    return {"minutes": round(minutes, 4), "job_minutes": round(job_minutes, 3) if job_complete else None,
+            "wait": waits, "wait_by_os": wait_by_os, "wait_unknown": unknown,
+            "wait_cancelled": cancelled, "wall": wall, "failed_groups": groups}
+
+
+def collect_ci(fetch, old, now, budget=100):
+    rows, full = ci_inventory(fetch, now)
+    previous = old.get("runs", {})
+    runs = {}
+    remaining, scope_budget = budget, 80
+    for run in sorted(rows, key=lambda r: r.get("created_at") or "", reverse=True):
+        rid, sha = run.get("id"), run.get("head_sha")
+        if not isinstance(rid, int) or not measure.valid_sha(sha):
+            full = False
+            continue
+        attempt = run.get("run_attempt", 1)
+        cached = previous.get(str(rid), {})
+        same = cached.get("sha") == sha and cached.get("attempt") == attempt
+        scope = cached.get("scope", "unknown") if same else "unknown"
+        facts = cached.get("facts") if same and cached.get("status") == "completed" else None
+        needs_detail = not facts or any(k not in facts for k in ("failed_groups", "job_minutes", "wait_by_os"))
+        prs = [p for p in run.get("pull_requests") or [] if isinstance(p.get("number"), int)]
+        pr = prs[0] if len(prs) == 1 else {}
+        def due(key):
+            value = cached.get(key) if same else None
+            return not value or (now - flow.instant(value)).total_seconds() >= 21600
+        scope_checked = cached.get("scope_checked_at") if same else None
+        facts_checked = cached.get("facts_checked_at") if same else None
+        if run.get("event") == "pull_request" and scope == "unknown" and scope_budget > 0 and due("scope_checked_at"):
+            scope_budget -= 1
+            scope_checked = stamp(now)
+            try:
+                scope = slices.run_scope(fetch, run)
+            except ERRORS:
+                pass
+        if run.get("status") == "completed" and needs_detail and remaining > 0 and due("facts_checked_at"):
+            remaining -= 1
+            facts_checked = stamp(now)
+            try:
+                detailed = ci_facts(fetch, run, now)
+                if detailed is not None:
+                    facts = detailed
+            except ERRORS:
+                pass
+        runs[str(rid)] = {"id": rid, "attempt": attempt, "sha": sha, "created": run.get("created_at"),
+                          "event": run.get("event"), "status": run.get("status"),
+                          "conclusion": run.get("conclusion"), "scope": scope,
+                          "pr": pr.get("number"), "branch": run.get("head_branch"),
+                          "base": (pr.get("base") or {}).get("ref"),
+                          "facts": facts, "scope_checked_at": scope_checked, "facts_checked_at": facts_checked}
+    # An incomplete inventory cannot justify deleting previously observed rows.
+    if not full:
+        runs = {**previous, **runs}
+    missing = sum(r["status"] == "completed" and r.get("facts") is None for r in runs.values())
+    unknown = sum(r.get("event") == "pull_request" and r.get("scope") == "unknown" for r in runs.values())
+    return {"runs": runs, "complete": full, "coverage": {"facts": missing == 0, "scope": unknown == 0},
+            "missing_facts": missing, "unknown_scope": unknown, "through": stamp(now)}
+
+
+def collect_prs(fetch, old, now):
+    cutoff = stamp(now - timedelta(days=91))
+    result = {"prs": {}, "issues": {}, "complete": {}}
+    raw_prs = {}
+    for name, endpoint in (("issues", "issues"), ("prs", "pulls")):
+        recent, full = inventory(fetch, f"{endpoint}?state=all&sort=updated&direction=desc", cutoff=cutoff, limit=30)
+        opened, open_full = inventory(fetch, f"{endpoint}?state=open", limit=30)
+        rows = {r["number"]: r for r in recent + opened if isinstance(r.get("number"), int)
+                and (name != "issues" or "pull_request" not in r)}
+        result["complete"][name] = full and open_full
+        if name == "issues":
+            result["issues"] = {str(n): slices.issue_record(r) for n, r in rows.items()}
+        else:
+            raw_prs = rows
+    issues = result["issues"]
+    for number, pr in raw_prs.items():
+        for ref in slices.links(pr.get("body")):
+            key = str(ref["number"])
+            if ref["kind"] in ("tracker", "closes") and key not in issues:
+                try:
+                    item = fetch(f"issues/{key}")
+                    if "pull_request" not in item:
+                        issues[key] = slices.issue_record(item)
+                except ERRORS:
+                    pass
+        result["prs"][str(number)] = {
+            "number": number, "created": pr.get("created_at"), "updated": pr.get("updated_at"),
+            "merged": pr.get("merged_at"), "state": pr.get("state"), "draft": bool(pr.get("draft")),
+            "base": (pr.get("base") or {}).get("ref"), "head": (pr.get("head") or {}).get("sha"),
+            "merge_sha": pr.get("merge_commit_sha") if pr.get("merged_at") else None,
+            "pr_labels": slices.labels(pr), **slices.attribution(pr, issues)}
+    result["gates"] = slices.release_gates(fetch, issues)
+    result["through"] = stamp(now)
+    return result
+
+
+def collect_reviews(fetch, old, now):
+    rows, full = inventory(fetch, "pulls?state=open", limit=30)
+    previous = old.get("reviews", {})
+    reviews, budget = {}, 80
+    for pr in sorted(rows, key=lambda r: ((previous.get(str(r["number"])) or {}).get("checked_at") or "",
+                                          r.get("updated_at") or "")):
+        key = str(pr["number"])
+        cached = previous.get(key, {})
+        if cached.get("updated") == pr.get("updated_at") and cached.get("checked_at"):
+            age = (now - flow.instant(cached["checked_at"])).total_seconds()
+            if 0 <= age < (900 if cached.get("state") == "unknown" else 7200):
+                reviews[key] = cached
+                continue
+        if budget <= 0:
+            reviews[key] = {"updated": pr.get("updated_at"), "checked_at": None,
+                            "state": "unknown", "requested_at": None}
+            continue
+        budget -= 1
+        state = slices.review_state(pr, fetch)
+        reviews[key] = {"updated": pr.get("updated_at"), "checked_at": stamp(now), **state}
+    if not full:
+        reviews = {**previous, **reviews}
+    return {"reviews": reviews, "complete": full, "through": stamp(now)}
+
+
+def collect_interventions(fetch, old, now):
+    events = measure.collect_interventions(measure.LimitedFetch(fetch, 180), old.get("events", []), now)
+    # Targets describe the issue's intended measurements, not an observed effect.
+    config = json.loads(Path(__file__).with_name("flow-intervention-targets.json").read_text(encoding="utf-8"))
+    if config.get("schema") != "flow-intervention-targets-v1":
+        raise ValueError("Invalid intervention targets")
+    targets = config["issues"]
+    output = []
+    for event in events:
+        item = dict(event)
+        refs = []
+        for number in event.get("references", [])[:5]:
+            try:
+                issue = fetch(f"issues/{number}")
+                if "pull_request" in issue:
+                    continue
+                paragraphs = (issue.get("body") or "").strip().split("\n\n")
+                body = next((p for p in paragraphs if p.strip() and not p.lstrip().startswith(("#", "<", "```"))), "")
+                summary = " ".join(body.replace("#", "").split())[:240]
+                refs.append({"number": number, "title": (issue.get("title") or "")[:160], "summary": summary,
+                             "url": f"https://github.com/alopex-db/alopex/issues/{number}"})
+            except ERRORS:
+                refs.append({"number": number, "title": None,
+                             "url": f"https://github.com/alopex-db/alopex/issues/{number}"})
+        item["issues"] = refs
+        matched = [n for n in event.get("references", []) if str(n) in targets]
+        item["targets"] = sorted({t for n in matched for t in targets[str(n)]
+                                  if t in ("merge", "effort", "wait", "failure", "routing")})
+        item["target_issues"] = matched
+        output.append(item)
+    return {"events": output, "through": stamp(now)}
+
+
+def collect_dependencies(fetch, old, now):
+    head = fetch("branches/main")["commit"]["sha"]
+    if not measure.valid_sha(head):
+        raise ValueError("Invalid main SHA")
+    return {"head": head, "history": measure.collect_dependencies(measure.LimitedFetch(fetch, 150),
+                                                                  old.get("history", []), head),
+            "through": stamp(now)}
+
+
+def collect_local(fetch, old, now, download=None):
+    head = fetch("branches/main")["commit"]["sha"]
+    if not measure.valid_sha(head):
+        raise ValueError("Invalid main SHA")
+    return {"records": measure.collect_local(measure.LimitedFetch(fetch, 150), head,
+                                             old.get("records", []), download),
+            "head": head, "through": stamp(now)}
+
+
+def timeline_projection(rows, author=None):
+    """Keep public event times and categories, omitting actor identities and bodies."""
+    events = []
+    for row in rows:
+        event = row.get("event")
+        at = row.get("created_at")
+        value = None
+        if event == "reviewed":
+            user = row.get("user") or {}
+            if not author or user.get("type") != "User" or (user.get("login") or "").casefold() == author.casefold():
+                continue
+            at = row.get("submitted_at") or at
+            value = row.get("state")
+            if value not in ("APPROVED", "CHANGES_REQUESTED", "COMMENTED"):
+                continue
+        elif event in ("labeled", "unlabeled"):
+            value = (row.get("label") or {}).get("name")
+        elif event in ("milestoned", "demilestoned"):
+            value = (row.get("milestone") or {}).get("title")
+        elif event not in ("ready_for_review", "converted_to_draft", "review_requested",
+                           "review_request_removed", "closed", "reopened", "merged"):
+            continue
+        if not at:
+            continue
+        try:
+            flow.instant(at)
+        except (TypeError, ValueError, AttributeError):
+            continue
+        entry = {"at": at, "kind": event}
+        if isinstance(value, str):
+            entry["value"] = value[:120]
+        events.append(entry)
+    return sorted(events, key=lambda e: e["at"])
+
+
+def collect_lifecycle(fetch, old, now, pr_data):
+    if not pr_data.get("complete"):
+        return {"prs": old.get("prs", {}), "issues": old.get("issues", {}),
+                "complete": False, "through": stamp(now)}
+    cutoff = stamp(now - timedelta(days=30))
+    output, remaining = {}, 160
+    complete = all(pr_data["complete"].values())
+    for kind in ("prs", "issues"):
+        previous, result = old.get(kind, {}), {}
+        records = [r for r in pr_data.get(kind, {}).values() if r.get("state") == "open" or
+                   (r.get("merged") or r.get("closed") or "") >= cutoff]
+        for row in sorted(records, key=lambda r: (not bool(previous.get(str(r["number"]))),
+                               r.get("state") == "open", r.get("updated") or ""), reverse=True):
+            key = str(row["number"])
+            cached = previous.get(key, {})
+            if cached.get("updated") == row.get("updated") and cached.get("complete"):
+                result[key] = cached
+                continue
+            if remaining <= 0:
+                complete = False
+                if cached:
+                    result[key] = cached
+                continue
+            remaining -= 1
+            try:
+                author = None
+                if kind == "prs":
+                    pr = fetch(f"pulls/{key}")
+                    author = ((pr.get("user") or {}).get("login") or "").strip()
+                    if not author:
+                        raise ValueError("PR author unavailable")
+                events, full = slices.pages(fetch, f"issues/{key}/timeline")
+                result[key] = {"updated": row.get("updated"), "complete": full,
+                               "events": timeline_projection(events, author)}
+                complete &= full
+            except ERRORS:
+                complete = False
+                if cached:
+                    result[key] = cached
+        output[kind] = result
+    return {**output, "complete": complete, "through": stamp(now)}
+
+
+def collect_owners(fetch, old, now, download, ci_data):
+    """Read only public, source-matched build-owner artifact aggregates."""
+    if not download or not ci_data.get("complete"):
+        return {"runs": old.get("runs", {}), "complete": False, "through": stamp(now)}
+    rows = sorted((r for r in ci_data.get("runs", {}).values()
+                   if r.get("event") == "pull_request" and r.get("created")),
+                  key=lambda r: r["created"], reverse=True)
+    chosen, unknown = [], False
+    for run in rows:
+        if run.get("scope") == "unknown":
+            unknown = True
+        if run.get("scope") == "product":
+            chosen.append(run)
+        if len(chosen) == 20:
+            break
+    previous, result, budget = old.get("runs", {}), {}, 8
+    for run in chosen:
+        key, sha = str(run["id"]), run["sha"]
+        cached = previous.get(key, {})
+        same = cached.get("sha") == sha and cached.get("attempt") == run.get("attempt")
+        item = cached if same else {"id": run["id"], "sha": sha, "attempt": run.get("attempt"),
+                                   "created": run["created"], "owners": None}
+        if item.get("owners") is None and budget:
+            budget -= 1
+            owners, incomplete = measure.read_owner_evidence(fetch, download, run["id"], sha)
+            if not incomplete:
+                item = {**item, "owners": owners}
+        result[key] = item
+    return {"runs": result, "complete": len(chosen) == 20 and not unknown and
+            all(r.get("owners") is not None for r in result.values()), "through": stamp(now)}
+
+
+def collect_resources(fetch, old, now):
+    caches, cache_full = inventory(fetch, "actions/caches", "actions_caches", limit=30)
+    artifacts, artifact_full = inventory(fetch, "actions/artifacts", "artifacts", limit=30)
+    if any(not isinstance(x.get("size_in_bytes"), int) for x in caches + artifacts):
+        raise ValueError("Invalid byte counts")
+    current = {"at": stamp(now), "cache_bytes": sum(x["size_in_bytes"] for x in caches) if cache_full else None,
+               "cache_count": len(caches) if cache_full else None,
+               "artifact_bytes": sum(x["size_in_bytes"] for x in artifacts if not x.get("expired"))
+               if artifact_full else None, "artifact_count": sum(not x.get("expired") for x in artifacts)
+               if artifact_full else None}
+    history = [r for r in old.get("history", []) if r.get("at") != current["at"]
+               and r.get("at", "") >= stamp(now - timedelta(days=91))]
+    history.append(current)
+    by_run = {}
+    if artifact_full:
+        for item in artifacts:
+            run = item.get("workflow_run") or {}
+            rid, sha = run.get("id"), run.get("head_sha")
+            if not isinstance(rid, int) or not measure.valid_sha(sha):
+                if not item.get("expired"):
+                    artifact_full = False
+                continue
+            entry = by_run.setdefault(str(rid), {"sha": sha, "bytes": 0})
+            if entry["sha"] != sha:
+                raise ValueError("Artifact source mismatch")
+            if not item.get("expired"):
+                entry["bytes"] += item["size_in_bytes"]
+    return {"current": current, "history": history, "by_run": by_run, "artifact_complete": artifact_full,
+            "complete": cache_full and artifact_full,
+            "through": stamp(now)}
+
+
+def routing_job_group(name):
+    for label in ("PR package owner", "HNSW public harness contract", "v0.8 Implementation Surface Contract",
+                  "CI Success", "Process contract", "Change scope"):
+        if name == label or name.startswith(label + " ("):
+            return label
+    return flow.failed_job_group(name)
+
+
+def routing_evidence(fetch, run, jobs, before, contract):
+    """Verify the workflow contract and the domain declaration validated by Change scope."""
+    sha, rid = run.get("head_sha"), run.get("id")
+    if not measure.valid_sha(before) or not measure.valid_sha(sha):
+        return {}
+    if any(j.get("run_id") != rid or j.get("head_sha") != sha for j in jobs):
+        return {}
+    if not any(j.get("name") == "Change scope" and j.get("conclusion") == "success" for j in jobs):
+        return {}
+    workflow = fetch(f"contents/.github/workflows/ci.yml?ref={sha}")
+    if workflow.get("sha") != contract["workflow_blob"]:
+        return {}
+    commit = fetch(f"commits/{sha}")
+    if commit.get("sha") != sha:
+        return {}
+    parents = commit.get("parents") or []
+    if len(parents) == 2:
+        parent = parents[1].get("sha")
+        if not measure.valid_sha(parent):
+            return {}
+        commit = fetch(f"commits/{parent}")
+        if commit.get("sha") != parent:
+            return {}
+    message = (commit.get("commit") or {}).get("message") or ""
+    import re
+    declarations = re.findall(r"^Verification-Domains: ([a-z0-9:,_-]+)$", message, re.M)
+    if len(declarations) != 1:
+        return {}
+    domains = set(declarations[0].split(","))
+    if "" in domains:
+        return {}
+    product = any(d.startswith(("product:", "build:")) for d in domains)
+    process = bool(domains.intersection(contract["process_domains"]))
+    scope = "product" if product else "process" if process else "unknown"
+    required = contract["process_required"] if scope == "process" else ["Change scope", "CI Success"]
+    successful = {routing_job_group(j.get("name") or "") for j in jobs if j.get("conclusion") == "success"}
+    return {"scope": scope, "scope_basis": "validated-domains", "required": required,
+            "missing_required": [name for name in required if name not in successful],
+            "heavy_started": sum(1 for j in jobs if j.get("started_at") and j.get("conclusion") != "skipped"
+                                 and routing_job_group(j.get("name") or "") in contract["heavy_jobs"])}
+
+
+def collect_routing(fetch, old, now):
+    """Only classify a push with its actual before/after and a matching workflow contract."""
+    contract = json.loads(Path(__file__).with_name("flow-routing-contract.json").read_text(encoding="utf-8"))
+    if contract.get("schema") != "flow-routing-contract-v1" or not measure.valid_sha(contract["workflow_blob"]):
+        raise ValueError("Invalid routing contract")
+    events, event_full = inventory(fetch, "events", limit=3)
+    pushes = {}
+    for event in events:
+        payload = event.get("payload") or {}
+        if event.get("type") == "PushEvent" and payload.get("ref") == "refs/heads/main":
+            before, after = payload.get("before"), payload.get("head")
+            if measure.valid_sha(before) and measure.valid_sha(after):
+                pushes[after] = before
+    cutoff = (now.date() - timedelta(days=40)).isoformat()
+    rows, full = inventory(fetch, f"actions/workflows/ci.yml/runs?event=push&branch=main&created=%3E%3D{cutoff}",
+                           "workflow_runs", limit=10)
+    records = {}
+    for run in rows:
+        if run.get("event") != "push" or not measure.valid_sha(run.get("head_sha")):
+            continue
+        sha, rid = run["head_sha"], run["id"]
+        cached = old.get("runs", {}).get(str(rid), {})
+        same = cached.get("sha") == sha and cached.get("attempt") == run.get("run_attempt", 1)
+        if same and cached.get("complete") and cached.get("scope_basis") == "validated-domains":
+            records[str(rid)] = cached
+            continue
+        if same and cached.get("checked_at") and (now - flow.instant(cached["checked_at"])).total_seconds() < 21600:
+            records[str(rid)] = cached
+            continue
+        before, evidence, complete = pushes.get(sha), {}, False
+        groups, started = {}, {}
+        if run.get("status") == "completed":
+            try:
+                jobs, complete = inventory(fetch, f"actions/runs/{rid}/jobs?filter=all", "jobs")
+                if complete and jobs:
+                    evidence = routing_evidence(fetch, run, jobs, before, contract)
+                for job in flow._dedup_run_jobs(jobs):
+                    name = routing_job_group(job.get("name") or "")
+                    state = job.get("conclusion") or "unknown"
+                    groups.setdefault(name, {}).setdefault(state, 0)
+                    groups[name][state] += 1
+                    if job.get("started_at") and state != "skipped":
+                        started[name] = started.get(name, 0) + 1
+            except ERRORS:
+                complete = False
+        records[str(rid)] = {"id": rid, "sha": sha, "before": before, "scope": "unknown",
+                              "scope_basis": "unknown", "attempt": run.get("run_attempt", 1),
+                              "created": run.get("created_at"), "status": run.get("status"),
+                              "jobs": groups, "started": started, "complete": complete,
+                              "checked_at": stamp(now), **evidence}
+    if not full:
+        records = {**old.get("runs", {}), **records}
+    unknown = sum(r.get("scope") == "unknown" for r in records.values())
+    return {"runs": records, "complete": full, "coverage": {"scope": unknown == 0},
+            "unknown_scope": unknown, "push_events_complete": event_full, "through": stamp(now)}
+
+
+COLLECTORS = {"ci": collect_ci, "prs": collect_prs, "reviews": collect_reviews, "routing": collect_routing,
+              "interventions": collect_interventions, "dependencies": collect_dependencies,
+              "resources": collect_resources, "local": collect_local}
+
+
+def update(stream, previous, fetch, now, download=None, ci_data=None, pr_data=None):
+    old = previous if previous.get("schema") == SCHEMA and previous.get("stream") == stream else {}
+    data = old.get("data") or {}
+    try:
+        if stream == "local":
+            fresh = collect_local(fetch, data, now, download)
+        elif stream == "owners":
+            fresh = collect_owners(fetch, data, now, download, ci_data or {})
+        elif stream == "lifecycle":
+            fresh = collect_lifecycle(fetch, data, now, pr_data or {})
+        else:
+            fresh = COLLECTORS[stream](fetch, data, now)
+        partial = fresh.get("complete") is False or (
+            isinstance(fresh.get("complete"), dict) and not all(fresh["complete"].values())) or (
+            isinstance(fresh.get("coverage"), dict) and not all(fresh["coverage"].values()))
+        return {"schema": SCHEMA, "stream": stream, "status": "partial" if partial else "ok",
+                "attempted_at": stamp(now), "last_success_at": old.get("last_success_at") if partial else stamp(now),
+                "data": fresh}
+    except ERRORS:
+        return {"schema": SCHEMA, "stream": stream, "status": "error", "attempted_at": stamp(now),
+                "last_success_at": old.get("last_success_at"), "data": data}
+
+
+def bootstrap(stream, root):
+    """Reuse published history only where IDs and source revisions match."""
+    def read(name):
+        try:
+            return json.loads((root / name).read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return {}
+    legacy = read("improvement.json")
+    if not legacy:
+        legacy = json.loads(Path(__file__).with_name("flow-improvement-seed.json").read_text(encoding="utf-8"))
+    if stream == "ci":
+        cohorts = read("slice-context.json")
+        if cohorts.get("schema") != "flow-slices-v1":
+            cohorts = json.loads(Path(__file__).with_name("flow-slices-seed.json").read_text(encoding="utf-8"))
+        known = {str(r["id"]): r for r in legacy.get("runs", []) if isinstance(r.get("id"), int)}
+        runs = {}
+        for key, row in (cohorts.get("runs") or {}).items():
+            record = dict(row)
+            facts = dict(row["facts"]) if row.get("facts") else None
+            other = known.get(key, {})
+            if (facts and other.get("sha") == row.get("sha") and
+                    other.get("attempts") == row.get("attempt")):
+                facts.update(job_minutes=other.get("job_minutes"), wall=other.get("wall"))
+            record["facts"] = facts
+            runs[key] = record
+        data = {"runs": runs}
+    elif stream == "owners":
+        data = {"runs": {str(r["id"]): {"id": r["id"], "sha": r["sha"], "attempt": r["attempts"],
+                "created": r["created"], "owners": r["owners"]} for r in legacy.get("runs", [])
+                if r.get("owners") and r.get("id") and r.get("sha") and r.get("attempts")}}
+    elif stream == "interventions":
+        data = {"events": legacy.get("interventions", [])}
+    elif stream == "dependencies":
+        data = {"history": legacy.get("dependencies", [])}
+    elif stream == "resources":
+        history = [{"at": r["date"], "cache_bytes": r["bytes"], "artifact_bytes": None}
+                   for r in legacy.get("cache_history", []) if r.get("date") and isinstance(r.get("bytes"), int)]
+        data = {"history": history}
+    else:
+        data = {}
+    return {"schema": SCHEMA, "stream": stream, "data": data}
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--stream", choices=STREAMS, required=True)
+    parser.add_argument("--data-dir", type=Path, required=True)
+    parser.add_argument("--check", action="store_true")
+    args = parser.parse_args()
+    path = args.data_dir / (args.stream + ".json")
+    previous = (json.loads(path.read_text(encoding="utf-8")) if path.exists() else
+                bootstrap(args.stream, args.data_dir.parent.parent)
+                if args.data_dir.name == "v1" and args.data_dir.parent.name == "live" else {})
+    if args.check:
+        raise SystemExit(1 if previous.get("status") == "error" else 0)
+    client = flow.GitHubClient(timeout=20)
+    try:
+        ci_data = {}
+        if args.stream == "owners":
+            ci_path = args.data_dir / "ci.json"
+            if ci_path.exists():
+                ci_data = json.loads(ci_path.read_text(encoding="utf-8")).get("data", {})
+        pr_data = {}
+        if args.stream == "lifecycle":
+            pr_path = args.data_dir / "prs.json"
+            if pr_path.exists():
+                pr_data = json.loads(pr_path.read_text(encoding="utf-8")).get("data", {})
+        result = update(args.stream, previous, client, datetime.now(timezone.utc), client.download_artifact, ci_data, pr_data)
+    finally:
+        client.close()
+    flow._write_atomic(path, json.dumps(result, separators=(",", ":"), ensure_ascii=False) + "\n")
+
+
+if __name__ == "__main__":
+    main()

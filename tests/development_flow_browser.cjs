@@ -74,8 +74,8 @@ async function run() {
       await page.locator("[data-overview-version]").selectOption("all");
       await page.locator("[data-overview-label]").selectOption("all");
       await page.locator('[data-slice-mode="label"]').click();
-      assert.ok(await page.locator(".flow-slice-matrix tbody tr").count() > 0);
-      await page.locator(".flow-slice-matrix tbody button").first().click();
+      assert.ok(await page.locator(".flow-slice-matrix .flow-slice-tile").count() > 0);
+      await page.locator(".flow-slice-matrix .flow-slice-tile").first().click();
       assert.ok(await page.locator(".flow-slice-facet").count() > 0);
       await page.locator('[data-slice-mode="condition"]').click();
       assert.ok(await page.locator(".flow-slice-composition").count() > 0);
@@ -167,6 +167,7 @@ async function run() {
       assert.deepEqual(errors, []);
       await context.close();
     }
+    await require("./flow_live_browser.cjs").verifyLive(browser, url, origin);
     const staticContext = await browser.newContext({ javaScriptEnabled: false });
     await staticContext.route("**/*", (route) =>
       new URL(route.request().url()).origin === origin ? route.continue() : route.abort());

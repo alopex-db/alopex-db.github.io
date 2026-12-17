@@ -2,89 +2,18 @@ name: Deploy MkDocs to GitHub Pages
 
 on:
   push:
-    branches:
-      - main
-  schedule:
-    - cron: '23 2 * * *'
+    branches: [main]
   workflow_dispatch:
-    inputs:
-      mode:
-        description: Development flow collection mode
-        required: true
-        default: collect
-        type: choice
-        options:
-          - collect
-          - backfill
-          - render-only
-      budget:
-        description: Max GitHub API requests for backfill
-        required: false
-        default: '500'
-        type: string
 
 permissions:
   contents: read
 
 concurrency:
-  group: pages-${{ github.event_name == 'push' && 'publish' || 'collect' }}
+  group: pages-publish
   cancel-in-progress: false
 
 jobs:
-  collect:
-    if: github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.mode != 'render-only')
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    steps:
-      - name: Checkout site repository
-        uses: actions/checkout@v4
-
-      - name: Checkout development flow data branch
-        uses: actions/checkout@v4
-        with:
-          ref: development-flow-data
-          path: .flow-data
-
-      - name: Setup Python
-        uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
-
-      - name: Collect or backfill development flow history
-        env:
-          GITHUB_TOKEN: ${{ secrets.FLOW_READ_TOKEN || github.token }}
-          FLOW_MODE: ${{ github.event_name == 'workflow_dispatch' && inputs.mode || 'collect' }}
-          FLOW_BUDGET: ${{ github.event_name == 'workflow_dispatch' && inputs.budget || '500' }}
-        run: |
-          if [ "$FLOW_MODE" = "backfill" ]; then
-            python scripts/development_flow.py backfill --data-dir .flow-data --budget "$FLOW_BUDGET"
-          else
-            python scripts/development_flow.py collect --data-dir .flow-data
-          fi
-
-      - name: Collect development flow cohorts
-        if: github.event_name == 'schedule' || inputs.mode == 'collect'
-        env:
-          GITHUB_TOKEN: ${{ secrets.FLOW_READ_TOKEN || github.token }}
-        run: python scripts/flow_slices.py --data-dir .flow-data
-
-      - name: Commit and push updated history to development-flow-data
-        run: |
-          cd .flow-data
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          for f in daily.jsonl observations.jsonl events.json improvement.json slice-context.json; do
-            [ -f "$f" ] && git add "$f"
-          done
-          if ! git diff --cached --quiet; then
-            git commit -m "chore(flow): update development flow history"
-            git push origin HEAD:refs/heads/development-flow-data
-          fi
-
   build:
-    needs: [collect]
-    if: always() && !cancelled() && needs.collect.result != 'cancelled'
     runs-on: ubuntu-latest
     outputs:
       pages_artifact: github-pages-${{ github.run_attempt }}
@@ -97,44 +26,28 @@ jobs:
         uses: actions/checkout@v4
         with:
           ref: main
-
-      - name: Checkout development flow data branch
+      - name: Checkout published historical snapshot
         uses: actions/checkout@v4
         with:
           ref: development-flow-data
           path: .flow-data
-
-      - name: Setup Python
-        uses: actions/setup-python@v5
+      - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-
-      - name: Cache pip
-        uses: actions/cache@v4
+      - uses: actions/cache@v4
         with:
           path: ~/.cache/pip
           key: ${{ runner.os }}-pip-${{ hashFiles('requirements.txt') }}
           restore-keys: |
             ${{ runner.os }}-pip-
-
       - name: Install dependencies
         run: pip install -r requirements.txt
-
-      - name: Verify content contracts and flow tooling
+      - name: Verify content contracts
         run: python -m unittest discover -s tests -p 'test_*.py'
-
-      - name: Collect review release context for the stored snapshot
-        env:
-          GITHUB_TOKEN: ${{ secrets.FLOW_READ_TOKEN || github.token }}
-        timeout-minutes: 5
-        run: python scripts/flow_review_context.py --data-dir .flow-data
-
-      - name: Render development flow page from stored history
+      - name: Render historical fallback
         run: python scripts/development_flow.py render --data-dir .flow-data --output docs/development/flow.md
-
       - name: Build site
         run: mkdocs build
-
       - name: Upload artifact
         uses: actions/upload-pages-artifact@v3
         with:

@@ -1,0 +1,7 @@
+{
+  "schema": "flow-intervention-targets-v1",
+  "issues": {
+    "965": ["effort"],
+    "1014": ["routing"]
+  }
+}

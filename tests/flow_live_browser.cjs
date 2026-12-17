@@ -1,0 +1,72 @@
+// Run against the built site served by development_flow_browser.cjs.
+const assert = require("node:assert/strict");
+
+async function verifyLive(browser, url, origin) {
+  const context = await browser.newContext({ viewport: { width: 1280, height: 850 }, locale: "en-US" });
+  const today = new Date().toISOString().slice(0, 10);
+  const day = n => new Date(Date.parse(today + "T00:00:00Z") + n * 86400000).toISOString().slice(0, 10);
+  const prs = {}, runs = {}, issues = {};
+  for (let i = 1; i <= 40; i++) {
+    prs[i] = { number: i, created: day(-i) + "T00:00:00Z", merged: day(-i) + "T03:00:00Z",
+      state: "closed", version: "0.8.18", issue_labels: ["bug"] };
+    runs[i] = { id: i, created: day(-i) + "T00:00:00Z", event: "pull_request", scope: "product",
+      status: "completed", conclusion: "success", facts: { minutes: 60, job_minutes: 60, wall: 20, wait: [2],
+        wait_unknown: 0, failed_groups: {} } };
+  }
+  issues[1] = { number: 1, state: "open", version: "0.8.18", labels: ["bug"] };
+  const data = {
+    ci: { runs, complete: true, through: new Date().toISOString() },
+    prs: { prs, issues, complete: { prs: true, issues: true }, through: new Date().toISOString(), gates: [] },
+    reviews: { reviews: {}, complete: true }, routing: { runs: {}, complete: true },
+    interventions: { events: [{ number: 966, title: "Reduce CI work", merged: day(-3) + "T12:00:00Z",
+      targets: ["effort"], issues: [{ number: 965, title: "CI admission", summary: "Reduce repeated work." }] }] },
+    dependencies: { history: [] }, resources: { history: [], artifact_complete: true, by_run: {} },
+    local: { records: [] }, owners: { runs: {} }, lifecycle: { prs: {}, issues: {}, complete: true }
+  };
+  let fail = false;
+  await context.route("**/*", async route => {
+    const u = new URL(route.request().url());
+    if (u.origin === origin) return route.continue();
+    if (u.hostname === "raw.githubusercontent.com" && u.pathname.includes("/live/v1/")) {
+      const name = u.pathname.split("/").pop().replace(".json", "");
+      if (fail && name === "ci") return route.abort();
+      return route.fulfill({ status: 200, contentType: "application/json", headers: { "access-control-allow-origin": "*" },
+        body: JSON.stringify({ schema: "flow-live-v1", stream: name, status: "ok",
+          last_success_at: new Date().toISOString(), data: data[name] }) });
+    }
+    return route.abort();
+  });
+  const page = await context.newPage(), errors = [];
+  page.on("pageerror", e => errors.push(e.message));
+  try {
+    await page.goto(url);
+    const live = page.locator("#flow-live");
+    await live.locator(".flow-live-card").first().waitFor();
+    assert.equal(await live.locator(".flow-live-card").count(), 4);
+    assert.equal(await page.locator("#flow-static").evaluate(n => !!n.closest("details")), true);
+    const plot = live.locator(".flow-live-card svg").first();
+    await plot.focus(); await page.keyboard.press("ArrowLeft");
+    assert.equal(await live.locator(".flow-live-inspect:visible").count(), 1);
+    await live.locator(".flow-live-marker").first().click();
+    const dialog = live.locator("dialog");
+    assert.equal(await dialog.isVisible(), true);
+    assert.equal(await dialog.getByRole("link", { name: "#965" }).count(), 1);
+    await dialog.getByRole("button", { name: "Close" }).click();
+    const timeOrigin = await page.evaluate(() => performance.timeOrigin);
+    Object.values(runs).forEach(r => { r.facts.minutes = 120; });
+    await live.locator(".flow-live-status > summary").click();
+    await live.getByRole("button", { name: "Refresh" }).click();
+    await live.locator(".flow-live-card").nth(1).getByText("2 h/run", { exact: true }).waitFor();
+    assert.equal(await page.evaluate(() => performance.timeOrigin), timeOrigin);
+    await page.getByRole("button", { name: "日本語" }).click();
+    await live.getByRole("heading", { name: "開発プロセスの改善度" }).waitFor();
+    fail = true;
+    await live.getByRole("button", { name: "再取得" }).click();
+    await live.getByText(/ci · 取得失敗/).waitFor();
+    assert.equal(await live.locator(".flow-live-card").count(), 4);
+    assert.deepEqual(errors, []);
+  } finally {
+    await context.close();
+  }
+}
+module.exports = { verifyLive };
