@@ -15,7 +15,7 @@ except ImportError:
 
 SCHEMA = "flow-slices-v1"
 REPO = "https://github.com/alopex-db/alopex"
-VERSION = re.compile(r"^v(\d+\.\d+(?:\.\d+)?(?:-[a-zA-Z0-9.-]+)?)$")
+VERSION = re.compile(r"^v(\d+\.\d+\.\d+(?:-(?:alpha|beta|rc)(?:[.-]\d+)?)?)$", re.I)
 LINK = re.compile(r"(?im)\b(?:(tracker|owned by|parent)\s*:\s*|(?:"
                   r"(closes?|fix(?:es)?|resolves?)\s+))#(\d+)\b")
 LIMIT = 40

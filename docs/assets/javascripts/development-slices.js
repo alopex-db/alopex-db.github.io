@@ -19,6 +19,7 @@
     incomplete: ["Windows with incomplete observations are withheld.", "取得不足の期間は比較を保留します。"],
     days: ["7-day pooled values · UTC", "7日プール集計 · UTC"],
     conditions: ["Condition", "条件"], p90: ["P90", "P90"], median: ["Median", "中央値"],
+    allVersions: ["Show all versions", "全対象版を表示"], compactVersions: ["Show active versions", "未完了のある版を表示"],
     pr: ["Merged PRs", "マージ PR"], runs: ["CI runs", "CI 実行"], builds: ["Allocated builds", "割当済み Build"]
   };
   function t(key) {
@@ -111,9 +112,13 @@
       });
       flush();
       const last = rows.findLastIndex(r => r[field] !== null);
-      if (last >= 0 && rows[last].upper !== null) s.append(svg("text", {
-        x: Math.min(383, x(last) + 5), y: Math.max(11, Math.min(117, y(rows[last][field]) + (field === "upper" ? -3 : 10)))
-      }, field === "upper" ? "P90" : t("median")));
+      if (last >= 0 && rows[last].upper !== null) {
+        const close = Math.abs(y(rows[last].upper) - y(rows[last].value)) < 15;
+        if (!close || field === "value") s.append(svg("text", {
+          x: Math.min(close ? 367 : 383, x(last) + 5),
+          y: Math.max(11, Math.min(117, y(rows[last][field]) + (field === "upper" ? -3 : 10)))
+        }, close ? "P50/P90" : field === "upper" ? "P90" : t("median")));
+      }
     });
     return s;
   }
@@ -131,7 +136,7 @@
       return b.localeCompare(a, undefined, { numeric: true });
     });
     const labels = Array.from(new Set(issues.flatMap(r => r.labels || []))).sort().concat(["none", "unlinked", "partialLink"]);
-    let mode = "version", selected = "all", condition = "event", focus = null;
+    let mode = "version", selected = "all", condition = "event", focus = null, allVersions = false;
     options(metric, ["merge", "effort", "wait", "failure"], "merge");
     function matches(r, group) {
       if (group.version && group.version !== "all" && version(r) !== group.version) return false;
@@ -226,14 +231,23 @@
       section.append(el("h3", t("open") + " · " + t("version") + " × " + t("labels")));
       const table = el("table"), head = el("tr");
       head.append(el("th", t("labels")));
-      versions.forEach(v => head.append(el("th", words[v] ? t(v) : v)));
+      const opened = issues.filter(r => r.state === "open");
+      const active = versions.filter(v => v !== "unknown" && v !== "conflict")
+        .map(v => [v, opened.filter(r => version(r) === v).length]).filter(([, n]) => n > 0)
+        .sort((a, b) => b[1] - a[1]).map(([v]) => v);
+      const visible = allVersions ? versions : Array.from(new Set(active.slice(0, 4).concat(
+        selected !== "all" ? [selected] : [], versions.filter(v => ["unknown", "conflict"].includes(v) &&
+          opened.some(r => version(r) === v)))));
+      visible.forEach(v => head.append(el("th", words[v] ? t(v) : v)));
       const thead = el("thead"); thead.append(head); table.append(thead);
-      const tbody = el("tbody"), opened = issues.filter(r => r.state === "open");
-      const max = Math.max(1, ...versions.flatMap(v => labels.map(l =>
+      const tbody = el("tbody");
+      const shownLabels = labels.filter(l => l !== "unlinked" && l !== "partialLink" && opened.some(r =>
+        visible.includes(version(r)) && (l === "none" ? !r.labels.length : r.labels.includes(l))));
+      const max = Math.max(1, ...visible.flatMap(v => shownLabels.map(l =>
         opened.filter(r => version(r) === v && (l === "none" ? !r.labels.length : r.labels.includes(l))).length)));
-      labels.forEach(l => {
+      shownLabels.forEach(l => {
         const row = el("tr"); row.append(el("th", words[l] ? t(l) : l));
-        versions.forEach(v => {
+        visible.forEach(v => {
           const n = opened.filter(r => version(r) === v && (l === "none" ? !r.labels.length : r.labels.includes(l))).length;
           const cell = el("td"), button = el("button", String(n));
           button.type = "button"; button.style.setProperty("--slice-intensity", String(n / max));
@@ -245,6 +259,11 @@
       });
       table.append(tbody); const scroll = el("div", undefined, "flow-slice-scroll");
       scroll.append(table); section.append(scroll, el("small", t("overlap")));
+      if (visible.length < versions.length || allVersions) {
+        const toggle = el("button", t(allVersions ? "compactVersions" : "allVersions"));
+        toggle.type = "button"; toggle.setAttribute("aria-expanded", String(allVersions));
+        toggle.addEventListener("click", () => { allVersions = !allVersions; update(); }); section.append(toggle);
+      }
       return section;
     }
     function labelComparison(items, unit) {
@@ -331,10 +350,16 @@
       const kind = metric.value, unit = ({ merge: "h", effort: "h/run", wait: "min", failure: "%" })[kind];
       let groups;
       if (mode === "version") {
-        const ranked = versions.filter(v => v !== "unknown" && v !== "conflict");
+        const source = kind === "merge" ? prs : runs, cutoff = dates[0];
+        const recent = source.filter(r => (kind === "merge" ? r.merged : r.created)?.slice(0, 10) >= cutoff);
+        const ranked = versions.filter(v => v !== "unknown" && v !== "conflict")
+          .map(v => [v, recent.filter(r => version(r) === v).length])
+          .filter(([, n]) => n > 0).sort((a, b) => b[1] - a[1]).map(([v]) => v)
+          .filter(v => series({ version: v }, kind).some(r => r.value !== null));
         groups = selected === "all" ? [["all", {}]].concat(ranked.slice(0, 3).map(v => [v, { version: v }])) :
           [[selected, { version: selected }]];
-        if (selected === "all") versions.filter(v => v === "unknown" || v === "conflict")
+        if (selected === "all") versions.filter(v => (v === "unknown" || v === "conflict") &&
+          series({ version: v }, kind).some(r => r.value !== null))
           .forEach(v => groups.push([v, { version: v }]));
       } else if (mode === "label") {
         const versionFilter = selected === "all" ? {} : { version: selected };
