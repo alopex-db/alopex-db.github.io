@@ -18,11 +18,12 @@ from urllib.parse import urlsplit
 from urllib.request import urlopen
 
 try:
-    from . import flow_improvement, flow_measurements, flow_review_context
+    from . import flow_improvement, flow_measurements, flow_review_context, flow_slices_view
 except ImportError:
     import flow_improvement
     import flow_measurements
     import flow_review_context
+    import flow_slices_view
 
 OWNER = "alopex-db"
 REPO = "alopex"
@@ -734,6 +735,25 @@ def load_improvement(data_dir=None):
     if path is None or not path.exists():
         path = Path(__file__).with_name("flow-improvement-seed.json")
     return json.loads(path.read_text(encoding="utf-8"))
+
+
+def load_slices(data_dir):
+    """Load the collected cohort snapshot, falling back to the reviewed seed."""
+    path = Path(data_dir) / "slice-context.json"
+    seeded = not path.exists()
+    if seeded:
+        path = Path(__file__).with_name("flow-slices-seed.json")
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+        if seeded:
+            review_seed = json.loads(Path(__file__).with_name("flow-review-seed.json").read_text(encoding="utf-8"))
+            for n, review in review_seed["reviews"].items():
+                if n in data["prs"]:
+                    data["prs"][n]["review"] = review
+            data["gates"] = review_seed["gates"]
+        return data
+    except (OSError, ValueError):
+        return None
 
 
 def load_review_context(data_dir):
@@ -2331,7 +2351,7 @@ def _review_and_failure_summary(daily_by_date, observations, review_context=None
     return lines
 
 
-def render_from_store(daily_by_date, observations, events, now=None, outcomes=None, review_context=None):
+def render_from_store(daily_by_date, observations, events, now=None, outcomes=None, review_context=None, slices=None):
     """Render docs/development/flow.md purely from persisted JSON/JSONL records."""
     dates = sorted(daily_by_date)
     latest_obs = observations[-1] if observations else None
@@ -2371,9 +2391,9 @@ def render_from_store(daily_by_date, observations, events, now=None, outcomes=No
         '<div class="flow-status-grid" markdown="1">',
         '<section class="flow-status-panel" markdown="1">',
         "",
-        *summary[:ci_start],
+        *([flow_slices_view.work_queue(slices)] if slices else summary[:ci_start]),
     ])
-    if latest_obs:
+    if latest_obs and not slices:
         lines.extend([
             '<details class="flow-definition"><summary>Open PR age at observation</summary>',
             f'<p>Median / P90 {open_age_str} hours · {open_7d} open at least 7 days.</p>',
@@ -2823,7 +2843,7 @@ def render_from_store(daily_by_date, observations, events, now=None, outcomes=No
             level = "h3" if len(match[1]) == 2 else "h4"
             label = match[2]
             lines[index] = f'<{level} id="{_slugify(label)}">{html.escape(label)}</{level}>'
-    lines[overview_index:overview_index] = flow_improvement.render(outcomes, daily_by_date, now)
+    lines[overview_index:overview_index] = flow_improvement.render(outcomes, daily_by_date, now, slices)
     # Place adjacent chart panels in a responsive grid. Other content keeps its
     # original order, including the event comparisons and source tables.
     panel_start = '<section class="flow-chart-panel" markdown="1">'
@@ -2858,6 +2878,7 @@ def render(now=None, fetch=get, data_dir=None):
             now=now,
             outcomes=load_improvement(data_dir),
             review_context=load_review_context(data_dir),
+            slices=load_slices(data_dir),
         )
     if now is None:
         now = datetime.now(UTC)
@@ -2903,7 +2924,7 @@ def main(argv=None):
             args.output.parent.mkdir(parents=True, exist_ok=True)
             args.output.write_text(
                 render_from_store(daily_by_date, load_observations(args.data_dir), events,
-                                  outcomes=load_improvement(args.data_dir)),
+                                  outcomes=load_improvement(args.data_dir), slices=load_slices(args.data_dir)),
                 encoding="utf-8",
             )
         print(f"Collected {len(snap['days'])} days through {snap['days'][-1]} ({len(events)} events).")

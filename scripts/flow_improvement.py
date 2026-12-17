@@ -7,10 +7,10 @@ from statistics import median
 
 try:
     from .flow_measurements import instant, REPO
-    from . import flow_outcome_grid
+    from . import flow_outcome_grid, flow_slices_view
 except ImportError:
     from flow_measurements import instant, REPO
-    import flow_outcome_grid
+    import flow_outcome_grid, flow_slices_view
 
 COLORS = ("var(--flow-series-1)", "var(--flow-series-2)", "var(--flow-series-3)")
 GIB = 1024 ** 3
@@ -206,6 +206,14 @@ def _latest_local(local, kind):
 def _local_goals(data):
     local = data.get("local") or []
     out = ['<section class="flow-impact-panel"><h3>' + bi("Build and storage", "ビルドと容量") + '</h3>']
+    if not local and not any(r.get("owners") for r in data.get("runs", [])):
+        out.append('<p class="flow-impact-pending">' + bi("Local evidence pending", "ローカル計測待ち") + '</p>')
+        out.append('<details><summary>' + bi("Required measurements", "必要な計測") + '</summary><ul>')
+        for number, en, ja in ((233, "Paired cold/warm profile", "cold/warm の対比較"),
+                               (234, "Owner build signatures", "owner のビルド署名"),
+                               (235, "Managed inventory before/after", "管理対象容量の前後")):
+            out.append('<li>' + bi(en, ja) + ' · ' + link(f"issues/{number}", f"#{number}") + '</li>')
+        return "".join(out) + '</ul></details></section>'
     profile = _latest_local(local, "profile")
     out.append('<h4>' + link("issues/233", "#233") + " · " + bi("Profile A/B", "プロファイル A/B") + '</h4>')
     if profile:
@@ -302,47 +310,69 @@ def _dependencies(data):
 
 
 def _interventions(data):
+    """Inspect one change at a time on a shared calendar axis."""
     all_runs = [r for r in data.get("runs", []) if r.get("created")]
     runs = [r for r in all_runs if r.get("scope") == "product"]
     events = data.get("interventions", [])[:8]
     out = ['<section id="flow-interventions" class="flow-impact-panel"><h3>' + bi("Changes and observed effects", "施策と観測された変化") + '</h3>']
     if not events:
-        out.append('<p>' + bi("No verified merged changes collected", "統合済み施策の収集待ち") + '</p>')
-    for event in events:
+        return "".join(out) + '<p>' + bi("No observed changes", "施策の観測なし") + '</p></section>'
+    def coverage(e):
+        day = instant(e["merged"]).date()
+        return min(sum(day - timedelta(days=14) <= instant(r["created"]).date() < day for r in runs),
+                   sum(day < instant(r["created"]).date() <= day + timedelta(days=14) for r in runs))
+    events = sorted(events, key=lambda e: (coverage(e), e["merged"]), reverse=True)
+    out.append('<label class="flow-event-picker">' + bi("Change", "施策") +
+               '<select data-flow-change-select hidden>')
+    for i, event in enumerate(events):
+        out.append(f'<option value="{i}">#{event["number"]} · ' + html.escape(event["title"]) + '</option>')
+    out.append('</select></label>')
+    for i, event in enumerate(events):
         day = instant(event["merged"]).date()
-        before = sorted((r for r in runs if instant(r["created"]).date() < day),
-                        key=lambda r: r["created"], reverse=True)[:20]
-        after = sorted((r for r in runs if instant(r["created"]).date() > day),
-                       key=lambda r: r["created"])[:20]
-        scope_complete = bool(before and after) and not any(
-            r.get("scope") == "unknown" and before[-1]["created"] <= r["created"] <= after[-1]["created"]
-            for r in all_runs)
-        overlap = sum(abs((instant(e["merged"]).date() - day).days) <= 7
+        start, end = day - timedelta(days=14), day + timedelta(days=14)
+        before = [r for r in runs if start <= instant(r["created"]).date() < day]
+        after = [r for r in runs if day < instant(r["created"]).date() <= end]
+        observed_days = [instant(r["created"]).date() for r in all_runs]
+        complete = (bool(before and after and observed_days) and min(observed_days) <= start and
+                    max(observed_days) >= end and "runs" not in data.get("errors", []) and not any(
+                    r.get("scope") == "unknown" and start <= instant(r["created"]).date() <= end
+                    for r in all_runs))
+        overlap = sum(abs((instant(e["merged"]).date() - day).days) <= 14
                       for e in data.get("interventions", []) if e["number"] != event["number"])
-        out.append('<article class="flow-impact-event"><h4>' + link(f"pull/{event['number']}", f"#{event['number']}") +
-                   ' · ' + html.escape(event["title"]) + '</h4><small>' + day.isoformat() +
-                   f' · {len(before)}/20 → {len(after)}/20 · ' +
-                   bi("Nearby changes", "近接施策") + f' {overlap}</small>')
-        for key, label, unit in (("wall", bi("CI wall", "CI 経過"), "min"),
-                                 ("job_minutes", bi("Job time", "ジョブ時間"), "min")):
+        out.append(f'<details class="flow-impact-event" data-flow-change="{i}"' + (' open' if i == 0 else '') +
+                   '><summary>' + link(f"pull/{event['number']}", f"#{event['number']}") +
+                   ' · ' + html.escape(event["title"]) + '</summary><small>' + day.isoformat() +
+                   f' · {start}–{day - timedelta(days=1)} (n={len(before)}) → '
+                   f'{day + timedelta(days=1)}–{end} (n={len(after)}) · ' + bi("Nearby changes", "近接施策") +
+                   f' {overlap}</small>')
+        dates = [(day + timedelta(days=n)).isoformat() for n in range(-14, 15)]
+        for key, label in (("wall", bi("Product CI wall", "製品 CI 経過")),
+                           ("job_minutes", bi("Product job time", "製品ジョブ時間"))):
             values = [[r[key] for r in group if r.get(key) is not None and
                        (key != "wall" or r.get("conclusion") == "success")] for group in (before, after)]
-            if scope_complete and len(before) == len(after) == 20 and all(len(v) == 20 for v in values):
+            daily = []
+            for d in dates:
+                sample = [r[key] for r in runs if r["created"][:10] == d and
+                          r.get(key) is not None and (key != "wall" or r.get("conclusion") == "success")]
+                daily.append(median(sample) if sample and d != day.isoformat() else None)
+            out.append('<div class="flow-impact-compare"><strong>' + label + '</strong>')
+            if any(v is not None for v in daily):
+                out.append(chart(dates, [("Median", daily)], "min",
+                                 markers=[(day.isoformat(), event["number"], event)]))
+            if complete and all(values):
                 a, b = map(median, values)
-                reduction = (a - b) / a * 100 if a else None
-                out.append('<div class="flow-impact-compare"><strong>' + label + ' · ' +
-                           (fmt(reduction, "%", True) if reduction is not None else "—") + '</strong>' +
-                           comparison_points(a, b, unit) + '</div>')
+                out.append(comparison_points(a, b, "min"))
             else:
-                out.append('<div class="flow-impact-compare"><span>' + label + '</span><span>' +
-                           bi("Incomplete comparison", "比較未確定") + f' · {len(values[0])}/{len(values[1])}</span></div>')
-        out.append('</article>')
+                out.append('<small>' + bi("Incomplete comparison", "比較未確定") +
+                           f' · n={len(values[0])} → {len(values[1])}</small>')
+            out.append('</div>')
+        out.append('</details>')
     out.append('<small>' + bi("Adjacent changes and workload can affect comparisons.",
                                "近接施策や変更内容の差が比較に影響します。") + '</small></section>')
     return "".join(out)
 
 
-def render(data, daily_by_date=None, now=None):
+def render(data, daily_by_date=None, now=None, slices=None):
     data = data or {}
     daily_by_date = daily_by_date or {}
     now = now or datetime.now(timezone.utc)
@@ -353,8 +383,12 @@ def render(data, daily_by_date=None, now=None):
     comparison = (previous_window(data.get("runs", []), today) or {}) if data.get("selection_complete") else {}
     out = ['<section id="process-outcomes" class="flow-impact"><h1>' +
            bi("Development process improvement", "開発プロセスの改善度") + '</h1>',
+           flow_slices_view.overview_controls() if slices else "",
            flow_outcome_grid.render(daily_by_date, days[:-1]),
-           '<details class="flow-product-ci"><summary>' + bi("Product PR CI measurements", "製品 PR の CI 計測") + '</summary>']
+           flow_slices_view.render(slices),
+           _interventions(data),
+           '<section id="ci-quality" class="flow-impact-panel"><h3>' +
+           bi("CI targets and verification quality", "CI の目標と検証品質") + '</h3>']
     out.append(_metric_panel(bi("Required CI wall time", "Required CI 経過時間"),
                              [w["median"] for w in windows], days, "min", (25, 35),
                              [w["p90"] for w in windows]))
@@ -371,14 +405,13 @@ def render(data, daily_by_date=None, now=None):
         a, b = comparison["job_minutes"]
         out.append('<small class="flow-measure-note">' + bi("Previous 20 vs latest 20", "前の20件と直近20件") +
                    ' · ' + (fmt((a - b) / a * 100, "%", True) if a else "—") + '</small>')
-    out.append('</details>')
     cache = data.get("cache")
     if cache:
-        out.append('<section class="flow-impact-panel"><h3>' + bi("Repository Actions cache", "リポジトリ Actions キャッシュ") +
-                   '</h3><strong>' + fmt(cache["bytes"] / GIB, "GiB") + '</strong><small>' +
-                   str(cache["count"]) + ' · ' + html.escape(cache["date"][:10]) + '</small>')
+        out.append('<div class="flow-ci-storage"><h4>' + bi("CI storage", "CI の保存量") + '</h4>' +
+                   '<strong>' + bi("Repository cache", "リポジトリ全体のキャッシュ") + '</strong> · ' +
+                   fmt(cache["bytes"] / GIB, "GiB") + ' · ' + html.escape(cache["date"][:10]))
         history = {r["date"][:10]: r["bytes"] / GIB for r in data.get("cache_history", [])}
-        if history:
+        if len(history) > 1:
             cache_days = sorted(history)
             out.append(chart(cache_days, [("Cache", [history[d] for d in cache_days])], "GiB"))
         artifact_values = []
@@ -388,22 +421,27 @@ def render(data, daily_by_date=None, now=None):
                           key=lambda r: r["created"], reverse=True)[:20]
             vals = [(r.get("retained_artifacts") or {}).get("bytes") for r in rows]
             artifact_values.append(median(vals) / GIB if len(vals) == 20 and all(v is not None for v in vals) else None)
-        out.append('<h4>' + bi("Retained artifacts per PR", "PR あたり保持中の成果物") + '</h4>' +
-                   chart(days, [("Median", artifact_values)], "GiB") + '</section>')
-    out.extend((_interventions(data), _local_goals(data), _dependencies(data)))
-    pairs = [r for r in data.get("local", []) if r.get("kind") == "ci-pair"]
-    out.append('<section class="flow-impact-panel"><h3>' + bi("Same-source CI comparison", "同一ソース CI 比較") +
-               '</h3><small>' + bi("Runner-time reduction target", "ランナー時間削減目標") + ' ≥ 30%</small>')
+        if any(v is not None for v in artifact_values):
+            out.append('<h4>' + bi("Retained artifacts per product PR", "製品 PR あたりの保持中成果物") + '</h4>' +
+                       chart(days, [("Median", artifact_values)], "GiB"))
+        out.append('</div>')
+    pairs = [r for r in data.get("local", []) if r.get("kind") == "ci-pair" and
+             all(v.get("artifact_id") and v.get("validation_scope") for side in ("baseline", "candidate")
+                 for v in (r.get(side) or {}).values()) and r.get("baseline") and r.get("candidate")]
+    out.append('<div class="flow-ci-pair"><h4>' + bi("CI verification configuration comparison", "CI 検証構成の比較") +
+               '</h4><small>' + bi("Runner time reduction target", "ランナー時間削減目標") + ' ≥ 30%</small>')
     if pairs:
         pair = max(pairs, key=lambda r: r["recorded_at"])
         a, b = (sum(w["job_minutes"] for w in pair[side].values()) for side in ("baseline", "candidate"))
         out.append(comparison_points(a, b, "min") + '<small>' +
                    (fmt((a - b) / a * 100, "%", True) if a else "—") + ' · ' +
+                   bi("Product commit", "製品コミット") + ' ' +
                    link("commit/" + pair["source_sha"], pair["source_sha"][:8]) + '</small>')
     else:
-        out.append('<p class="flow-impact-pending">' + bi("Matched workflow evidence pending",
-                                                           "対応するワークフローの比較証拠を待機") + '</p>')
-    out.append('</section>')
+        out.append('<small>' + bi("Matched baseline and candidate runs not yet measured",
+                                  "基準構成と候補構成の対応実行は未計測") + '</small>')
+    out.append('</div></section>')
+    out.extend((_local_goals(data), _dependencies(data)))
     out.append('<small>' + bi("Collected", "収集日時") + ' · ' + html.escape(data.get("collected_at") or "—"))
     if data.get("errors"):
         out.append(' · ' + bi("Some measurements are stale or incomplete", "一部の計測が古いか不完全です"))

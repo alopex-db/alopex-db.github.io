@@ -427,7 +427,7 @@ def public_local_record(value):
     return result
 
 
-def collect_local(fetch, head, previous):
+def collect_local(fetch, head, previous, download=None):
     """Only read explicitly published JSON under the public evidence directory."""
     try:
         listing = fetch(f"contents/{LOCAL_ROOT}?ref={head}")
@@ -444,7 +444,7 @@ def collect_local(fetch, head, previous):
         if item.get("size", 0) > 2_000_000:
             raise ValueError("Public evidence exceeds size limit")
         value = json.loads(file_text(fetch, f"{LOCAL_ROOT}/{item['name']}", head))
-        record = (verify_ci_pair(fetch, value) if value.get("kind") == "ci-pair"
+        record = (verify_ci_pair(fetch, value, download) if value.get("kind") == "ci-pair"
                   else public_local_record(value))
         comparison = fetch(f"compare/{record['source_sha']}...{head}")
         if comparison.get("status") not in ("ahead", "identical"):
@@ -454,8 +454,41 @@ def collect_local(fetch, head, previous):
     return sorted(records, key=lambda r: r["recorded_at"])
 
 
-def verify_ci_pair(fetch, value):
-    """Verify two complete, same-source workflow sets before comparing costs."""
+def checkout_evidence(fetch, download, row, run, source_sha, path):
+    """Verify an opt-in workflow's public checkout receipt artifact."""
+    artifact_id = row.get("checkout_artifact_id")
+    if not download or not isinstance(artifact_id, int):
+        raise ValueError("Checkout receipt unavailable")
+    artifact = fetch(f"actions/artifacts/{artifact_id}")
+    owner = artifact.get("workflow_run") or {}
+    if (artifact.get("expired") or owner.get("id") != run.get("id") or
+            not (artifact.get("name") or "").startswith("flow-checkout-")):
+        raise ValueError("Checkout artifact source mismatch")
+    data = download(artifact_id)
+    if len(data) > 1024 * 1024 or (artifact.get("digest") and
+            artifact["digest"] != "sha256:" + hashlib.sha256(data).hexdigest()):
+        raise ValueError("Invalid checkout artifact")
+    with zipfile.ZipFile(io.BytesIO(data)) as archive:
+        files = [f for f in archive.infolist() if f.filename == "checkout.json" and f.file_size <= 65536]
+        if len(files) != 1:
+            raise ValueError("Checkout receipt missing")
+        receipt = json.loads(archive.read(files[0]))
+    if (receipt.get("schema") != "flow-checkout-v1" or receipt.get("run_id") != run.get("id") or
+            receipt.get("attempt") != row.get("attempt") or receipt.get("checkout_sha") != source_sha or
+            receipt.get("workflow") != path or not valid_sha(receipt.get("workflow_sha")) or
+            not isinstance(receipt.get("validation_scope"), str) or
+            not DIGEST.fullmatch(receipt["validation_scope"])):
+        raise ValueError("Checkout receipt does not match the comparison")
+    # Confirm that the recorded workflow configuration exists at its identified revision.
+    config = fetch(f"contents/{path}?ref={receipt['workflow_sha']}")
+    if not isinstance(config, dict) or not config.get("sha"):
+        raise ValueError("Workflow configuration unavailable")
+    return {"artifact_id": artifact_id, "workflow_sha": receipt["workflow_sha"],
+            "validation_scope": receipt["validation_scope"]}
+
+
+def verify_ci_pair(fetch, value, download=None):
+    """Verify checkout and equivalent validation scopes before comparing costs."""
     if (value.get("schema") != LOCAL_SCHEMA or not valid_sha(value.get("source_sha"))
             or not isinstance(value.get("recorded_at"), str)):
         raise ValueError("Invalid CI comparison")
@@ -475,18 +508,22 @@ def verify_ci_pair(fetch, value):
             run = fetch(root)
             path = (run.get("path") or "").split("@")[0]
             if (run.get("id") != rid or run.get("run_attempt") != attempt or
-                    run.get("head_sha") != value["source_sha"] or run.get("status") != "completed" or
+                    run.get("status") != "completed" or
                     run.get("conclusion") != "success" or not path.startswith(".github/workflows/") or
                     path in workflows):
                 raise ValueError("Workflow evidence is not complete and source-bound")
+            proof = checkout_evidence(fetch, download, row, run, value["source_sha"], path)
             jobs = _pages(fetch, f"{root}/jobs", "jobs")
             _, cost, _ = job_totals(jobs, rid, attempt, value["source_sha"])
             if cost is None:
                 raise ValueError("Workflow job durations unavailable")
-            workflows[path] = {"run_id": rid, "attempt": attempt, "job_minutes": cost}
+            workflows[path] = {"run_id": rid, "attempt": attempt, "job_minutes": cost, **proof}
         result[side] = workflows
     if set(result["baseline"]) != set(result["candidate"]):
         raise ValueError("Workflow scopes differ")
+    if any(result["baseline"][p]["validation_scope"] != result["candidate"][p]["validation_scope"]
+           for p in result["baseline"]):
+        raise ValueError("Validation scopes differ")
     return {"schema": LOCAL_SCHEMA, "kind": "ci-pair", "source_sha": value["source_sha"],
             "recorded_at": value["recorded_at"], **result}
 
@@ -572,7 +609,7 @@ def collect(fetch, previous=None, now=None, download=None):
                                         r["scope"] == "unknown" for r in fresh[:first_twenty]))
     for key, action in (
         ("dependencies", lambda: collect_dependencies(LimitedFetch(fetch, 120), result["dependencies"], head)),
-        ("local", lambda: collect_local(LimitedFetch(fetch, 120), head, result["local"])),
+        ("local", lambda: collect_local(LimitedFetch(fetch, 120), head, result["local"], download)),
         ("interventions", lambda: collect_interventions(LimitedFetch(fetch, 120), result["interventions"], now)),
     ):
         try:

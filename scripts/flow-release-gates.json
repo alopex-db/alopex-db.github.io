@@ -1,0 +1,11 @@
+{
+  "schema": "flow-release-gates-v1",
+  "gates": [
+    {
+      "tracker": 915,
+      "version": "0.8.18",
+      "required": [431, 682, 684, 686, 892, 712, 690, 722, 820, 921, 916, 922],
+      "evidence": "2026-12-13"
+    }
+  ]
+}

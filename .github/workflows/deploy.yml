@@ -63,12 +63,18 @@ jobs:
             python scripts/development_flow.py collect --data-dir .flow-data
           fi
 
+      - name: Collect development flow cohorts
+        if: github.event_name == 'schedule' || inputs.mode == 'collect'
+        env:
+          GITHUB_TOKEN: ${{ secrets.FLOW_READ_TOKEN || github.token }}
+        run: python scripts/flow_slices.py --data-dir .flow-data
+
       - name: Commit and push updated history to development-flow-data
         run: |
           cd .flow-data
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          for f in daily.jsonl observations.jsonl events.json improvement.json; do
+          for f in daily.jsonl observations.jsonl events.json improvement.json slice-context.json; do
             [ -f "$f" ] && git add "$f"
           done
           if ! git diff --cached --quiet; then
