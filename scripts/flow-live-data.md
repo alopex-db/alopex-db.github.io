@@ -16,7 +16,7 @@ are independent and staggered in UTC. GitHub Actions schedules can be delayed.
 | ci | 15 min | CI runs, attempts, jobs and allocated build waits |
 | prs | 30 min | PRs, issues, explicit links and release gates |
 | reviews | 30 min | Active review requests and submitted human reviews |
-| routing | 1 hour | Main pushes, before/after, workflow contract and jobs |
+| routing | 1 hour | Main pushes, workflow contract, validated domains and jobs |
 | interventions | 1 hour | Merged process changes and related issue context |
 | dependencies | 3 hours | Cargo.lock and deny.toml at the same SHA |
 | lifecycle | 3 hours | PR and issue timeline events |
@@ -47,10 +47,12 @@ The product PR CI target uses the latest 20 classified product runs and checks
 whether scope or success is missing. The paired configuration target requires
 the same source SHA and matching validation scope. The routing contract binds
 expected process jobs to a specific workflow blob and validated domain declaration.
-When the contract changes or push before/after evidence is unavailable, scope
-remains unknown. Update flow-routing-contract.json only after reviewing the
-corresponding workflow and classifier. The configured blob is from the product
-repository's ci.yml at the time of review.
+The scope job validates the source commit's Verification-Domains trailer against
+the actual changed paths. The collector checks the successful scope job and pins
+both the workflow and selector blobs before using that declaration. A missing
+public push event leaves the before SHA unknown, while the validated domain can
+still be observed. Unknown workflow or selector versions remain unclassified.
+Update flow-routing-contract.json only after reviewing both source files.
 
 Intervention targets are maintained in flow-intervention-targets.json. A referenced
 issue connects a merged change to its intended measure. Markers open issue context
