@@ -6,6 +6,13 @@ from scripts import development_flow, flow_slices as slices, flow_slices_view as
 
 
 class CohortTests(unittest.TestCase):
+    def test_roadmap_milestones_are_not_release_versions(self):
+        self.assertEqual(slices.version({"title": "v0.8.18"}), "0.8.18")
+        self.assertEqual(slices.version({"title": "v1.0.0-rc.1"}), "1.0.0-rc.1")
+        self.assertIsNone(slices.version({"title": "v1.6-Cluster-Integration"}))
+        self.assertIsNone(slices.version({"title": "v1.0-SQL"}))
+        self.assertIsNone(slices.version({"title": "v2.0"}))
+
     def test_real_snapshot_preserves_target_and_link_evidence(self):
         data = development_flow.load_slices(Path("missing-flow-data"))
         self.assertEqual(data["issues"]["500"]["version"], "0.9.0")
@@ -15,6 +22,8 @@ class CohortTests(unittest.TestCase):
         self.assertEqual(set(data["issues"]["820"]["labels"]),
                          {"bug", "registry:snapshot", "registry:priority-high"})
         self.assertTrue(data["gates"][0]["verified"])
+        self.assertFalse(any("-Cluster-Integration" in (r.get("version") or "")
+                             for r in data["issues"].values()))
         self.assertEqual(data["prs"]["547"]["review"]["state"], "unrequested")
 
     def test_attribution_does_not_inherit_ordinary_references(self):

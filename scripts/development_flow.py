@@ -745,6 +745,22 @@ def load_slices(data_dir):
         path = Path(__file__).with_name("flow-slices-seed.json")
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
+        # Older snapshots can contain roadmap milestone names such as
+        # v1.6-Cluster-Integration. They are not release versions.
+        for collection in ("issues", "prs", "runs"):
+            for row in (data.get(collection) or {}).values():
+                v = row.get("version")
+                if v and not re.fullmatch(r"\d+\.\d+\.\d+(?:-(?:alpha|beta|rc)(?:[.-]\d+)?)?", v, re.I):
+                    row["version"] = None
+                    if collection != "issues":
+                        row["version_status"] = "unknown"
+        for run in (data.get("runs") or {}).values():
+            pr = (data.get("prs") or {}).get(str(run.get("pr"))) or {}
+            run.setdefault("link_status", pr.get("link_status") or
+                           ("linked" if pr.get("linked_complete") else "partial" if pr.get("links") else "unlinked"))
+        for pr in (data.get("prs") or {}).values():
+            pr.setdefault("link_status", "linked" if pr.get("linked_complete") else
+                          "partial" if pr.get("links") else "unlinked")
         if seeded:
             review_seed = json.loads(Path(__file__).with_name("flow-review-seed.json").read_text(encoding="utf-8"))
             for n, review in review_seed["reviews"].items():
