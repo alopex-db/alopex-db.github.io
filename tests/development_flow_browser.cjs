@@ -39,7 +39,7 @@ async function run() {
       page.on("pageerror", (error) => errors.push(error.message));
       await page.goto(url);
       await page.locator("html.flow-js").waitFor();
-      assert.equal(await page.getByRole("heading", { name: "Current review queue" }).count(), 1);
+      assert.equal(await page.getByRole("heading", { name: "Work to inspect" }).count(), 1);
       assert.equal(await page.getByRole("heading", { name: "Recent CI failures" }).count(), 1);
       assert.equal(await page.getByRole("heading", { name: "Development process improvement" }).count(), 1);
       const lead = page.locator(".flow-outcome-overview");
