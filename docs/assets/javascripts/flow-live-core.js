@@ -1,0 +1,133 @@
+// Calendar-aligned calculations for the live development dashboard.
+(function (root, factory) {
+  const api = factory();
+  if (typeof module === "object" && module.exports) module.exports = api;
+  else root.FlowLiveCore = api;
+})(typeof globalThis !== "undefined" ? globalThis : this, function () {
+  "use strict";
+  const day = (date, offset = 0) => {
+    const d = new Date(date.slice(0, 10) + "T00:00:00Z");
+    d.setUTCDate(d.getUTCDate() + offset);
+    return d.toISOString().slice(0, 10);
+  };
+  const valid = v => typeof v === "number" && Number.isFinite(v) && v >= 0;
+  function median(a) {
+    if (!a.length) return null;
+    const b = a.slice().sort((x, y) => x - y), i = Math.floor(b.length / 2);
+    return b.length % 2 ? b[i] : (b[i - 1] + b[i]) / 2;
+  }
+  function p90(a) {
+    return a.length ? a.slice().sort((x, y) => x - y)[Math.ceil(a.length * .9) - 1] : null;
+  }
+  function envelope(e, name) {
+    return !!e && e.schema === "flow-live-v1" && e.stream === name &&
+      ["ok", "partial", "error"].includes(e.status) && e.data && typeof e.data === "object" &&
+      (!e.last_success_at || Number.isFinite(Date.parse(e.last_success_at)));
+  }
+  function join(streams, now) {
+    const p = streams.prs?.data || {}, c = streams.ci?.data || {}, r = streams.reviews?.data || {};
+    const prs = {}, runs = {};
+    Object.entries(p.prs || {}).forEach(([id, pr]) => {
+      prs[id] = { ...pr, review: r.reviews?.[id] || null };
+    });
+    const bySha = new Map();
+    Object.values(prs).forEach(pr => {
+      [pr.head, pr.merge_sha].filter(Boolean).forEach(sha => {
+        if (!bySha.has(sha)) bySha.set(sha, new Set());
+        bySha.get(sha).add(pr.number);
+      });
+    });
+    Object.entries(c.runs || {}).forEach(([id, run]) => {
+      const matches = bySha.get(run.sha), number = run.pr || (matches?.size === 1 ? [...matches][0] : null);
+      const pr = prs[number] || {};
+      runs[id] = { ...run, pr: number, base: run.base || pr.base, version: pr.version,
+        version_status: pr.version_status || "unknown", issue_labels: pr.issue_labels || [],
+        linked_complete: !!pr.linked_complete, link_status: pr.link_status || "unlinked" };
+    });
+    return { schema: "flow-slices-v1", observed_at: now, prs, issues: p.issues || {}, runs,
+      gates: p.gates || [], complete: { prs: p.complete?.prs === true && p.complete?.issues === true,
+        runs: c.complete === true }, through: { prs: p.through, runs: c.through }, errors: [] };
+  }
+  // Samples are grouped by their event day, with missing inventories kept as gaps.
+  function windowValue(kind, context, start, end) {
+    const inventory = kind === "merge" ? context.complete.prs : context.complete.runs;
+    const through = kind === "merge" ? context.through?.prs : context.through?.runs;
+    if (!inventory || !through || end >= through.slice(0, 10))
+      return { value: null, upper: null, n: null, eligible: null, covered: null, complete: false };
+    let samples = [], total = 0, amount = 0, eligible = 0, covered = 0, missing = false;
+    if (kind === "merge") {
+      Object.values(context.prs).forEach(pr => {
+        const d = pr.merged?.slice(0, 10);
+        if (!d || d < start || d > end) return;
+        eligible++;
+        const hours = (Date.parse(pr.merged) - Date.parse(pr.created)) / 3600000;
+        if (valid(hours)) { samples.push(hours); covered++; } else missing = true;
+      });
+    } else {
+      Object.values(context.runs).forEach(run => {
+        const d = run.created?.slice(0, 10);
+        if (!d || d < start || d > end) return;
+        eligible++;
+        if (run.status !== "completed") { missing = true; return; }
+        if (kind === "failure") {
+          if (["success", "failure", "timed_out", "startup_failure"].includes(run.conclusion)) {
+            total++; covered++; if (run.conclusion !== "success") amount++;
+          } else if (["cancelled", "skipped", "neutral", "action_required", "stale"].includes(run.conclusion)) covered++;
+          else missing = true;
+        } else if (!run.facts) missing = true;
+        else if (kind === "effort") {
+          if (!valid(run.facts.minutes)) missing = true;
+          else { total++; amount += run.facts.minutes / 60; covered++; }
+        } else {
+          const os = context.runner && context.runner !== "all" ? run.facts.wait_by_os?.[context.runner] : null;
+          const values = context.runner && context.runner !== "all" ? os?.values : run.facts.wait;
+          const unknown = context.runner && context.runner !== "all" ? os?.unknown : run.facts.wait_unknown;
+          if (!Array.isArray(values) || !values.every(valid) || unknown == null) { missing = true; return; }
+          samples.push(...values);
+          if (unknown) missing = true; else covered++;
+        }
+      });
+    }
+    const n = kind === "merge" || kind === "wait" ? samples.length : total;
+    const value = !n ? null : kind === "failure" ? 100 * amount / total :
+      kind === "effort" ? amount / total : median(samples);
+    return { value, upper: kind === "merge" || kind === "wait" ? p90(samples) : null,
+      n, eligible, covered, complete: !missing };
+  }
+  function series(kind, context, today, count = 30, mode = "rolling") {
+    const all = [];
+    for (let i = -count - 1; i <= -1; i++) {
+      const date = day(today, i), value = windowValue(kind, context, day(date, mode === "daily" ? 0 : -6), date);
+      const prev = all[all.length - 1], earlier = all[all.length - 2];
+      const delta = value.complete && prev?.complete && value.value !== null && prev.value !== null ?
+        prev.value - value.value : null;
+      const accel = delta !== null && earlier?.complete && earlier.value !== null ?
+        delta - (earlier.value - prev.value) : null;
+      all.push({ date, ...value, delta, accel, daily: windowValue(kind, context, date, date) });
+    }
+    const rows = all.slice(-count), last = rows[rows.length - 1];
+    const prior = mode === "daily" ? windowValue(kind, context, day(today, -2), day(today, -2)) :
+      windowValue(kind, context, day(today, -14), day(today, -8));
+    const improvement = last.complete && prior.complete && last.value !== null && prior.value !== null ?
+      (kind === "failure" ? prior.value - last.value :
+        prior.value > 0 ? 100 * (prior.value - last.value) / prior.value : null) : null;
+    return { rows, last, prior, improvement };
+  }
+  function ciTarget(runs, end, complete) {
+    const ordered = Object.values(runs).filter(r => r.created && r.created.slice(0, 10) <= end &&
+      r.event === "pull_request").sort((a, b) => b.created.localeCompare(a.created) || b.id - a.id);
+    const chosen = [];
+    let unknown = !complete;
+    for (const r of ordered) {
+      if (!r.scope || r.scope === "unknown") { unknown = true; continue; }
+      if (r.scope === "product") chosen.push(r);
+      if (chosen.length === 20) break;
+    }
+    const walls = chosen.filter(r => r.conclusion === "success" && valid(r.facts?.wall)).map(r => r.facts.wall);
+    const costs = chosen.filter(r => valid(r.facts?.job_minutes)).map(r => r.facts.job_minutes);
+    const verified = !unknown && chosen.length === 20 && walls.length === 20;
+    return { n: chosen.length, success: walls.length, median: median(walls), p90: p90(walls),
+      cost: median(costs), cost_n: costs.length, verified };
+  }
+  return { day, valid, median, p90, envelope, join, windowValue, series, ciTarget };
+});

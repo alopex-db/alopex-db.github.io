@@ -1,0 +1,49 @@
+name: Backfill historical development flow
+
+on:
+  workflow_dispatch:
+    inputs:
+      budget:
+        description: Maximum GitHub API requests
+        required: true
+        default: '500'
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: flow-history-backfill
+  cancel-in-progress: false
+
+jobs:
+  backfill:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          ref: development-flow-data
+          path: .flow-data
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Backfill legacy history
+        env:
+          GITHUB_TOKEN: ${{ secrets.FLOW_READ_TOKEN || github.token }}
+          FLOW_BUDGET: ${{ inputs.budget }}
+        run: python scripts/development_flow.py backfill --data-dir .flow-data --budget "$FLOW_BUDGET"
+      - name: Publish historical records
+        working-directory: .flow-data
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          for f in daily.jsonl observations.jsonl events.json improvement.json slice-context.json; do
+            if [ -f "$f" ]; then git add -- "$f"; fi
+          done
+          if ! git diff --cached --quiet; then
+            git commit -m "chore(flow): backfill historical records"
+            git fetch origin development-flow-data
+            git rebase FETCH_HEAD
+            git push origin HEAD:refs/heads/development-flow-data
+          fi

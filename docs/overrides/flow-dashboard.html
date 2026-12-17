@@ -9,6 +9,9 @@
   <script defer src="{{ 'assets/javascripts/development-flow-i18n.js' | url }}"></script>
   <script defer src="{{ 'assets/javascripts/development-improvement.js' | url }}?v=2"></script>
   <script defer src="{{ 'assets/javascripts/development-slices.js' | url }}"></script>
+  <link rel="stylesheet" href="{{ 'assets/stylesheets/flow-live.css' | url }}">
+  <script defer src="{{ 'assets/javascripts/flow-live-core.js' | url }}"></script>
+  <script defer src="{{ 'assets/javascripts/flow-live.js' | url }}"></script>
 {% endblock %}
 
 {% block announce %}{% endblock %}
@@ -37,7 +40,8 @@
       </div>
     </nav>
     <article class="flow-dashboard-content md-typeset">
-      {{ page.content }}
+      <div id="flow-live" hidden></div>
+      <div id="flow-static">{{ page.content }}</div>
     </article>
   </div>
 {% endblock %}

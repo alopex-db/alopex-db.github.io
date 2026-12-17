@@ -1,0 +1,103 @@
+name: Collect development dashboard data
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - scripts/flow_live_collect.py
+      - scripts/flow_live_plan.py
+      - scripts/flow-intervention-targets.json
+      - scripts/flow-routing-contract.json
+      - scripts/flow_measurements.py
+      - scripts/flow_slices.py
+      - .github/workflows/flow-live-data.yml
+  schedule:
+    - cron: '7,22,37,52 * * * *'
+    - cron: '11,41 * * * *'
+    - cron: '13,43 * * * *'
+    - cron: '17 * * * *'
+    - cron: '29 * * * *'
+    - cron: '37 */3 * * *'
+    - cron: '47 */6 * * *'
+    - cron: '53 */6 * * *'
+    - cron: '23 */2 * * *'
+    - cron: '31 */3 * * *'
+  workflow_dispatch:
+    inputs:
+      stream:
+        description: Data stream to collect
+        type: choice
+        default: all
+        options: [all, ci, prs, reviews, routing, interventions, dependencies, resources, local, owners, lifecycle]
+  repository_dispatch:
+    types: [flow-source-updated]
+
+permissions:
+  contents: read
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.plan.outputs.matrix }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - id: plan
+        env:
+          FLOW_SCHEDULE: ${{ github.event.schedule }}
+          FLOW_STREAM: ${{ inputs.stream || github.event.client_payload.stream || 'all' }}
+        run: python scripts/flow_live_plan.py
+
+  collect:
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 55
+    permissions:
+      contents: write
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    concurrency:
+      group: flow-live-${{ matrix.stream }}
+      cancel-in-progress: false
+    steps:
+      - name: Checkout collector
+        uses: actions/checkout@v4
+      - name: Checkout data branch
+        uses: actions/checkout@v4
+        with:
+          ref: development-flow-data
+          path: .flow-data
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Collect one stream
+        env:
+          GITHUB_TOKEN: ${{ secrets.FLOW_READ_TOKEN || github.token }}
+          FLOW_STREAM: ${{ matrix.stream }}
+        run: python scripts/flow_live_collect.py --stream "$FLOW_STREAM" --data-dir .flow-data/live/v1
+      - name: Publish stream without rebuilding the site
+        env:
+          FLOW_STREAM: ${{ matrix.stream }}
+        working-directory: .flow-data
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -- "live/v1/$FLOW_STREAM.json"
+          if ! git diff --cached --quiet; then
+            git commit -m "chore(flow): update $FLOW_STREAM data"
+            for attempt in 1 2 3 4 5; do
+              git fetch origin development-flow-data
+              git rebase FETCH_HEAD
+              if git push origin HEAD:refs/heads/development-flow-data; then exit 0; fi
+              sleep "$((attempt * 2))"
+            done
+            exit 1
+          fi
+      - name: Report collection failure
+        env:
+          FLOW_STREAM: ${{ matrix.stream }}
+        run: python scripts/flow_live_collect.py --stream "$FLOW_STREAM" --data-dir .flow-data/live/v1 --check
