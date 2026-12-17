@@ -63,7 +63,7 @@ async function verifyLive(browser, url, origin) {
     assert.equal(await dialog.locator(".flow-live-issue-summary[open]").count(), 1);
     await dialog.getByRole("button", { name: "Close" }).click();
     const timeOrigin = await page.evaluate(() => performance.timeOrigin);
-    Object.values(runs).forEach(r => { r.facts.minutes = 120; });
+    Object.values(runs).forEach(r => { r.facts.job_minutes = 120; });
     await live.getByRole("button", { name: "Refresh" }).click();
     await live.locator(".flow-live-card").nth(1).getByText("2 h/run", { exact: true }).waitFor();
     assert.equal(await page.evaluate(() => performance.timeOrigin), timeOrigin);

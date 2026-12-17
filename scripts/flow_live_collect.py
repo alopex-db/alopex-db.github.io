@@ -66,6 +66,7 @@ def ci_facts(fetch, run, now):
               for j in jobs if j.get("name") == "Change scope" and
               j.get("conclusion") == "success" and j.get("completed_at")}
     minutes, waits, unknown, cancelled = 0.0, [], 0, 0
+    steps_complete = True
     wait_by_os = {os: {"values": [], "unknown": 0, "cancelled": 0} for os in ("ubuntu", "macos", "windows")}
     job_minutes, job_complete = 0.0, True
     wall = None
@@ -92,10 +93,12 @@ def ci_facts(fetch, run, now):
             seconds = (flow.instant(max(s["completed_at"] for s in steps)) -
                        flow.instant(min(s["started_at"] for s in steps))).total_seconds()
             if seconds < 0:
-                return None
-            minutes += seconds / 60
+                steps_complete = False
+            else:
+                minutes += seconds / 60
         elif conclusion != "cancelled":
-            return None
+            # A job can have valid execution timestamps without step details.
+            steps_complete = False
         if name in flow.BUILD_LABELS:
             os = next(k for k in wait_by_os if k in name)
             wait = flow.build_wait(job, scopes.get(job.get("run_attempt", 1)), now)
@@ -108,8 +111,9 @@ def ci_facts(fetch, run, now):
             else:
                 unknown += 1
                 wait_by_os[os]["unknown"] += 1
-    return {"minutes": round(minutes, 4), "job_minutes": round(job_minutes, 3) if job_complete else None,
-            "wait": waits, "wait_by_os": wait_by_os, "wait_unknown": unknown,
+    return {"minutes": round(minutes, 4) if steps_complete else None,
+            "job_minutes": round(job_minutes, 3) if job_complete else None,
+            "wait": waits, "wait_by_os": wait_by_os, "wait_unknown": unknown, "failed_groups_version": 2,
             "wait_cancelled": cancelled, "wall": wall, "failed_groups": groups}
 
 
@@ -128,7 +132,10 @@ def collect_ci(fetch, old, now, budget=100):
         same = cached.get("sha") == sha and cached.get("attempt") == attempt
         scope = cached.get("scope", "unknown") if same else "unknown"
         facts = cached.get("facts") if same and cached.get("status") == "completed" else None
+        recent = (run.get("created_at") or "") >= stamp(now - timedelta(days=8))
         needs_detail = not facts or any(k not in facts for k in ("failed_groups", "job_minutes", "wait_by_os"))
+        needs_detail |= bool(facts and facts.get("job_minutes") is None)
+        needs_detail |= bool(recent and facts and facts.get("failed_groups_version") != 2)
         prs = [p for p in run.get("pull_requests") or [] if isinstance(p.get("number"), int)]
         pr = prs[0] if len(prs) == 1 else {}
         def due(key):
@@ -162,8 +169,11 @@ def collect_ci(fetch, old, now, budget=100):
     if not full:
         runs = {**previous, **runs}
     missing = sum(r["status"] == "completed" and r.get("facts") is None for r in runs.values())
+    missing_job_time = sum(r["status"] == "completed" and
+                           (r.get("facts") or {}).get("job_minutes") is None for r in runs.values())
     unknown = sum(r.get("event") == "pull_request" and r.get("scope") == "unknown" for r in runs.values())
-    return {"runs": runs, "complete": full, "coverage": {"facts": missing == 0, "scope": unknown == 0},
+    return {"runs": runs, "complete": full, "coverage": {"facts": missing == 0, "job_time": missing_job_time == 0,
+                                                        "scope": unknown == 0},
             "missing_facts": missing, "unknown_scope": unknown, "through": stamp(now)}
 
 
@@ -254,8 +264,12 @@ def collect_interventions(fetch, old, now):
                              "url": f"https://github.com/alopex-db/alopex/issues/{number}"})
         item["issues"] = refs
         matched = [n for n in event.get("references", []) if str(n) in targets]
-        item["targets"] = sorted({t for n in matched for t in targets[str(n)]
-                                  if t in ("merge", "effort", "wait", "failure", "routing")})
+        confirmed = {t for n in matched for t in targets[str(n)]
+                     if t in ("merge", "effort", "wait", "failure", "routing")}
+        confirmed.update(t for t in item.get("declared_targets") or []
+                         if t in ("merge", "effort", "wait", "failure", "routing"))
+        item["targets"] = sorted(confirmed or set(item.get("suggested_targets") or []))
+        item["target_basis"] = "declared" if confirmed else "candidate"
         item["target_issues"] = matched
         output.append(item)
     return {"events": output, "through": stamp(now)}

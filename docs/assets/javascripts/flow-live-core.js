@@ -44,7 +44,10 @@
         version_status: pr.version_status || "unknown", issue_labels: pr.issue_labels || [],
         linked_complete: !!pr.linked_complete, link_status: pr.link_status || "unlinked" };
     });
-    return { schema: "flow-slices-v1", observed_at: now, prs, issues: p.issues || {}, runs,
+    const sourceTimes = Object.fromEntries(["prs", "ci"].map(name => [name, {
+      through: streams[name]?.data?.through || null, status: streams[name]?.status || "unknown"
+    }]));
+    return { schema: "flow-slices-v1", observed_at: now, source_times: sourceTimes, prs, issues: p.issues || {}, runs,
       gates: p.gates || [], complete: { prs: p.complete?.prs === true && p.complete?.issues === true,
         runs: c.complete === true }, through: { prs: p.through, runs: c.through }, errors: [] };
   }
@@ -76,8 +79,9 @@
           else missing = true;
         } else if (!run.facts) missing = true;
         else if (kind === "effort") {
-          if (!valid(run.facts.minutes)) missing = true;
-          else { total++; amount += run.facts.minutes / 60; covered++; }
+          // Step spans omit setup and can differ from job execution time.
+          if (!valid(run.facts.job_minutes)) missing = true;
+          else { total++; amount += run.facts.job_minutes / 60; covered++; }
         } else {
           const os = context.runner && context.runner !== "all" ? run.facts.wait_by_os?.[context.runner] : null;
           const values = context.runner && context.runner !== "all" ? os?.values : run.facts.wait;
@@ -119,15 +123,41 @@
     const chosen = [];
     let unknown = !complete;
     for (const r of ordered) {
-      if (!r.scope || r.scope === "unknown") { unknown = true; continue; }
+      if (!["product", "process"].includes(r.scope)) { unknown = true; continue; }
       if (r.scope === "product") chosen.push(r);
       if (chosen.length === 20) break;
     }
-    const walls = chosen.filter(r => r.conclusion === "success" && valid(r.facts?.wall)).map(r => r.facts.wall);
+    const walls = chosen.filter(r => r.status === "completed" && (r.attempt || 1) === 1 &&
+      r.conclusion === "success" && valid(r.facts?.wall)).map(r => r.facts.wall);
     const costs = chosen.filter(r => valid(r.facts?.job_minutes)).map(r => r.facts.job_minutes);
     const verified = !unknown && chosen.length === 20 && walls.length === 20;
     return { n: chosen.length, success: walls.length, median: median(walls), p90: p90(walls),
-      cost: median(costs), cost_n: costs.length, verified };
+      cost: median(costs), cost_n: costs.length, verified, unknown };
   }
-  return { day, valid, median, p90, envelope, join, windowValue, series, ciTarget };
+  function effortMix(runs, start, end) {
+    const mix = { product: 0, process: 0, push: 0, other: 0, unknown: 0, cancelled: 0, total: 0 };
+    Object.values(runs).forEach(r => {
+      if (!r.created || r.created.slice(0, 10) < start || r.created.slice(0, 10) > end) return;
+      mix.total++;
+      const k = r.event === "push" ? "push" : r.event !== "pull_request" ? "other" :
+        ["product", "process"].includes(r.scope) ? r.scope : "unknown";
+      mix[k]++;
+      if (r.conclusion === "cancelled") mix.cancelled++;
+    });
+    return mix;
+  }
+  // Only changes explicitly tied to the same target issue and close in time are grouped.
+  function interventionGroups(events) {
+    const groups = [];
+    events.filter(e => e.merged && Number.isFinite(Number(e.number))).slice()
+      .sort((a, b) => a.merged.localeCompare(b.merged)).forEach(e => {
+        const ids = new Set(e.target_issues || []);
+        const group = groups.find(g => ids.size && g.ids.some(id => ids.has(id)) &&
+          Date.parse(e.merged) - Date.parse(g.first) <= 3 * 86400000);
+        if (group) { group.events.push(e); group.last = e.merged; }
+        else groups.push({ first: e.merged, last: e.merged, ids: [...ids], events: [e] });
+      });
+    return groups;
+  }
+  return { day, valid, median, p90, envelope, join, windowValue, series, ciTarget, effortMix, interventionGroups };
 });

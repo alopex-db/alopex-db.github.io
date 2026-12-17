@@ -301,7 +301,8 @@ def collect_interventions(fetch, previous, now):
             sha = pr.get("merge_commit_sha")
             if not valid_sha(sha):
                 continue
-            if number in known and known[number].get("sha") == sha:
+            if (number in known and known[number].get("sha") == sha and "suggested_targets" in known[number]
+                    and known[number].get("updated") == pr.get("updated_at")):
                 continue
             if inspected >= 80:
                 break
@@ -322,8 +323,20 @@ def collect_interventions(fetch, previous, now):
                 continue
             body = pr.get("body") or ""
             refs = sorted({int(n) for n in re.findall(r"(?<![\w/])#(\d+)", body) if int(n) != number})[:8]
+            declared = re.search(r"(?im)^Flow-Metrics:\s*([a-z, -]+)\s*$", body)
+            allowed = {"merge", "effort", "wait", "failure", "routing"}
+            explicit = sorted(set(re.split(r"[ ,]+", declared.group(1).strip().lower())) & allowed) if declared else []
+            # Path matches are discovery hints, never evidence of an effect.
+            suggested = set()
+            if any(p.startswith(".github/workflows/") for p in paths):
+                suggested.update(("effort", "failure"))
+            if any(p.startswith("scripts/ci/") for p in paths):
+                suggested.update(("effort", "routing"))
+            if any("build" in p.lower() and p.startswith((".github/workflows/", "scripts/ci/")) for p in paths):
+                suggested.add("wait")
             result[number] = {"number": number, "sha": sha, "merged": merged,
-                              "title": title[:160], "references": refs}
+                              "updated": pr.get("updated_at"), "title": title[:160], "references": refs, "declared_targets": explicit,
+                              "suggested_targets": sorted(suggested)}
         if len(rows) < 100 or inspected >= 80:
             break
     return sorted((r for r in result.values() if instant(r["merged"]) >= cutoff),
@@ -344,6 +357,16 @@ def dependency_counts(lock_text, deny_text):
             "exceptions": len(skips)}
 
 
+def duplicate_family_names(lock_text):
+    """Public package names with more than one version in this lockfile."""
+    versions = defaultdict(set)
+    for package in tomllib.loads(lock_text).get("package", []):
+        name, version = package.get("name"), package.get("version")
+        if isinstance(name, str) and re.fullmatch(r"[A-Za-z0-9_-]+", name) and isinstance(version, str):
+            versions[name].add(version)
+    return sorted(name for name, values in versions.items() if len(values) > 1)
+
+
 def collect_dependencies(fetch, previous, head):
     """Backfill changes to either source file, binding both files to each commit."""
     commits = {}
@@ -360,14 +383,15 @@ def collect_dependencies(fetch, previous, head):
     saved = {row["sha"]: row for row in previous if valid_sha(row.get("sha"))}
     results = dict(saved)
     for sha, date in sorted(commits.items(), key=lambda item: item[1] or "9999"):
-        if sha in saved:
+        if sha in saved and "duplicate_names" in saved[sha]:
             continue
         if date is None:
             commit = fetch(f"commits/{sha}")
             date = ((commit.get("commit") or {}).get("committer") or {}).get("date")
-        counts = dependency_counts(file_text(fetch, "Cargo.lock", sha), file_text(fetch, "deny.toml", sha))
+        lock = file_text(fetch, "Cargo.lock", sha)
+        counts = dependency_counts(lock, file_text(fetch, "deny.toml", sha))
         if date:
-            results[sha] = {"sha": sha, "date": date, **counts}
+            results[sha] = {"sha": sha, "date": date, **counts, "duplicate_names": duplicate_family_names(lock)}
     return sorted(results.values(), key=lambda row: row["date"])[-365:]
 
 

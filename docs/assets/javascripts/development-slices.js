@@ -4,7 +4,7 @@
   const ns = "http://www.w3.org/2000/svg";
   const words = {
     merge: ["PR merge time", "PR マージ時間"], effort: ["CI job-hours / run", "CI ジョブ時間 / 実行"],
-    wait: ["Build wait estimate", "Build 待機の推計"], failure: ["CI failure rate", "CI 失敗率"],
+    wait: ["Build job start delay · estimate", "Build ジョブ開始遅延（推計）"], failure: ["CI failure rate", "CI 失敗率"],
     all: ["Overall", "全体"], unknown: ["Unknown", "不明"], conflict: ["Conflicting versions", "版競合"],
     none: ["Unlabelled issue", "無ラベル"], unlinked: ["No linked issue", "関連 Issue 未特定"],
     partialLink: ["Incomplete issue link", "Issue 帰属の取得不足"],
@@ -122,6 +122,13 @@
     root._flowLifetime = lifetime;
     const container = root.closest('.flow-live-body') || document;
     const data = JSON.parse(root.querySelector(".flow-slice-data").textContent);
+    const stamp = root.querySelector(".flow-slice-stamp");
+    if (stamp && data.source_times) {
+      stamp.textContent = Object.entries(data.source_times).map(([name, value]) =>
+        (name === "prs" ? t("pr") : "CI") + " · " +
+        (value.through ? value.through.replace("T", " ").slice(0, 16) + " UTC" : "—") +
+        (value.status === "ok" ? "" : " · " + t("partial"))).join(" / ");
+    }
     const controls = root.querySelector(".flow-slice-controls"), target = root.querySelector(".flow-slice-result");
     const metric = root.querySelector("[data-slice-metric]"), filter = root.querySelector("[data-slice-filter]");
     const wrap = root.querySelector("[data-slice-filter-wrap]");
@@ -166,7 +173,11 @@
                   total++; if (r.conclusion !== "success") amount++;
                 } else if (!["cancelled", "skipped", "neutral", "action_required", "stale"].includes(r.conclusion)) incomplete = true;
               } else if (!r.facts) incomplete = true;
-              else if (kind === "effort") { total++; amount += r.facts.minutes / 60; }
+              else if (kind === "effort") {
+                if (typeof r.facts.job_minutes !== "number" || !Number.isFinite(r.facts.job_minutes) || r.facts.job_minutes < 0)
+                  incomplete = true;
+                else { total++; amount += r.facts.job_minutes / 60; }
+              }
               else {
                 a.push(...r.facts.wait);
                 if (r.facts.wait_unknown) incomplete = true;
@@ -232,24 +243,32 @@
       const section = el("div", undefined, "flow-slice-matrix");
       section.append(el("h3", t("open") + " · " + t("version") + " × " + t("labels")));
       const opened = issues.filter(r => r.state === "open");
-      const cells = [];
-      labels.forEach(l => versions.forEach(v => {
-        const n = opened.filter(r => version(r) === v &&
-          (l === "none" ? !(r.labels || []).length : (r.labels || []).includes(l))).length;
-        if (n) cells.push({ label: l, version: v, n });
-      }));
-      if (!cells.length) section.append(el("p", t("noData"), "flow-slice-note"));
-      const max = Math.max(1, ...cells.map(c => c.n));
-      const tiles = el("div", undefined, "flow-slice-tiles");
-      cells.sort((a, b) => b.n - a.n).forEach(c => {
-        const button = el("button", undefined, "flow-slice-tile");
-        button.type = "button";
-        button.style.setProperty("--slice-intensity", String(c.n / max));
-        button.append(el("span", words[c.label] ? t(c.label) : c.label), el("small", c.version), el("strong", String(c.n)));
-        button.addEventListener("click", () => { mode = "label"; selected = c.version; focus = c.label; update(); });
-        tiles.append(button);
+      if (!opened.length) { section.append(el("p", t("noData"), "flow-slice-note")); return section; }
+      const count = l => opened.filter(r => l === "none" ? !(r.labels || []).length : (r.labels || []).includes(l)).length;
+      const rows = ["none", ...new Set(opened.flatMap(r => r.labels || []))].filter(l => count(l))
+        .sort((a, b) => count(b) - count(a));
+      const cols = [...new Set(opened.map(version))].sort((a, b) =>
+        opened.filter(r => version(r) === b).length - opened.filter(r => version(r) === a).length);
+      const table = el("div", undefined, "flow-slice-heatmap");
+      table.style.setProperty("--columns", cols.length);
+      table.append(el("span", t("labels")));
+      cols.forEach(v => table.append(el("span", words[v] ? t(v) : v, "flow-heat-heading")));
+      const values = rows.map(l => cols.map(v => opened.filter(r => version(r) === v &&
+        (l === "none" ? !(r.labels || []).length : (r.labels || []).includes(l))).length));
+      const max = Math.max(1, ...values.flat());
+      rows.forEach((l, i) => {
+        table.append(el("span", words[l] ? t(l) : l, "flow-heat-label"));
+        cols.forEach((v, j) => {
+          const n = values[i][j], b = el("button", n ? String(n) : "·", "flow-heat-cell");
+          b.type = "button"; b.disabled = !n;
+          b.setAttribute("aria-label", (words[l] ? t(l) : l) + " · " + (words[v] ? t(v) : v) + " · " + n);
+          b.style.setProperty("--slice-intensity", String(n / max));
+          b.addEventListener("click", () => { mode = "label"; selected = v; focus = l; update(); });
+          table.append(b);
+        });
       });
-      section.append(tiles, el("small", t("overlap")));
+      const scroll = el("div", undefined, "flow-slice-scroll"); scroll.append(table);
+      section.append(scroll, el("small", t("overlap")));
       return section;
     }
     function labelComparison(items, unit) {
@@ -338,10 +357,9 @@
       let groups;
       if (mode === "version") {
         const ranked = versions.filter(v => v !== "unknown" && v !== "conflict");
-        groups = selected === "all" ? [["all", {}]].concat(ranked.slice(0, 3).map(v => [v, { version: v }])) :
+        const observed = ranked.filter(v => series({ version: v }, kind).some(r => r.value !== null));
+        groups = selected === "all" ? [["all", {}]].concat(observed.slice(0, 4).map(v => [v, { version: v }])) :
           [[selected, { version: selected }]];
-        if (selected === "all") versions.filter(v => v === "unknown" || v === "conflict")
-          .forEach(v => groups.push([v, { version: v }]));
       } else if (mode === "label") {
         const versionFilter = selected === "all" ? {} : { version: selected };
         const chosen = focus ? [focus] : labels;
@@ -355,6 +373,13 @@
       const max = Math.max(1, ...seriesList.flatMap(([, , r]) => r.flatMap(p => [p.value || 0, p.upper || 0])));
       target.replaceChildren();
       target.append(el("p", periodLabel() + " · " + t("currentLabels") + " " + t("incomplete"), "flow-slice-note"));
+      if (mode === "version" && selected === "all") {
+        const records = kind === "merge" ? prs.filter(p => p.merged && p.merged.slice(0, 10) >= dates[0]) :
+          runs.filter(r => r.created && r.created.slice(0, 10) >= dates[0]);
+        const unknown = records.filter(r => ["unknown", "conflict"].includes(version(r))).length;
+        target.append(el("small", t("unknown") + " / " + t("conflict") + " · " + unknown + " / " + records.length,
+          "flow-slice-note"));
+      }
       if (mode === "label") {
         const reset = el("button", focus ? t("noneFilter") : t("labels")); reset.type = "button";
         reset.addEventListener("click", () => { focus = null; update(); }); target.append(reset);

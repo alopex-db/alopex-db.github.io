@@ -74,7 +74,9 @@ class LiveCollectionTests(unittest.TestCase):
         self.assertIsNone(live.ci_facts(lambda _: {"jobs": jobs}, run, NOW))
         jobs[1]["head_sha"] = SHA
         jobs[1]["steps"] = []
-        self.assertIsNone(live.ci_facts(lambda _: {"jobs": jobs}, run, NOW))
+        partial_steps = live.ci_facts(lambda _: {"jobs": jobs}, run, NOW)
+        self.assertIsNone(partial_steps["minutes"])
+        self.assertEqual(partial_steps["job_minutes"], 7)
 
     def test_resource_inventory_does_not_infer_unattributed_artifacts(self):
         def fetch(path):
