@@ -133,7 +133,9 @@ class LiveCollectionTests(unittest.TestCase):
         self.assertNotIn("flow_live_collect.py", deploy)
         self.assertNotIn("deploy-pages", collect)
         self.assertIn("\x24{{ fromJSON(needs.plan.outputs.matrix) }}", collect)
-        self.assertNotIn("\x24{ ", collect)
+        self.assertIn("\x24{{ steps.plan.outputs.matrix }}", collect)
+        for line in collect.splitlines():
+            self.assertEqual(line.count("\x24{{"), line.count("}}"), line)
 
 
 if __name__ == "__main__":
