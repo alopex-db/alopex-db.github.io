@@ -10,7 +10,7 @@ import unittest
 import zipfile
 
 from scripts import flow_improvement as view
-from scripts import flow_improvement_rate as rate
+from scripts import flow_outcome_grid as grid
 from scripts import flow_measurements as measure
 from scripts import flow_local_probe as probe
 
@@ -160,38 +160,37 @@ class MeasurementTests(unittest.TestCase):
 
 
 class VisualizationTests(unittest.TestCase):
-    def test_lead_uses_pooled_complete_days_and_no_cards(self):
+    def test_grid_uses_pooled_complete_days(self):
         days = [(date(2026, 12, 1) + measure.timedelta(days=i)).isoformat() for i in range(14)]
         daily = {d: {"pr": {"definition": 1, "open_to_merge_hours": [20 if i < 7 else 10],
                             "merged": 1}} for i, d in enumerate(days)}
-        measured = rate.improvement_rates(daily, days)
-        self.assertEqual(measured["baseline"], 20)
-        self.assertEqual(measured["rows"][6]["rate"], 0)
-        self.assertEqual(measured["rows"][-1]["rate"], 50)
-        self.assertEqual(measured["rows"][-1]["delta"], 0)
-        self.assertEqual(measured["rows"][-1]["acceleration"], 0)
-        lead = view._merge_trend(daily, days, [])
-        self.assertIn("flow-rate-line-good", lead)
-        self.assertIn("flow-rate-end-label", lead)
-        self.assertNotIn("flow-impact-legend", lead)
-        self.assertNotIn("flow-impact-derived", lead)
+        measured = grid.observations(daily, days, "merge")
+        self.assertEqual(measured[6]["value"], 20)
+        self.assertEqual(measured[6]["change"], 0)
+        self.assertEqual(measured[-1]["change"], 50)
+        self.assertEqual(measured[-1]["delta"], 0)
+        self.assertEqual(measured[-1]["acceleration"], 0)
+        lead = grid.render(daily, days)
+        self.assertIn("flow-outcome-line", lead)
+        self.assertIn("flow-outcome-band", lead)
+        self.assertEqual(lead.count('class="flow-outcome-card"'), 4)
         del daily[days[-2]]
-        self.assertIsNone(rate.improvement_rates(daily, days)["rows"][-1]["rate"])
+        self.assertIsNone(grid.observations(daily, days, "merge")[-1]["value"])
 
     def test_rate_differences_and_invalid_baseline(self):
         days = [(date(2026, 12, 1) + measure.timedelta(days=i)).isoformat() for i in range(16)]
         daily = {d: {"pr": {"definition": 1, "open_to_merge_hours": [20 if i < 7 else 10]}}
                  for i, d in enumerate(days)}
-        rows = rate.improvement_rates(daily, days)["rows"]
+        rows = grid.observations(daily, days, "merge")
         self.assertEqual(rows[10]["acceleration"], 50)
         self.assertEqual(rows[11]["acceleration"], -50)
         self.assertEqual(rows[13]["acceleration"], 0)
         self.assertIsNone(rows[7]["acceleration"])
         daily[days[0]]["pr"]["merged"] = 2
-        self.assertIsNone(rate.improvement_rates(daily, days)["rows"][-1]["rate"])
+        self.assertIsNone(grid.observations(daily, days, "merge")[6]["value"])
         for row in daily.values():
             row["pr"] = {"definition": 1, "open_to_merge_hours": [0]}
-        self.assertIn("No comparable observations", rate.render(daily, days))
+        self.assertIsNone(grid.observations(daily, days, "merge")[-1]["change"])
 
     def test_differences_require_consecutive_observations(self):
         delta, acceleration = view.change_series([10, 8, 5, None, 1, 0])
@@ -225,8 +224,10 @@ class VisualizationTests(unittest.TestCase):
         days = [(NOW.date() - measure.timedelta(days=i)).isoformat() for i in range(1, 31)]
         daily = {d: {"pr": {"definition": 1, "open_to_merge_hours": [10]}} for d in days}
         rendered = "".join(view.render(data, daily, NOW))
-        for label in ("開発プロセスの改善度", "日次差分", "加速度", "#233", "#234", "#235", "#236", "判定保留"):
+        for label in ("開発プロセスの改善度", "PR マージ時間", "CI 実行あたりのジョブ時間",
+                      "ランナー待機時間", "CI 失敗率", "#233", "#234", "#235", "#236", "判定保留"):
             self.assertIn(label, rendered)
+        self.assertEqual(rendered.count('class="flow-outcome-card"'), 4)
         self.assertNotIn("−54.3%", rendered)
         self.assertIn("flow-impact-chart", rendered)
 

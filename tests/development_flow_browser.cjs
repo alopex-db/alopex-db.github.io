@@ -42,26 +42,32 @@ async function run() {
       assert.equal(await page.getByRole("heading", { name: "Current review queue" }).count(), 1);
       assert.equal(await page.getByRole("heading", { name: "Recent CI failures" }).count(), 1);
       assert.equal(await page.getByRole("heading", { name: "Development process improvement" }).count(), 1);
-      const lead = page.locator(".flow-rate-lead");
-      assert.equal(await lead.getByRole("heading", { name: "PR merge time improvement" }).count(), 1);
-      assert.equal(await lead.locator(".flow-rate-svg:visible").count(), 1);
-      assert.equal(await lead.locator("polyline:visible").count() > 0, true, "the lead shows observed trends");
+      const lead = page.locator(".flow-outcome-overview");
+      assert.equal(await lead.getByRole("heading", { name: "PR merge time · median" }).count(), 1);
+      assert.equal(await lead.locator(".flow-outcome-card").count(), 4);
+      assert.equal(await lead.locator(".flow-outcome-svg:visible").count(), 4);
+      assert.equal(await lead.locator("polyline:visible").count() > 0, true, "the cards show observed trends");
       assert.equal(await lead.locator("polyline:visible").first().evaluate((el) => getComputedStyle(el).fill),
         "none", "time-series lines must have no fill");
-      assert.equal(await lead.locator(".flow-rate-narrow:visible").count(), viewport.width > 600 ? 0 : 1);
-      assert.equal(await lead.locator(".flow-impact-legend").count(), 0);
-      const ratePlot = lead.locator(".flow-rate-plot");
+      const cards = await lead.locator(".flow-outcome-card").all();
+      const firstCard = await cards[0].boundingBox();
+      const secondCard = await cards[1].boundingBox();
+      assert.ok(viewport.width > 700 ? secondCard.x > firstCard.x : secondCard.y > firstCard.y,
+        "outcome cards adapt to the viewport");
+      const ratePlot = lead.locator(".flow-outcome-plot").first();
       await ratePlot.press("End");
       assert.match(await ratePlot.locator("output").innerText(), /Δ .*Δ² /);
       await ratePlot.press("ArrowLeft");
-      assert.equal(await ratePlot.locator(".flow-rate-point.is-selected:visible").count(), 1);
+      assert.equal(await ratePlot.locator(".flow-outcome-point.is-selected:visible").count(), 1);
       await ratePlot.press("Escape");
       assert.equal(await ratePlot.locator("output:visible").count(), 0);
       assert.equal(await page.locator(".flow-impact-summary, .flow-impact-bars, .flow-impact-track").count(), 0,
         "the dashboard has no summary cards or comparison bars");
       assert.equal(await page.locator(".flow-impact-derived").count(), 0);
       assert.equal(await page.getByRole("heading", { name: "Changes and observed effects" }).count(), 1);
-      assert.ok(await page.locator("#process-outcomes .flow-impact-chart").count() >= 10);
+      assert.ok(await page.locator("#process-outcomes .flow-impact-chart").count() >= 6);
+      assert.equal(await page.locator(".flow-age-bar").count(), 0);
+      assert.ok(await page.locator(".flow-review-group").count() > 0);
       assert.equal(await page.locator(".flow-history").evaluate((el) => el.open), false);
       await page.locator(".flow-history > summary").click();
       assert.equal(await page.getByRole("heading", { name: "Improvement impact" }).count(), 1);
@@ -109,11 +115,15 @@ async function run() {
       assert.equal(await page.getByRole("heading", { name: "開発プロセスの改善度" }).count(), 1);
       assert.equal(await page.getByRole("heading", { name: "施策と観測された変化" }).count(), 1);
       assert.equal(await page.locator("#process-outcomes").getByRole("heading", { name: "加速度" }).count(), 0);
-      assert.equal(await lead.getByRole("heading", { name: "PR マージ時間の改善率" }).count(), 1);
+      assert.equal(await lead.getByRole("heading", { name: "PR マージ時間・中央値" }).count(), 1);
+      assert.equal(await lead.getByRole("heading", { name: "CI 失敗率" }).count(), 1);
       assert.equal(await page.getByRole("heading", { name: "日次の改善度" }).count(), 1);
       assert.equal(await page.getByRole("heading", { name: "ランナー待機時間（中央値）" }).count(), 1);
       assert.equal(await page.locator(".flow-history .flow-chart-subtitle").getByText("加速度", { exact: true }).count(), 0);
       assert.equal(await page.getByRole("button", { name: "日本語" }).getAttribute("aria-pressed"), "true");
+      fs.mkdirSync("flow-preview", { recursive: true });
+      await page.locator("#current-review-queue").scrollIntoViewIfNeeded();
+      await page.screenshot({ path: "flow-preview/" + (viewport.width > 700 ? "desktop" : "mobile") + "-review-ja.png" });
       await page.reload();
       await page.locator("html.flow-js").waitFor();
       await page.locator(".flow-history > summary").click();

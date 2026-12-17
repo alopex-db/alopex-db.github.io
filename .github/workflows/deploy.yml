@@ -117,6 +117,12 @@ jobs:
       - name: Verify content contracts and flow tooling
         run: python -m unittest discover -s tests -p 'test_*.py'
 
+      - name: Collect review release context for the stored snapshot
+        env:
+          GITHUB_TOKEN: ${{ secrets.FLOW_READ_TOKEN || github.token }}
+        timeout-minutes: 5
+        run: python scripts/flow_review_context.py --data-dir .flow-data
+
       - name: Render development flow page from stored history
         run: python scripts/development_flow.py render --data-dir .flow-data --output docs/development/flow.md
 
