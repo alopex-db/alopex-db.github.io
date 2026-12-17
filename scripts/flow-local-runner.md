@@ -39,9 +39,11 @@ Run from the repository's scripts directory after reviewing the merged commit.
 The installer fetches only the pinned commit and checks the checkout. A
 short-lived scheduled probe checks the actual task context before the
 collector task is registered. The task uses the current user's existing
-Windows GitHub CLI login. If the probe fails, no collector task is installed.
-Review `%LOCALAPPDATA%\AlopexFlow\probe.log` and the existing CLI login in the
-same Windows user context. The scripts do not change authentication settings.
+Windows GitHub CLI login. If GitHub access is unavailable, the task is still
+registered and retries with a backoff from 30 minutes to six hours. It does
+not publish until access is confirmed. Actions remains the fallback.
+Review `%LOCALAPPDATA%\AlopexFlow\probe.log` and `last-run.log` for the
+observed stage and HTTP status. The scripts do not change authentication settings.
 
 Check status with
 
@@ -78,8 +80,9 @@ python3 scripts/flow_macos_install.py --commit <merged-40-character-sha>
 ```
 
 The installer pins the source and probes GitHub access in the actual
-LaunchAgent context. It registers a five-minute interval only after that
-probe succeeds. The computer must be awake and the user logged in. Logs are in
+LaunchAgent context. If access is unavailable, it registers the five-minute
+interval and retries with backoff. Actions remains the fallback until local
+publication succeeds. The computer must be awake and the user logged in. Logs are in
 `~/Library/Logs/AlopexFlow/`.
 
 ```sh

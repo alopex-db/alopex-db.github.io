@@ -79,8 +79,14 @@ try {
         $info = Get-ScheduledTaskInfo -TaskName $probe
         $task = Get-ScheduledTask -TaskName $probe
     } while (($info.LastRunTime -lt $started.AddSeconds(-2) -or $task.State -eq 'Running' -or $task.State -eq 'Queued') -and (Get-Date) -lt $deadline)
-    if ($info.LastRunTime -lt $started.AddSeconds(-2) -or $task.State -eq 'Running' -or $info.LastTaskResult -ne 0) {
-        throw "Scheduled-context GitHub authentication check failed. See $directory\probe.log. No collector task was installed."
+    if ($info.LastRunTime -lt $started.AddSeconds(-2) -or $task.State -in @('Running', 'Queued')) {
+        throw "Scheduled-context probe did not complete. See $directory\probe.log."
+    }
+    $probeResult = Get-Content -LiteralPath (Join-Path $directory 'probe.log') -Raw | ConvertFrom-Json
+    if ($info.LastTaskResult -eq 1 -and $probeResult.authenticated_and_repo_push -eq $false) {
+        Write-Warning "GitHub access is unavailable in the task context. The collector will retry with backoff. Actions remains the fallback."
+    } elseif ($info.LastTaskResult -ne 0 -or $probeResult.authenticated_and_repo_push -ne $true) {
+        throw "Scheduled-context probe failed. See $directory\probe.log."
     }
 } catch {
     Remove-Item -LiteralPath (Join-Path $directory 'config.json'), $wrapper -Force -ErrorAction SilentlyContinue
