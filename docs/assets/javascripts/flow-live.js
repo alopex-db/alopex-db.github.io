@@ -382,7 +382,10 @@
       part.title = label + " · " + count; bar.append(part);
     });
     const legend = el("div", undefined, "flow-live-legend");
-    entries.forEach(([label, count]) => legend.append(el("span", label + " " + count)));
+    entries.forEach(([label, count, color]) => {
+      const item = el("span", label + " " + count);
+      item.style.setProperty("--flow-key-color", color); legend.append(item);
+    });
     const wrap = el("div"); if (total) wrap.append(bar); wrap.append(legend); return wrap;
   }
   function spark(history, field, unit, title) {
@@ -622,31 +625,49 @@
       unknown: rows.filter(r => routeScope(r) === "unknown").length };
   }
   function routingPanel(today) {
-    const sec = section("routing-impact", tr("Main push verification routes", "main 更新の検証経路"));
+    const sec = section("routing-impact", tr("CI scope for main updates", "main 更新時の CI 実行範囲"));
     const data = streams.routing?.data;
     if (!data?.runs || !data.through) {
       sec.append(el("p", tr("Route observations pending", "経路の計測待ち"))); return sec;
     }
+    sec.append(el("small", tr("Did process-only changes start heavy product checks?",
+      "工程だけの変更で、製品向けの重い検証が起動したか")));
     const days = Array.from({ length: 30 }, (_, i) => core.day(today, i - 30));
     const runs = Object.values(data.runs).filter(r => r.created && dateLabel(r.created) >= days[0] &&
       dateLabel(r.created) < today);
+    const category = r => {
+      const scope = routeScope(r);
+      if (scope !== "process") return scope;
+      if (!core.valid(r.heavy_started)) return "unknown";
+      return r.heavy_started > 0 ? "heavy" : "process";
+    };
+    const categories = [
+      ["product", tr("Product changes", "製品変更"), "#2589bc"],
+      ["process", tr("Process only · no heavy jobs", "工程のみ・製品向け重いジョブなし"), "#659a75"],
+      ["heavy", tr("Process only · heavy jobs", "工程のみ・製品向け重いジョブあり"), "#d06b77"],
+      ["unknown", tr("Unverified scope", "範囲未検証"), "#78929c"]
+    ];
     const daily = days.map(d => {
       const rows = runs.filter(r => dateLabel(r.created) === d);
-      return { d, rows, heavy: rows.filter(r => routeScope(r) === "process" && heavyStarted(r) > 0).length };
+      return { d, rows };
     });
     const max = Math.max(1, ...daily.map(r => r.rows.length));
-    const chart = svg("svg", { viewBox: "0 0 440 126", role: "group",
-      "aria-label": tr("Main push scope and heavy jobs", "main 更新の範囲と重いジョブ") });
-    daily.forEach((d, i) => {
-      let y = 99;
-      [["product", "#2589bc"], ["process", "#659a75"], ["unknown", "#78929c"]].forEach(([k, color]) => {
-        const n = d.rows.filter(r => routeScope(r) === k).length, h = 72 * n / max; y -= h;
-        if (h) { const bar = svg("rect", { x: 12 + i * 14, y, width: 9, height: h, fill: color });
-          bar.append(svg("title", {}, d.d + " · " + k + " " + n)); chart.append(bar); }
-      });
-      if (d.heavy) chart.append(svg("circle", { cx: 16 + i * 14, cy: 22, r: 3, class: "flow-live-route-warning" }));
+    const chart = svg("svg", { viewBox: "0 0 460 136", role: "group",
+      "aria-label": tr("Main updates by change and CI scope", "main 更新の変更範囲と CI 実行") });
+    [0, max].forEach(n => {
+      const y = 103 - 75 * n / max;
+      chart.append(svg("path", { d: "M32 " + y + " H452", class: "flow-grid-line" }),
+        svg("text", { x: 28, y: y + 3, "text-anchor": "end" }, String(n)));
     });
-    [0, 14, 29].forEach(i => chart.append(svg("text", { x: 12 + i * 14, y: 121,
+    daily.forEach((d, i) => {
+      let y = 103;
+      categories.forEach(([k, label, color]) => {
+        const n = d.rows.filter(r => category(r) === k).length, h = 75 * n / max; y -= h;
+        if (h) { const bar = svg("rect", { x: 35 + i * 14, y, width: 9, height: h, fill: color });
+          bar.append(svg("title", {}, d.d + " · " + label + " " + n)); chart.append(bar); }
+      });
+    });
+    [0, 14, 29].forEach(i => chart.append(svg("text", { x: 35 + i * 14, y: 131,
       "text-anchor": i === 29 ? "end" : "start" }, days[i].slice(5))));
     const markers = new Map();
     markerGroups("routing").forEach(g => {
@@ -659,18 +680,37 @@
         (items.every(e => e.target_basis === "candidate") ? " flow-live-candidate" : ""), role: "button", tabindex: "0",
         "data-live-focus": "marker-routing-" + items.map(e => e.number).join("-"),
         "aria-label": items.map(e => "#" + e.number + " " + e.title).join(", ") });
-      g.append(svg("circle", { cx: 16 + i * 14, cy: 10, r: 7 }),
-        svg("text", { x: 16 + i * 14, y: 13, "text-anchor": "middle" }, String(items.length)));
+      g.append(svg("circle", { cx: 39 + i * 14, cy: 10, r: 7 }),
+        svg("text", { x: 39 + i * 14, y: 13, "text-anchor": "middle" }, String(items.length)));
       const open = () => openGroups(groups, "routing", days[i]);
       g.addEventListener("click", open);
       g.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); open(); } });
       chart.append(g);
     });
-    sec.append(chart, distribution([[tr("Product", "製品"), runs.filter(r => routeScope(r) === "product").length, "#2589bc"],
-      [tr("Process", "工程"), runs.filter(r => routeScope(r) === "process").length, "#659a75"],
-      [tr("Unknown", "不明"), runs.filter(r => routeScope(r) === "unknown").length, "#78929c"]], runs.length),
-      el("small", "● " + tr("Process push with heavy jobs · changed-file classification",
-        "工程更新で重いジョブが起動 · 検証済みの変更領域")));
+    const counts = categories.map(([k, label, color]) => [label, runs.filter(r => category(r) === k).length, color]);
+    const verified = runs.filter(r => category(r) !== "unknown").length;
+    sec.append(el("small", tr("Last 30 complete UTC days", "完了済み UTC 30日間")));
+    if (verified) sec.append(chart);
+    sec.append(distribution(counts.filter(([, n]) => n > 0), runs.length));
+    if (!verified && runs.length) sec.append(el("small", tr("No updates with verified scope in this period",
+      "この期間に変更範囲を検証できた更新なし")));
+    const current = Object.values(data.runs).filter(r => r.created && dateLabel(r.created) === today);
+    if (current.length) {
+      const parts = categories.map(([k, label]) => [label, current.filter(r => category(r) === k).length])
+        .filter(([, n]) => n > 0).map(([label, n]) => label + " " + n);
+      sec.append(el("p", tr("Today · provisional", "本日速報") + " · " + parts.join(" / ")));
+    }
+    if (!data.complete) sec.append(el("small", tr("Push inventory incomplete", "main 更新の取得不足")));
+    const process = runs.filter(r => ["process", "heavy"].includes(category(r)));
+    const missing = process.filter(r => (r.missing_required || []).length).length;
+    if (process.length) sec.append(el("small", tr("Process updates missing required CI", "必須 CI の欠落がある工程更新") +
+      " · " + missing + "/" + process.length));
+    const sources = el("details"); sources.dataset.liveKey = "routing-sources";
+    sources.append(el("summary", tr("Source runs", "実行元を確認")));
+    [...current, ...runs].sort((a, b) => b.created.localeCompare(a.created)).slice(0, 30).forEach(r =>
+      sources.append(link("actions/runs/" + Number(r.id), dateLabel(r.created) + " · " +
+        (categories.find(([k]) => k === category(r))?.[1] || category(r))), " "));
+    sec.append(sources);
     return sec;
   }
   function additional(today) {

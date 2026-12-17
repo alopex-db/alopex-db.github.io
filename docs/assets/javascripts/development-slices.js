@@ -8,7 +8,14 @@
     all: ["Overall", "全体"], unknown: ["Unknown", "不明"], conflict: ["Conflicting versions", "版競合"],
     none: ["Unlabelled issue", "無ラベル"], unlinked: ["No linked issue", "関連 Issue 未特定"],
     partialLink: ["Incomplete issue link", "Issue 帰属の取得不足"],
-    noData: ["No comparable observations", "比較できる観測なし"],
+    noData: ["No eligible observations in this period", "この期間に対象の観測なし"],
+    missingFacts: ["Measurements missing", "計測値が不足"],
+    missingThrough: ["Source not updated through this period", "この期間の取得が未完了"],
+    noMerge: ["No merged PRs in the selected cohort", "選択範囲にマージ済み PR なし"],
+    noRuns: ["No CI runs in the selected cohort", "選択範囲に CI 実行なし"],
+    noBuild: ["No observed Build start delays", "Build 開始遅延の観測なし"],
+    noConclusions: ["No completed outcomes eligible for the rate", "失敗率の対象となる終了結果なし"],
+    backlog: ["Open issues by target version", "未完了 Issue の対象版別内訳"],
     partial: ["Incomplete inventory", "取得不足"], open: ["Open issues", "未完了 Issue"],
     labels: ["Issue labels", "Issue ラベル"], version: ["Target version", "対象版"],
     event: ["CI event", "CI イベント"], scope: ["Change scope", "変更範囲"], base: ["PR base", "PR の対象ブランチ"],
@@ -72,7 +79,7 @@
     select.value = values.includes(selected) ? selected : values[0];
   }
   function plot(rows, unit, maximum, label) {
-    const w = 420, h = 150, left = 48, right = 365, top = 14, bottom = 120;
+    const w = 420, h = 150, left = 48, right = 408, top = 14, bottom = 120;
     const s = svg("svg", { viewBox: "0 0 " + w + " " + h, role: "img", "aria-label": label });
     const x = i => left + (right - left) * i / Math.max(1, rows.length - 1);
     const y = v => bottom - (bottom - top) * v / Math.max(1, maximum);
@@ -110,10 +117,6 @@
         }
       });
       flush();
-      const last = rows.findLastIndex(r => r[field] !== null);
-      if (last >= 0 && rows[last].upper !== null) s.append(svg("text", {
-        x: Math.min(383, x(last) + 5), y: Math.max(11, Math.min(117, y(rows[last][field]) + (field === "upper" ? -3 : 10)))
-      }, field === "upper" ? "P90" : t("median")));
     });
     return s;
   }
@@ -143,7 +146,8 @@
     });
     const labels = Array.from(new Set(issues.flatMap(r => r.labels || []))).sort().concat(["none", "unlinked", "partialLink"]);
     let mode = saved?.mode || "version", selected = saved?.selected || "all",
-      condition = saved?.condition || "event", focus = saved?.focus || null;
+      condition = saved?.condition || "event", focus = saved?.focus || null,
+      backlogLabel = saved?.backlogLabel || "all", backlogOpen = saved?.backlogOpen || false;
     options(metric, ["merge", "effort", "wait", "failure"], saved?.metric || "merge");
     function matches(r, group) {
       if (group.version && group.version !== "all" && version(r) !== group.version) return false;
@@ -154,12 +158,14 @@
     function series(group, kind) {
       return dates.map((date, i) => {
         const start = isoDay(date, data.period === "daily" ? 0 : -6);
-        if ((i < 6 && !data.through && data.period !== "daily") || (data.through && date >= (data.through[kind === "merge" ? "prs" : "runs"] || "").slice(0, 10)))
-          return { date, value: null, upper: null, n: 0 };
-        let a = [], total = 0, amount = 0, incomplete = false;
+        const through = data.through?.[kind === "merge" ? "prs" : "runs"];
+        if (!through || date >= through.slice(0, 10))
+          return { date, value: null, upper: null, n: 0, reason: "missingThrough" };
+        let a = [], total = 0, amount = 0, eligible = 0, incomplete = false;
         if (kind === "merge") {
           prs.filter(r => r.merged && r.merged.slice(0, 10) >= start && r.merged.slice(0, 10) <= date && matches(r, group))
             .forEach(r => {
+              eligible++;
               const ms = Date.parse(r.merged) - Date.parse(r.created);
               if (Number.isFinite(ms) && ms >= 0) a.push(ms / 3600000); else incomplete = true;
             });
@@ -167,6 +173,7 @@
         } else {
           runs.filter(r => r.created && r.created.slice(0, 10) >= start && r.created.slice(0, 10) <= date && matches(r, group))
             .forEach(r => {
+              eligible++;
               if (r.status !== "completed") { incomplete = true; return; }
               if (kind === "failure") {
                 if (["success", "failure", "timed_out", "startup_failure"].includes(r.conclusion)) {
@@ -179,26 +186,39 @@
                 else { total++; amount += r.facts.job_minutes / 60; }
               }
               else {
+                if (!Array.isArray(r.facts.wait)) { incomplete = true; return; }
                 a.push(...r.facts.wait);
                 if (r.facts.wait_unknown) incomplete = true;
               }
             });
           if (!data.complete.runs) incomplete = true;
         }
-        if (incomplete) return { date, value: null, upper: null, n: a.length || total, incomplete: true };
+        if (incomplete) return { date, value: null, upper: null, n: a.length || total, eligible, incomplete: true,
+          reason: !(kind === "merge" ? data.complete.prs : data.complete.runs) ? "partial" : "missingFacts" };
         return { date, value: kind === "effort" ? (total ? amount / total : null) :
           kind === "failure" ? (total ? 100 * amount / total : null) : median(a),
-          upper: (kind === "merge" || kind === "wait") ? p90(a) : null, n: a.length || total };
+          upper: (kind === "merge" || kind === "wait") ? p90(a) : null, n: a.length || total, eligible };
       });
     }
-    function facet(name, group, rows, max, unit) {
+    function facet(name, group, rows, max, unit, kind) {
       const card = el("article", undefined, "flow-slice-facet");
       card.append(el("h3", name));
       const latest = rows[rows.length - 1];
       card.append(el("p", fmt(latest.value, unit) + " · n=" + latest.n +
         (latest.upper !== null ? " · " + t("p90") + " " + fmt(latest.upper, unit) : ""), "flow-slice-value"));
-      if (rows.some(r => r.value !== null)) card.append(plot(rows, unit, max, name + " · " + periodLabel()));
-      else card.append(el("p", t("noData"), "flow-slice-note"));
+      if (rows.some(r => r.value !== null)) {
+        card.append(plot(rows, unit, max, name + " · " + periodLabel()));
+        if (rows.some(r => r.upper !== null)) {
+          const key = el("div", undefined, "flow-slice-plot-key");
+          key.append(el("span", t("median")), el("span", t("p90"))); card.append(key);
+        }
+      }
+      else {
+        const reason = ["partial", "missingFacts", "missingThrough"].find(k => rows.some(r => r.reason === k));
+        const empty = kind === "merge" ? "noMerge" : !rows.some(r => r.eligible) ? "noRuns" :
+          kind === "wait" ? "noBuild" : kind === "failure" ? "noConclusions" : "missingFacts";
+        card.append(el("p", t(reason || empty), "flow-slice-note"));
+      }
       if (rows.some(r => r.incomplete)) card.append(el("small", t("partial"), "flow-slice-note"));
       return card;
     }
@@ -227,7 +247,7 @@
         [["merge", "h"], ["effort", "h/run"], ["wait", "min"], ["failure", "%"]].forEach(([kind, unit]) => {
           const rows = series(group, kind);
           const max = Math.max(1, ...rows.flatMap(r => [r.value || 0, r.upper || 0]));
-          grid.append(facet(t(kind), group, rows, max, unit));
+          grid.append(facet(t(kind), group, rows, max, unit, kind));
         });
         filtered.append(el("p", periodLabel() + " · " + t("incomplete"), "flow-slice-note"), grid);
       }
@@ -239,36 +259,41 @@
       }, { signal: lifetime.signal });
       root._flowOverview = () => ({ v: v.value, l: l.value, d: d.value, c: c.value });
     }
-    function heatmap() {
-      const section = el("div", undefined, "flow-slice-matrix");
-      section.append(el("h3", t("open") + " · " + t("version") + " × " + t("labels")));
+    function backlogDistribution() {
+      const section = el("details", undefined, "flow-slice-backlog");
+      section.open = backlogOpen;
+      section.append(el("summary", t("backlog")));
+      section.addEventListener("toggle", () => { backlogOpen = section.open; root._flowState.backlogOpen = backlogOpen; });
       const opened = issues.filter(r => r.state === "open");
-      if (!opened.length) { section.append(el("p", t("noData"), "flow-slice-note")); return section; }
-      const count = l => opened.filter(r => l === "none" ? !(r.labels || []).length : (r.labels || []).includes(l)).length;
-      const rows = ["none", ...new Set(opened.flatMap(r => r.labels || []))].filter(l => count(l))
-        .sort((a, b) => count(b) - count(a));
-      const cols = [...new Set(opened.map(version))].sort((a, b) =>
-        opened.filter(r => version(r) === b).length - opened.filter(r => version(r) === a).length);
-      const table = el("div", undefined, "flow-slice-heatmap");
-      table.style.setProperty("--columns", cols.length);
-      table.append(el("span", t("labels")));
-      cols.forEach(v => table.append(el("span", words[v] ? t(v) : v, "flow-heat-heading")));
-      const values = rows.map(l => cols.map(v => opened.filter(r => version(r) === v &&
-        (l === "none" ? !(r.labels || []).length : (r.labels || []).includes(l))).length));
-      const max = Math.max(1, ...values.flat());
-      rows.forEach((l, i) => {
-        table.append(el("span", words[l] ? t(l) : l, "flow-heat-label"));
-        cols.forEach((v, j) => {
-          const n = values[i][j], b = el("button", n ? String(n) : "·", "flow-heat-cell");
-          b.type = "button"; b.disabled = !n;
-          b.setAttribute("aria-label", (words[l] ? t(l) : l) + " · " + (words[v] ? t(v) : v) + " · " + n);
-          b.style.setProperty("--slice-intensity", String(n / max));
-          b.addEventListener("click", () => { mode = "label"; selected = v; focus = l; update(); });
-          table.append(b);
+      const label = el("label", t("labels") + " ");
+      const select = el("select");
+      options(select, ["all", ...new Set(opened.flatMap(r => r.labels || [])), "none"], backlogLabel);
+      label.append(select); section.append(label);
+      const bars = el("div", undefined, "flow-slice-backlog-bars");
+      function draw() {
+        const rows = opened.filter(r => backlogLabel === "all" || (backlogLabel === "none" ?
+          !(r.labels || []).length : (r.labels || []).includes(backlogLabel)));
+        const counts = new Map();
+        rows.forEach(r => counts.set(version(r), (counts.get(version(r)) || 0) + 1));
+        const max = Math.max(1, ...counts.values());
+        bars.replaceChildren();
+        if (!counts.size) { bars.append(el("p", t("noData"), "flow-slice-note")); return; }
+        [...counts].sort((a, b) => b[1] - a[1]).forEach(([v, n]) => {
+          const row = el("button", undefined, "flow-slice-backlog-row"); row.type = "button";
+          const track = el("span", undefined, "flow-slice-backlog-track"), bar = el("span");
+          bar.style.width = (100 * n / max) + "%"; track.append(bar);
+          row.append(el("span", words[v] ? t(v) : v), track, el("strong", String(n)));
+          row.addEventListener("click", () => {
+            selected = v; focus = backlogLabel === "all" ? null : backlogLabel;
+            mode = focus ? "label" : "version"; backlogOpen = true; update();
+          });
+          bars.append(row);
         });
+      }
+      select.addEventListener("change", () => {
+        backlogLabel = select.value; root._flowState.backlogLabel = backlogLabel; draw();
       });
-      const scroll = el("div", undefined, "flow-slice-scroll"); scroll.append(table);
-      section.append(scroll, el("small", t("overlap")));
+      draw(); section.append(bars);
       return section;
     }
     function labelComparison(items, unit) {
@@ -343,7 +368,7 @@
       box.append(list); return box;
     }
     function update() {
-      root._flowState = { mode, selected, condition, focus, metric: metric.value };
+      root._flowState = { mode, selected, condition, focus, backlogLabel, backlogOpen, metric: metric.value };
       buttons.forEach(b => b.setAttribute("aria-pressed", String(b.dataset.sliceMode === mode)));
       wrap.hidden = mode === "all";
       if (mode === "version") options(filter, ["all"].concat(versions), selected);
@@ -357,7 +382,7 @@
       let groups;
       if (mode === "version") {
         const ranked = versions.filter(v => v !== "unknown" && v !== "conflict");
-        const observed = ranked.filter(v => series({ version: v }, kind).some(r => r.value !== null));
+        const observed = ranked.filter(v => series({ version: v }, kind).at(-1).value !== null);
         groups = selected === "all" ? [["all", {}]].concat(observed.slice(0, 4).map(v => [v, { version: v }])) :
           [[selected, { version: selected }]];
       } else if (mode === "label") {
@@ -381,13 +406,22 @@
           "flow-slice-note"));
       }
       if (mode === "label") {
-        const reset = el("button", focus ? t("noneFilter") : t("labels")); reset.type = "button";
-        reset.addEventListener("click", () => { focus = null; update(); }); target.append(reset);
-        if (!focus) target.append(labelComparison(seriesList.map(([n, , r]) => [n, r]), unit));
+        const label = el("label", t("labels") + " "), select = el("select");
+        options(select, ["all", ...labels], focus || "all");
+        select.addEventListener("change", () => { focus = select.value === "all" ? null : select.value; update(); });
+        label.append(select); target.append(label);
+        if (!focus) {
+          const measured = seriesList.map(([n, , r]) => [n, r])
+            .filter(([, r]) => r.at(-1).value !== null)
+            .sort((a, b) => b[1].at(-1).n - a[1].at(-1).n);
+          if (measured.length) target.append(labelComparison(measured.slice(0, 8), unit));
+          else target.append(el("p", t(seriesList.some(([, , r]) => r.some(p => p.incomplete)) ?
+            "missingFacts" : "noData"), "flow-slice-note"));
+        }
       }
       const grid = el("div", undefined, "flow-slice-grid");
       (mode === "label" && !focus ? [] : seriesList).forEach(([name, group, rows]) => {
-        const card = facet(words[name] ? t(name) : name, group, rows, max, unit);
+        const card = facet(words[name] ? t(name) : name, group, rows, max, unit, kind);
         if (mode === "label" && !focus) {
           const b = el("button", t("labels") + " · " + (words[name] ? t(name) : name)); b.type = "button";
           b.addEventListener("click", () => { focus = name; update(); }); card.append(b);
@@ -400,7 +434,7 @@
         mode === "label" && focus ? { label: focus, version: selected } : {}, "conclusion", runs));
       if (mode === "version" && selected !== "all") target.append(sources({ version: selected }, kind));
       if (mode === "label" && focus) target.append(sources({ version: selected, label: focus }, kind));
-      if (mode === "version" || mode === "label") target.append(heatmap());
+      if (mode === "version" || mode === "label") target.append(backlogDistribution());
     }
     buttons.forEach(b => b.addEventListener("click", () => {
       mode = b.dataset.sliceMode; selected = "all"; focus = null; update();

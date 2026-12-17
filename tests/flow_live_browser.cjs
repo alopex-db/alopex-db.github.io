@@ -17,7 +17,11 @@ async function verifyLive(browser, url, origin) {
   const data = {
     ci: { runs, complete: true, through: new Date().toISOString() },
     prs: { prs, issues, complete: { prs: true, issues: true }, through: new Date().toISOString(), gates: [] },
-    reviews: { reviews: {}, complete: true }, routing: { runs: {}, complete: true },
+    reviews: { reviews: {}, complete: true }, routing: { runs: {
+      1: { id: 1, created: day(-2) + "T00:00:00Z", scope: "process", complete: true,
+        scope_basis: "validated-workflow-domains", heavy_started: 2, missing_required: [] },
+      2: { id: 2, created: day(-1) + "T00:00:00Z", scope: "unknown", complete: true }
+    }, complete: true, through: new Date().toISOString() },
     interventions: { events: [{ number: 966, title: "Reduce CI work", merged: day(-3) + "T12:00:00Z",
       targets: ["effort"], issues: [{ number: 965, title: "CI admission", summary: "Reduce repeated work. " + "More context for the related issue. ".repeat(6) }] }] },
     dependencies: { history: [] }, resources: { history: [], artifact_complete: true, by_run: {} },
@@ -49,6 +53,8 @@ async function verifyLive(browser, url, origin) {
     await live.getByRole("button", { name: "Refresh" }).click();
     await live.locator(".flow-live-card").nth(3).waitFor();
     assert.equal(await live.locator(".flow-live-card").count(), 4);
+    await live.locator("#routing-impact").getByText("Process only · heavy jobs 1", { exact: true }).waitFor();
+    assert.equal(await live.locator("#routing-impact > svg").count(), 1);
     assert.equal(await page.locator("#flow-static").evaluate(n => !!n.closest("details")), true);
     const plot = live.locator(".flow-live-card svg").first();
     await plot.focus(); await page.keyboard.press("ArrowLeft");

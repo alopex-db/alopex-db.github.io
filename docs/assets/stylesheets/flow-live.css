@@ -39,6 +39,8 @@
 .flow-live-mini svg .flow-outcome-point.flow-live-upper-point { fill: var(--flow-muted); }
 .flow-live-legend .flow-live-key-delta::before { background: #309878; height: .45rem; }
 .flow-live-legend .flow-live-key-accel::before { background: var(--flow-series-2); }
+.flow-live-section > svg .flow-grid-line { stroke: var(--flow-border); stroke-width: 1; fill: none; }
+.flow-live-distribution + .flow-live-legend span::before { background: var(--flow-key-color); height: .55rem; }
 .flow-live-distribution { display: flex; height: .6rem; overflow: hidden; border-radius: .2rem; margin: .5rem 0; background: var(--flow-border); }
 .flow-live-distribution span { flex-basis: 0; }
 .flow-live-mini-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(15rem, 100%), 1fr)); gap: .6rem; }

@@ -74,8 +74,9 @@ async function run() {
       await page.locator("[data-overview-version]").selectOption("all");
       await page.locator("[data-overview-label]").selectOption("all");
       await page.locator('[data-slice-mode="label"]').click();
-      assert.ok(await page.locator(".flow-slice-matrix .flow-heat-cell:enabled").count() > 0);
-      await page.locator(".flow-slice-matrix .flow-heat-cell:enabled").first().click();
+      await page.locator(".flow-slice-backlog > summary").click();
+      assert.ok(await page.locator(".flow-slice-backlog-row").count() > 0);
+      await page.locator(".flow-slice-backlog-row").first().click();
       assert.ok(await page.locator(".flow-slice-facet").count() > 0);
       await page.locator('[data-slice-mode="condition"]').click();
       assert.ok(await page.locator(".flow-slice-composition").count() > 0);
