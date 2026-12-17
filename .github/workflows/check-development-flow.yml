@@ -3,6 +3,8 @@ name: Check development flow
 on:
   pull_request:
     paths:
+      - scripts/flow_asset_version.py
+      - tests/test_flow_asset_version.py
       - scripts/flow_live_collect.py
       - scripts/flow_live_plan.py
       - scripts/flow-intervention-targets.json
