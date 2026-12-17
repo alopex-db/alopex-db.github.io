@@ -5,11 +5,21 @@ work, and required coverage remains intact. It also tracks the local build,
 storage and dependency goals in [#196](https://github.com/alopex-db/alopex/issues/196).
 The page is refreshed by the existing daily Pages workflow. All times are UTC.
 
-The page opens with a 30-day improvement curve. Each point compares the
-trailing seven-day pooled median with the first seven days of the displayed
-period. Positive values mean faster merging. Select a point to inspect its
-daily change, acceleration and sample count. Missing inventories create gaps.
-The baseline is fixed for the displayed period and changes as the window rolls.
+The page opens with four calendar-aligned cards for merge time, core CI effort,
+runner wait and core CI failures. Each point pools seven complete UTC days.
+The first seven displayed days form the comparison baseline; it rolls with
+the displayed period. Positive changes mean a decrease. Failure changes use
+percentage points. Large relative changes use the original unit for readability.
+Select a point to inspect the sample count, daily change and acceleration.
+Missing inventories create gaps. The median and nearest-rank P90 share a
+chart for merge time and runner wait.
+
+The review queue measures submitted external human reviews. Creation age is
+context, not a lateness criterion. Release groups use an explicit milestone,
+named tracker or unique title version compared with the main workspace version.
+Milestone dates are shown only when supplied. A passed milestone date does
+not establish an individual PR deadline. The build refreshes this context
+against the stored queue snapshot and leaves unavailable metadata unknown.
 All merged PRs are included, including stacked and candidate branches.
 CI and resource trends follow, with their own scopes and targets.
 

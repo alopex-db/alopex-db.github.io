@@ -53,7 +53,7 @@ class ReviewMetricsTests(unittest.TestCase):
         self.assertEqual(result["queue"]["awaiting_first_review"], 1)
         self.assertEqual(result["queue"]["reviewed"], 1)
         self.assertEqual(result["queue"]["draft"], 1)
-        self.assertEqual(result["queue"]["oldest"], [{"number": 1, "age_hours": 36.0}])
+        self.assertEqual(result["queue"]["waiting"], [{"number": 1, "age_hours": 36.0}])
         self.assertEqual(result["daily"][DAY], {"hours": [6.0], "without_review": 1, "unknown": 0})
 
     def test_budget_and_api_failure_are_unknown(self):
@@ -170,7 +170,9 @@ class ReviewMetricsTests(unittest.TestCase):
         self.assertIn("Build", rendered)
         self.assertIn("3 / 12", rendered)
         self.assertIn("25.0%", rendered)
-        self.assertIn('class="flow-age-bar" style="width:100.00%"', rendered)
+        self.assertIn("Target version unknown", rendered)
+        self.assertIn("Since creation", rendered)
+        self.assertNotIn("flow-age-bar", rendered)
         self.assertIn('class="flow-rate-bar" style="width:25.00%"', rendered)
         self.assertIn("actions/runs/7", rendered)
         self.assertNotIn("actions/runs/-2", rendered)

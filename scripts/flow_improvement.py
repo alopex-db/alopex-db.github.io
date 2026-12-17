@@ -7,10 +7,10 @@ from statistics import median
 
 try:
     from .flow_measurements import instant, REPO
-    from . import flow_improvement_rate
+    from . import flow_outcome_grid
 except ImportError:
     from flow_measurements import instant, REPO
-    import flow_improvement_rate
+    import flow_outcome_grid
 
 COLORS = ("var(--flow-series-1)", "var(--flow-series-2)", "var(--flow-series-3)")
 GIB = 1024 ** 3
@@ -196,10 +196,6 @@ def _metric_panel(title, values, days, unit, targets=(), secondary=None):
             chart(days, series, unit, targets) + '</section>')
 
 
-def _merge_trend(daily, days, events):
-    return flow_improvement_rate.render(daily, days)
-
-
 
 
 def _latest_local(local, kind):
@@ -357,7 +353,8 @@ def render(data, daily_by_date=None, now=None):
     comparison = (previous_window(data.get("runs", []), today) or {}) if data.get("selection_complete") else {}
     out = ['<section id="process-outcomes" class="flow-impact"><h1>' +
            bi("Development process improvement", "開発プロセスの改善度") + '</h1>',
-           _merge_trend(daily_by_date, days[:-1], data.get("interventions", []))]
+           flow_outcome_grid.render(daily_by_date, days[:-1]),
+           '<details class="flow-product-ci"><summary>' + bi("Product PR CI measurements", "製品 PR の CI 計測") + '</summary>']
     out.append(_metric_panel(bi("Required CI wall time", "Required CI 経過時間"),
                              [w["median"] for w in windows], days, "min", (25, 35),
                              [w["p90"] for w in windows]))
@@ -374,12 +371,7 @@ def render(data, daily_by_date=None, now=None):
         a, b = comparison["job_minutes"]
         out.append('<small class="flow-measure-note">' + bi("Previous 20 vs latest 20", "前の20件と直近20件") +
                    ' · ' + (fmt((a - b) / a * 100, "%", True) if a else "—") + '</small>')
-    wait = []
-    for d in days:
-        runners = (((daily_by_date.get(d) or {}).get("native_wait") or {}).get("by_runner") or {})
-        samples = [v for runner in runners.values() for v in runner.get("allocated_hours", [])]
-        wait.append(median(samples) if samples and d != today.isoformat() else None)
-    out.append(_metric_panel(bi("Runner wait · pooled", "ランナー待機時間・全体"), wait, days, "h"))
+    out.append('</details>')
     cache = data.get("cache")
     if cache:
         out.append('<section class="flow-impact-panel"><h3>' + bi("Repository Actions cache", "リポジトリ Actions キャッシュ") +

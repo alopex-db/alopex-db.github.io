@@ -7,10 +7,14 @@ on:
       - scripts/flow_measurements.py
       - scripts/flow_improvement.py
       - scripts/flow_improvement_rate.py
+      - scripts/flow_outcome_grid.py
+      - scripts/flow_review_context.py
       - scripts/flow_local_probe.py
       - scripts/flow-improvement-seed.json
       - tests/test_development_flow.py
       - tests/test_flow_improvement.py
+      - tests/test_flow_outcome_grid.py
+      - tests/test_flow_review_context.py
       - tests/test_flow_review_metrics.py
       - tests/development_flow_browser.cjs
       - docs/assets/javascripts/development-flow.js

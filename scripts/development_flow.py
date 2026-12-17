@@ -18,10 +18,11 @@ from urllib.parse import urlsplit
 from urllib.request import urlopen
 
 try:
-    from . import flow_improvement, flow_measurements
+    from . import flow_improvement, flow_measurements, flow_review_context
 except ImportError:
     import flow_improvement
     import flow_measurements
+    import flow_review_context
 
 OWNER = "alopex-db"
 REPO = "alopex"
@@ -317,7 +318,7 @@ def first_external_review(reviews, pr):
 def collect_review_metrics(fetch, open_prs, merged_prs, now, days, request_limit=REVIEW_REQUEST_LIMIT):
     """Collect first-review latency and current queue without storing reviewer identities.
 
-    Open non-draft PRs are prioritized by age. A failed request or exhausted
+    Open non-draft PRs are checked before merged PRs. A failed request or exhausted
     budget leaves remaining PRs unknown, preserving the distinction from no review.
     """
     budget = RequestBudget(fetch, request_limit)
@@ -325,7 +326,7 @@ def collect_review_metrics(fetch, open_prs, merged_prs, now, days, request_limit
     queue = {"draft": 0, "awaiting_first_review": 0, "reviewed": 0, "unknown": 0}
     waiting = []
     candidates = []
-    for pr in sorted(open_prs.values(), key=lambda p: p["created_at"]):
+    for pr in sorted(open_prs.values(), key=lambda p: p["number"]):
         if pr.get("draft"):
             queue["draft"] += 1
         else:
@@ -368,7 +369,7 @@ def collect_review_metrics(fetch, open_prs, merged_prs, now, days, request_limit
         "daily": daily,
         "queue": {
             **queue,
-            "oldest": sorted(waiting, key=lambda p: (-p["age_hours"], p["number"]))[:10],
+            "waiting": sorted(waiting, key=lambda p: p["number"]),
         },
         "requests_used": budget.used,
     }
@@ -733,6 +734,17 @@ def load_improvement(data_dir=None):
     if path is None or not path.exists():
         path = Path(__file__).with_name("flow-improvement-seed.json")
     return json.loads(path.read_text(encoding="utf-8"))
+
+
+def load_review_context(data_dir):
+    """Optional build-time metadata for the matching queue snapshot."""
+    path = Path(data_dir) / "review-context.json"
+    if not path.exists():
+        return None
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
 
 
 def upsert_daily_records(existing_by_date, new_records, mutable_start):
@@ -2187,7 +2199,7 @@ def _daily_improvement(daily_by_date, daily_dates, events):
     return lines
 
 
-def _review_and_failure_summary(daily_by_date, observations):
+def _review_and_failure_summary(daily_by_date, observations, review_context=None):
     """Show the latest review queue and recent CI failures before historical charts."""
     latest = observations[-1] if observations else {}
     queue = latest.get("pr_review")
@@ -2210,36 +2222,17 @@ def _review_and_failure_summary(daily_by_date, observations):
             '<dl class="flow-queue-stats">',
         ])
         for label, key in (
-            ("Awaiting first review", "awaiting_first_review"),
+            ("No first review submitted", "awaiting_first_review"),
             ("Reviewed at least once", "reviewed"),
             ("Draft", "draft"),
             ("Unknown", "unknown"),
         ):
-            css = ' class="flow-queue-primary"' if key == "awaiting_first_review" else ""
-            lines.append(f'<div{css}><dt>{label}</dt><dd>{int(queue[key])}</dd></div>')
+            lines.append(f'<div><dt>{label}</dt><dd>{int(queue[key])}</dd></div>')
         lines.extend(['</dl>', '</div>'])
-        oldest = queue.get("oldest") or []
-        if oldest:
-            oldest_age = max(max(0, float(item["age_hours"])) for item in oldest) or 1
-            lines.extend([
-                '<div class="flow-queue-items">',
-                '<p class="flow-list-label">Oldest known PRs awaiting first review</p>',
-                '<p class="flow-age-label">Age since creation · relative to oldest shown</p>',
-                '<ol class="flow-queue-list">',
-            ])
-            for item in oldest:
-                number = int(item["number"])
-                age = max(0, float(item["age_hours"]))
-                age_text = f"{int(age // 24)}d {int(age % 24)}h" if age >= 24 else f"{age:.1f}h"
-                lines.append(
-                    f'<li><a href="{REPO_WEB}/pull/{number}">PR #{number}</a>'
-                    f'<span class="flow-age-value">{age_text}</span>'
-                    f'<span class="flow-age-track" aria-hidden="true">'
-                    f'<span class="flow-age-bar" style="width:{100 * age / oldest_age:.2f}%"></span>'
-                    f'</span></li>'
-                )
-            lines.extend(['</ol>', '</div>'])
-        elif queue["awaiting_first_review"] == 0:
+        queue_view = flow_review_context.render_queue(queue, review_context, latest.get("observed_at"))
+        if queue_view:
+            lines.append(queue_view)
+        elif queue.get("awaiting_first_review") == 0:
             lines.append('<p>No known PRs are awaiting a first review.</p>')
         lines.extend(['</div>', ''])
         if queue["unknown"]:
@@ -2248,7 +2241,9 @@ def _review_and_failure_summary(daily_by_date, observations):
             '<details class="flow-definition"><summary>How the review queue is measured</summary>',
             '<p>A first review is a submitted review by a human other than the author. '
             'Age starts at PR creation and can include draft time. A reviewed PR may still '
-            'need changes or another review. Unknown includes unavailable API results or the request limit.</p>',
+            'need changes or another review. Creation age does not establish a delay. '
+            'Version groups use explicit milestones, named trackers or title versions compared with '
+            'the main workspace version. Unknown includes unavailable API results or the request limit.</p>',
             '</details>', '',
         ])
 
@@ -2336,7 +2331,7 @@ def _review_and_failure_summary(daily_by_date, observations):
     return lines
 
 
-def render_from_store(daily_by_date, observations, events, now=None, outcomes=None):
+def render_from_store(daily_by_date, observations, events, now=None, outcomes=None, review_context=None):
     """Render docs/development/flow.md purely from persisted JSON/JSONL records."""
     dates = sorted(daily_by_date)
     latest_obs = observations[-1] if observations else None
@@ -2370,7 +2365,7 @@ def render_from_store(daily_by_date, observations, events, now=None, outcomes=No
     overview_index = len(lines)
     overview_charts = []
     context_charts = []
-    summary = _review_and_failure_summary(daily_by_date, observations)
+    summary = _review_and_failure_summary(daily_by_date, observations, review_context)
     ci_start = summary.index("## Recent CI failures")
     lines.extend([
         '<div class="flow-status-grid" markdown="1">',
@@ -2862,6 +2857,7 @@ def render(now=None, fetch=get, data_dir=None):
             load_events(data_dir),
             now=now,
             outcomes=load_improvement(data_dir),
+            review_context=load_review_context(data_dir),
         )
     if now is None:
         now = datetime.now(UTC)
