@@ -54,12 +54,6 @@
     close.className = "flow-live-close"; dialog.append(close);
     const h = el("h2"); h.append(link("pull/" + Number(event.number), "#" + event.number), " · " + event.title);
     dialog.append(h, el("time", dateLabel(event.merged)));
-    (event.issues || []).forEach(issue => {
-      const p = el("p"); p.append(link("issues/" + Number(issue.number), "#" + issue.number),
-        " · " + (issue.title || tr("Title unavailable", "タイトル取得待ち")));
-      dialog.append(p);
-      if (issue.summary) dialog.append(el("p", issue.summary, "flow-live-issue-summary"));
-    });
     if (kind === "routing") {
       const d = dateLabel(event.merged), before = routeWindow(core.day(d, -14), core.day(d, -1));
       const after = routeWindow(core.day(d, 1), core.day(d, 14));
@@ -102,6 +96,34 @@
       });
       dialog.append(el("small", tr("Other changes and workload can affect this comparison.",
         "他の変更や作業量が比較に影響する場合があります。")));
+    }
+    const related = (event.issues || []).slice().sort((a, b) =>
+      Number((event.target_issues || []).includes(b.number)) - Number((event.target_issues || []).includes(a.number)));
+    if (related.length) {
+      const section = el("div", undefined, "flow-live-related");
+      section.append(el("h3", tr("Related issues", "関連 Issue")));
+      const appendIssue = (parent, issue) => {
+        const item = el("div", undefined, "flow-live-issue");
+        const title = el("p");
+        title.append(link("issues/" + Number(issue.number), "#" + issue.number),
+          " · " + (issue.title || tr("Title unavailable", "タイトル取得待ち")));
+        item.append(title);
+        if (issue.summary) {
+          const full = issue.summary, brief = full.length > 120 ? full.slice(0, 120).replace(/\s+\S*$/, "") + "…" : full;
+          if (full.length > 120) {
+            const details = el("details", undefined, "flow-live-issue-summary");
+            details.append(el("summary", brief), el("p", full)); item.append(details);
+          } else item.append(el("p", brief, "flow-live-issue-summary"));
+        }
+        parent.append(item);
+      };
+      related.slice(0, 2).forEach(issue => appendIssue(section, issue));
+      if (related.length > 2) {
+        const more = el("details");
+        more.append(el("summary", tr("More issues", "ほかの Issue") + " · " + (related.length - 2)));
+        related.slice(2).forEach(issue => appendIssue(more, issue)); section.append(more);
+      }
+      dialog.append(section);
     }
     if (!dialog.open) dialog.showModal();
   }

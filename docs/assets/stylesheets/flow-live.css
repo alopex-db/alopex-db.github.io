@@ -94,3 +94,8 @@
   border-radius: .3rem; padding: .2rem .4rem; font-size: .7rem;
 }
 .flow-live-baseline { color: var(--flow-muted); font-size: .68rem; }
+
+.flow-live-related { border-top: 1px solid var(--flow-border); margin-top: .8rem; padding-top: .5rem; }
+.flow-live-issue { margin: .45rem 0; }
+.flow-live-issue p { margin: .2rem 0; }
+.flow-live-issue-summary summary, .flow-live-related > details > summary { cursor: pointer; }
