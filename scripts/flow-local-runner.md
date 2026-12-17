@@ -1,0 +1,115 @@
+# Local development flow collector
+
+## Ownership
+
+The public data branch remains the source of truth. The browser reads the same
+`live/v1/` JSON and Pages remains independent. A Windows scheduled task starts
+the collector in WSL every five minutes. The collector selects only streams that
+are due. GitHub Actions remains the fallback.
+
+| Stream | Interval |
+| --- | --- |
+| ci | 15 minutes |
+| prs, reviews | 30 minutes |
+| routing, interventions | 1 hour |
+| owners | 2 hours |
+| dependencies, lifecycle | 3 hours |
+| resources, local | 6 hours |
+
+A successful or partial local publication adds `collector: local` to the
+envelope. A scheduled Actions run skips that stream while its timestamp is
+within twice the interval plus five minutes. Missing, failed, stale or
+unreadable local observations allow the Actions run to proceed. Pushes and
+manual dispatches still collect normally. A stopped or sleeping PC cannot
+collect until it resumes, and Actions fallback may itself be delayed.
+
+## Install on Windows with WSL
+
+Prerequisites are a running or startable WSL distribution with Python 3 and
+Git, the Windows GitHub CLI already signed in with write access to the site
+repository, and permission to register a task for the current interactive
+Windows user. No token is copied, read or stored by these scripts.
+
+Run from the repository's scripts directory after reviewing the merged commit.
+
+```powershell
+.\flow-wsl-install.ps1 -Distro Ubuntu-24.04 -CommitSha <merged-40-character-sha>
+```
+
+The installer fetches only the pinned commit and checks the checkout. A
+short-lived scheduled probe checks the actual task context before the
+collector task is registered. The task uses the current user's existing
+Windows GitHub CLI login. If the probe fails, no collector task is installed.
+Review `%LOCALAPPDATA%\AlopexFlow\probe.log` and the existing CLI login in the
+same Windows user context. The scripts do not change authentication settings.
+
+Check status with
+
+```powershell
+Get-ScheduledTask -TaskName AlopexDB-Flow-WSL
+Get-ScheduledTaskInfo -TaskName AlopexDB-Flow-WSL
+Get-Content "$env:LOCALAPPDATA\AlopexFlow\last-run.log"
+```
+
+The WSL state file contains only per-stream timestamps and outcomes. The
+Windows log contains the last run's summary. A lock and the task's
+IgnoreNew setting prevent overlapping runs. GitHub file SHA checks prevent
+stale overwrites. A failed publication retains the previous public data.
+
+Uninstall the task with
+
+```powershell
+.\flow-wsl-install.ps1 -Uninstall
+```
+
+This leaves the pinned checkout, state and logs for inspection. To upgrade,
+uninstall the task, review the new commit, and install that commit. Preserve
+or archive the previous configuration before reinstalling. The installer
+refuses to overwrite an existing configuration.
+
+## Install on macOS
+
+The same Python collector can run as a per-user LaunchAgent. Install Git,
+Python 3 and the existing signed-in `gh` CLI first. From the reviewed,
+merged source run
+
+```sh
+python3 scripts/flow_macos_install.py --commit <merged-40-character-sha>
+```
+
+The installer pins the source and probes GitHub access in the actual
+LaunchAgent context. It registers a five-minute interval only after that
+probe succeeds. The computer must be awake and the user logged in. Logs are in
+`~/Library/Logs/AlopexFlow/`.
+
+```sh
+launchctl print "gui/$(id -u)/com.alopex-db.flow-collector"
+python3 scripts/flow_macos_install.py --uninstall
+```
+
+Uninstall retains the checkout, state and logs. Uninstall before upgrading.
+Use one local collector at a time for this repository.
+
+## Manual checks
+
+From WSL, use the existing `gh` executable or the Windows executable through
+WSL interop. The following checks authentication and repository permission
+without printing or exporting a token.
+
+```sh
+python3 scripts/flow_local_runner.py --check-auth
+python3 scripts/flow_local_runner.py --stream prs --force
+```
+
+The second command collects without publishing. Add `--publish` only when
+ready to update the fixed data branch. The `--gh` and `--gh-cwd` options select
+the executable and its working directory. The collector never fetches or runs
+new source code automatically.
+
+## Acceptance and recovery
+
+The installer probe verifies the scheduled execution context. After the first
+run, verify the task result, `last-run.log`, and the stream's public
+`collector` and `attempted_at` fields. Compare the browser's freshness panel.
+A successful CLI permission probe alone does not prove that a write succeeded.
+Inspect the actual published envelope before relying on local ownership.
