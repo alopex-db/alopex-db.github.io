@@ -541,7 +541,8 @@
           if (v[key] === null || v.verified !== verified) { flush(); return; }
           points.push(x(i) + "," + y(v[key]));
           const dot = svg("circle", { cx: x(i), cy: y(v[key]), r: 2,
-            class: verified ? "flow-outcome-point" : "flow-live-partial-point" });
+            class: (verified ? "flow-outcome-point" : "flow-live-partial-point") +
+              (j ? " flow-live-upper-point" : "") });
           dot.append(svg("title", {}, days[i] + " · " + key + " " + fmt(v[key], "min") +
             " · " + v.success + "/" + v.n)); chart.append(dot);
         }); flush();
@@ -550,8 +551,11 @@
     [0, 14, 29].forEach(i => chart.append(svg("text", { x: x(i), y: 145,
       "text-anchor": i === 29 ? "end" : "start" }, days[i].slice(5))));
     card.append(chart);
-    card.append(el("small", tr("Median target 25 min · P90 target 35 min · dotted = partial",
-      "中央値目標 25 分 · P90 目標 35 分 · 点線は一部観測")));
+    const key = el("div", undefined, "flow-live-legend");
+    key.append(el("span", tr("Median · 25 min target", "中央値 · 目標 25 分"), "flow-live-key-main"),
+      el("span", tr("P90 · 35 min target", "P90 · 目標 35 分"), "flow-live-key-upper"),
+      el("span", tr("Partial", "一部観測"), "flow-live-key-partial"));
+    card.append(key);
     card.append(el("p", tr("Job time / run", "実行あたりのジョブ時間") + " · " + fmt(target.cost, "min") +
       " · n=" + target.cost_n), link("issues/232", "#232"));
     const local = streams.local?.data?.records || [];

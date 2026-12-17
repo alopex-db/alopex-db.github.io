@@ -34,6 +34,9 @@
 .flow-live-legend { display: flex; flex-wrap: wrap; gap: .15rem .7rem; color: var(--flow-muted); font-size: .68rem; }
 .flow-live-legend span::before { content: ""; display: inline-block; width: .7rem; height: .16rem; margin-right: .25rem; vertical-align: middle; background: var(--flow-border); }
 .flow-live-legend .flow-live-key-main::before { background: var(--flow-series-1); }
+.flow-live-legend .flow-live-key-upper::before { background: none; border-top: 2px dashed var(--flow-muted); height: 0; }
+.flow-live-mini svg .flow-live-upper-point { stroke: var(--flow-muted); }
+.flow-live-mini svg .flow-outcome-point.flow-live-upper-point { fill: var(--flow-muted); }
 .flow-live-legend .flow-live-key-delta::before { background: #309878; height: .45rem; }
 .flow-live-legend .flow-live-key-accel::before { background: var(--flow-series-2); }
 .flow-live-distribution { display: flex; height: .6rem; overflow: hidden; border-radius: .2rem; margin: .5rem 0; background: var(--flow-border); }
