@@ -167,3 +167,6 @@ nav:
   - Contributing: contributing.md
   - Enterprise package (in design): /#alopex-enterprise
   - Sponsor early access: /#sponsor-early-access
+
+hooks:
+  - scripts/flow_asset_version.py
