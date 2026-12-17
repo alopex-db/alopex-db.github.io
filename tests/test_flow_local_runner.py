@@ -38,6 +38,24 @@ class LocalRunnerTests(unittest.TestCase):
         self.assertFalse(mac.owned({**agent, "Label": "other"}, base))
         self.assertFalse(mac.owned({**agent, "ProgramArguments": ["/usr/bin/python3", "/tmp/other"]}, base))
 
+    def test_access_backoff_and_recovery(self):
+        client = Mock()
+        client.json.side_effect = local.ApiError(401)
+        with tempfile.TemporaryDirectory() as directory:
+            result = local.access_gate(client, directory, NOW)
+            self.assertEqual(result["check"]["http"], 401)
+            self.assertEqual(result["runner"], "access-unavailable")
+            client.json.reset_mock()
+            result = local.access_gate(client, directory, NOW + timedelta(minutes=5))
+            self.assertEqual(result["runner"], "access-backoff")
+            client.json.assert_not_called()
+            result = local.access_gate(client, directory, NOW + timedelta(minutes=30))
+            self.assertEqual(result["retry_at"], local.collect.stamp(NOW + timedelta(minutes=90)))
+            client.json.side_effect = [{"login": "example"}, {"permissions": {"push": True}}]
+            self.assertIsNone(local.access_gate(client, directory, NOW + timedelta(minutes=90)))
+            state = json.loads((Path(directory) / "access.json").read_text())
+            self.assertEqual(state["failures"], 0)
+
     def test_due_and_error_retry(self):
         state = {"ci": {"at": NOW.isoformat(), "status": "published"}}
         self.assertFalse(local.due("ci", state, NOW + timedelta(minutes=14)))

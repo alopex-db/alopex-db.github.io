@@ -66,9 +66,7 @@ def probe(domain, launchctl, arguments, home, path):
                     except (ValueError, OSError):
                         result = {}
                     if "authenticated_and_repo_push" in result:
-                        if result["authenticated_and_repo_push"] is not True:
-                            raise RuntimeError("LaunchAgent GitHub permission check failed")
-                        return
+                        return result["authenticated_and_repo_push"] is True
                 time.sleep(1)
             raise RuntimeError("LaunchAgent GitHub permission check timed out")
         finally:
@@ -132,7 +130,9 @@ def main():
         release = verified_release(base, args.commit, git)
         runner = release / "scripts/flow_local_runner.py"
         common = [sys.executable, runner, "--gh", gh, "--gh-cwd", home, "--state-dir", base / "state"]
-        probe(domain, launchctl, common + ["--check-auth"], home, path)
+        if not probe(domain, launchctl, common + ["--check-auth"], home, path):
+            print("GitHub access is unavailable. The collector will retry with backoff. "
+                  "Actions remains the fallback.", file=sys.stderr)
         logs = home / "Library/Logs/AlopexFlow"
         logs.mkdir(parents=True, exist_ok=True)
         definition.parent.mkdir(parents=True, exist_ok=True)

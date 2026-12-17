@@ -5,7 +5,7 @@ No token is read or stored. Only the fixed public data branch paths can be writt
 import argparse
 import base64
 import binascii
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 import fcntl
 import json
 import os
@@ -202,6 +202,38 @@ def run(client, directory, streams, publish=False, force=False, clock=lambda: da
         return results, success
 
 
+def check_access(client):
+    for stage, endpoint in (("user", "user"), ("repository", f"repos/{SITE}")):
+        try:
+            data = client.json(endpoint)
+        except (ApiError, ValueError) as exc:
+            return {"authenticated_and_repo_push": False, "stage": stage,
+                    "http": getattr(exc, "status", None)}
+        if stage == "repository" and (data.get("permissions") or {}).get("push") is not True:
+            return {"authenticated_and_repo_push": False, "stage": "repository-permission"}
+    return {"authenticated_and_repo_push": True}
+
+
+def access_gate(client, directory, now, force=False):
+    """Retry unavailable access with a bounded backoff, retaining the public data."""
+    directory = Path(directory)
+    directory.mkdir(mode=0o700, parents=True, exist_ok=True)
+    path = directory / "access.json"
+    state = load_state(path)
+    retry_at = instant(state.get("retry_at"))
+    if not force and now < retry_at <= now + timedelta(hours=6):
+        return {"runner": "access-backoff", "retry_at": collect.stamp(retry_at)}
+    result = check_access(client)
+    if result["authenticated_and_repo_push"]:
+        save_state(path, {"failures": 0})
+        return None
+    failures = min(int(state.get("failures", 0)) + 1, 5)
+    delay = min(30 * 2 ** (failures - 1), 360)
+    retry_at = now + timedelta(minutes=delay)
+    save_state(path, {"failures": failures, "retry_at": collect.stamp(retry_at)})
+    return {"runner": "access-unavailable", "check": result, "retry_at": collect.stamp(retry_at)}
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--gh", default="gh")
@@ -214,17 +246,17 @@ def main():
     args = parser.parse_args()
     client = Gh(args.gh, args.gh_cwd)
     if args.check_auth:
-        try:
-            client.json("user")
-            permission = client.json(f"repos/{SITE}").get("permissions") or {}
-            ok = permission.get("push") is True
-        except (ApiError, ValueError):
-            ok = False
-        print(json.dumps({"authenticated_and_repo_push": ok}))
-        return 0 if ok else 1
+        result = check_access(client)
+        print(json.dumps(result, sort_keys=True))
+        return 0 if result["authenticated_and_repo_push"] else 1
     streams = ("prs", "reviews", "routing", "interventions", "ci", "owners", "lifecycle",
                "dependencies", "resources", "local") if args.stream == "all" else (args.stream,)
     try:
+        if args.publish:
+            blocked = access_gate(client, args.state_dir, datetime.now(timezone.utc), args.force)
+            if blocked:
+                print(json.dumps(blocked, sort_keys=True))
+                return 1
         results, ok = run(client, args.state_dir, streams, args.publish, args.force)
     except (OSError, ValueError):
         print('{"runner":"state-error"}')
