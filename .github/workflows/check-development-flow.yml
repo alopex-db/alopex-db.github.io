@@ -5,6 +5,12 @@ on:
     paths:
       - scripts/flow_asset_version.py
       - tests/test_flow_asset_version.py
+      - scripts/flow_local_runner.py
+      - scripts/flow_macos_install.py
+      - scripts/flow-wsl-install.ps1
+      - scripts/flow-wsl-run.ps1
+      - scripts/flow-local-runner.md
+      - tests/test_flow_local_runner.py
       - scripts/flow_live_collect.py
       - scripts/flow_live_plan.py
       - scripts/flow-intervention-targets.json

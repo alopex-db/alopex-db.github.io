@@ -1,0 +1,121 @@
+from datetime import datetime, timedelta, timezone
+import json
+from pathlib import Path
+import tempfile
+import unittest
+from unittest.mock import Mock, patch
+
+from scripts import flow_live_plan as plan, flow_local_runner as local, flow_macos_install as mac
+
+NOW = datetime(2026, 12, 17, 6, tzinfo=timezone.utc)
+
+
+def envelope(stream="ci", at=NOW, status="ok", owner="local"):
+    return {"schema": "flow-live-v1", "stream": stream, "collector": owner, "status": status,
+            "attempted_at": at.isoformat(), "data": {}}
+
+
+class LocalRunnerTests(unittest.TestCase):
+    def test_intervals_and_fallback(self):
+        self.assertEqual(set(plan.INTERVAL_MINUTES), set(local.collect.STREAMS))
+        self.assertTrue(plan.local_is_fresh(envelope(), "ci", NOW))
+        self.assertTrue(plan.local_is_fresh(envelope(at=NOW - timedelta(minutes=35), status="partial"), "ci", NOW))
+        self.assertFalse(plan.local_is_fresh(envelope(at=NOW - timedelta(minutes=36)), "ci", NOW))
+        self.assertFalse(plan.local_is_fresh(envelope(at=NOW + timedelta(minutes=3)), "ci", NOW))
+        self.assertFalse(plan.local_is_fresh(envelope(status="error"), "ci", NOW))
+        self.assertFalse(plan.local_is_fresh(envelope(owner="actions"), "ci", NOW))
+        self.assertFalse(plan.local_is_fresh(envelope(stream="prs"), "ci", NOW))
+        self.assertFalse(plan.local_is_fresh({"attempted_at": "bad"}, "ci", NOW))
+        with patch.object(plan, "urlopen", side_effect=OSError):
+            self.assertFalse(plan.local_owner_active("ci", NOW))
+
+    def test_macos_agent_and_ownership(self):
+        base = Path("/Users/example/Library/Application Support/AlopexFlow")
+        runner = base / "releases" / ("a" * 40) / "scripts/flow_local_runner.py"
+        agent = mac.agent(mac.LABEL, ["/usr/bin/python3", runner, "--publish"],
+                          "/Users/example", "/usr/bin:/bin", "/tmp/out", "/tmp/err")
+        self.assertTrue(mac.owned(agent, base))
+        self.assertFalse(mac.owned({**agent, "Label": "other"}, base))
+        self.assertFalse(mac.owned({**agent, "ProgramArguments": ["/usr/bin/python3", "/tmp/other"]}, base))
+
+    def test_due_and_error_retry(self):
+        state = {"ci": {"at": NOW.isoformat(), "status": "published"}}
+        self.assertFalse(local.due("ci", state, NOW + timedelta(minutes=14)))
+        self.assertTrue(local.due("ci", state, NOW + timedelta(minutes=15)))
+        self.assertTrue(local.due("prs", state, NOW))
+        state["ci"]["status"] = "error"
+        self.assertTrue(local.due("ci", state, NOW + timedelta(minutes=5)))
+        self.assertTrue(local.due("ci", state, NOW, force=True))
+
+    def test_newer_data_is_never_overwritten(self):
+        client = local.Gh()
+        client.document = Mock(return_value=("a" * 40, envelope(at=NOW)))
+        client.json = Mock()
+        self.assertEqual(client.publish("ci", envelope(), NOW), "superseded")
+        client.json.assert_not_called()
+
+    def test_conflict_retries_and_limits_destination(self):
+        client = local.Gh()
+        client.document = Mock(return_value=("a" * 40, envelope(at=NOW - timedelta(minutes=1))))
+        client.json = Mock(side_effect=[local.ApiError(409), {}])
+        self.assertEqual(client.publish("ci", envelope(), NOW), "published")
+        self.assertEqual(client.json.call_count, 2)
+        path, method, payload = client.json.call_args.args
+        self.assertEqual(path, "repos/alopex-db/alopex-db.github.io/contents/live/v1/ci.json")
+        self.assertEqual(method, "PUT")
+        self.assertEqual(payload["branch"], "development-flow-data")
+        with self.assertRaises(ValueError):
+            client.api("https://example.org")
+        with self.assertRaises(ValueError):
+            local.Gh().document("../private")
+        with self.assertRaises(ValueError):
+            client.api("repos/example/%2e%2e/private")
+        with patch.object(local.subprocess, "run") as execute:
+            execute.return_value.returncode = 0
+            execute.return_value.stdout = b"{}"
+            client.api("repos/example/project/compare/abc...def")
+            client.api("repos/example/project/actions/runs?created=2026-12-01..2026-12-17")
+            self.assertEqual(execute.call_count, 2)
+
+    def test_uncertain_write_is_read_back(self):
+        client = local.Gh()
+        doc = envelope()
+        client.document = Mock(side_effect=[("a" * 40, envelope(at=NOW - timedelta(minutes=1))),
+                                            ("b" * 40, doc)])
+        client.json = Mock(side_effect=local.ApiError())
+        self.assertEqual(client.publish("ci", doc, NOW), "published")
+
+    def test_streams_run_independently_and_failure_retains_data(self):
+        client = Mock()
+        client.document.side_effect = lambda stream: ("a" * 40, envelope(stream=stream))
+        client.download_artifact = Mock()
+        client.publish.return_value = "published"
+        def update(stream, previous, fetch, now, download, ci, prs):
+            if stream == "ci":
+                raise local.ApiError(403)
+            return envelope(stream=stream, at=now)
+        with tempfile.TemporaryDirectory() as directory, patch.object(local.collect, "update", side_effect=update):
+            results, ok = local.run(client, directory, ("ci", "prs"), publish=True, clock=lambda: NOW)
+            self.assertFalse(ok)
+            self.assertEqual(results["ci"]["outcome"], "retained")
+            self.assertEqual(results["prs"]["outcome"], "published")
+            state = json.loads((Path(directory) / "state.json").read_text())
+            self.assertEqual(state["ci"]["status"], "error")
+            self.assertEqual(state["prs"]["status"], "published")
+            results, ok = local.run(client, directory, ("prs",), publish=True, clock=lambda: NOW)
+            self.assertTrue(ok)
+            self.assertEqual(results, {})
+
+    def test_dry_run_never_publishes_or_advances_state(self):
+        client = Mock()
+        client.document.return_value = ("a" * 40, envelope())
+        with tempfile.TemporaryDirectory() as directory, patch.object(local.collect, "update", return_value=envelope()):
+            result, ok = local.run(client, directory, ("ci",), clock=lambda: NOW)
+            self.assertTrue(ok)
+            self.assertEqual(result["ci"]["outcome"], "dry-run")
+            self.assertFalse((Path(directory) / "state.json").exists())
+            client.publish.assert_not_called()
+
+
+if __name__ == "__main__":
+    unittest.main()

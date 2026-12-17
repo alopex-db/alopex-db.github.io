@@ -1,6 +1,8 @@
 # Development flow data lifecycle
 
 The page is deployed when site source changes or through a manual Pages deployment.
+An optional local WSL collector can publish the same stream envelopes on its own
+schedule. See flow-local-runner.md for installation and fallback behavior.
 The browser fetches public JSON from the development-flow-data branch independently
 of the Pages deployment. It fetches on entry, on return to the tab, on request,
 and at the stream's polling interval. A failed fetch keeps the last in-memory

@@ -40,6 +40,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       matrix: ${{ steps.plan.outputs.matrix }}
+      enabled: ${{ steps.plan.outputs.enabled }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -47,12 +48,14 @@ jobs:
           python-version: '3.12'
       - id: plan
         env:
+          FLOW_READ_TOKEN: ${{ github.token }}
           FLOW_SCHEDULE: ${{ github.event.schedule }}
           FLOW_STREAM: ${{ inputs.stream || github.event.client_payload.stream || 'all' }}
         run: python scripts/flow_live_plan.py
 
   collect:
     needs: plan
+    if: needs.plan.outputs.enabled == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 55
     permissions:
