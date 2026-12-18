@@ -80,6 +80,11 @@ class LiveCollectionTests(unittest.TestCase):
         self.assertEqual(facts["job_minutes"], 7)
         self.assertEqual(facts["wall"], 9)
         self.assertEqual(facts["wait"], [2])
+        failed = [dict(j, conclusion="failure") for j in jobs[1:]]
+        facts = live.ci_facts(lambda _: {"jobs": failed + failed}, run, NOW)
+        self.assertEqual(facts["failed_groups"], {"Build": 1})
+        self.assertEqual(facts["gate_failures"], 1)
+        self.assertEqual(facts["failed_groups_version"], 3)
         jobs[1]["head_sha"] = "b" * 40
         self.assertIsNone(live.ci_facts(lambda _: {"jobs": jobs}, run, NOW))
         jobs[1]["head_sha"] = SHA

@@ -159,5 +159,18 @@
       });
     return groups;
   }
-  return { day, valid, median, p90, envelope, join, windowValue, series, ciTarget, effortMix, interventionGroups };
+  // v2 stored the aggregate check alongside individual jobs.
+  function failureGroups(r) {
+    if (r.status !== "completed" || !r.facts?.failed_groups) return {};
+    const { "CI Success": legacy, ...groups } = r.facts.failed_groups;
+    const gate = r.facts.gate_failures ?? legacy;
+    return gate && !Object.keys(groups).length ? { gateOnly: gate } : groups;
+  }
+  function routeCategory(r) {
+    if (!r.complete || r.scope_basis !== "validated-workflow-domains") return "unknown";
+    if (r.scope === "product") return "product";
+    if (r.scope !== "process" || !valid(r.heavy_started) || !Array.isArray(r.missing_required)) return "unknown";
+    return r.heavy_started ? "heavy" : "process";
+  }
+  return { failureGroups, routeCategory, day, valid, median, p90, envelope, join, windowValue, series, ciTarget, effortMix, interventionGroups };
 });

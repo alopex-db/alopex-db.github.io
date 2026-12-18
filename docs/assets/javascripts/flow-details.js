@@ -31,7 +31,8 @@
       failures: tr("Failed CI jobs", "CI 失敗ジョブ"), prs: tr("Pull requests", "プルリクエスト"),
       ci: tr("CI runs", "CI 実行"), issues: tr("Issues", "Issue"), pair: tr("Matched CI runs", "対応する CI 実行"),
       dependencies: tr("Changed dependency families", "変化した依存関係の family"), sources: tr("Data sources", "データ取得状況") };
-    const states = { requested_first: tr("First review", "初回依頼"), requested_again: tr("Re-review", "再依頼"),
+    const states = { gateOnly: tr("Only the final check failed", "最終判定のみ失敗"),
+      requested_first: tr("First review", "初回依頼"), requested_again: tr("Re-review", "再依頼"),
       changes_requested: tr("Changes requested", "変更要求"), unrequested: tr("No request", "依頼なし"),
       draft: tr("Draft", "下書き"), unknown: tr("Unknown", "不明") };
     const scopeNames = { product: tr("Product", "製品変更"), process: tr("Process only", "工程のみ"),
@@ -44,17 +45,22 @@
       rows.push({ id: String(id), date: day(date), state, version: version || "", title: title || "", path, ...extra });
     const versionOf = r => r.version || (r.version_status === "conflict" ? "conflict" : "unknown");
     const reviewState = p => p.draft ? "draft" : p.review && p.review.updated === p.updated ? p.review.state : "unknown";
-    const scope = r => !r.complete || r.scope_basis !== "validated-workflow-domains" ? "unknown" :
-      r.scope === "process" ? typeof r.heavy_started !== "number" ? "unknown" :
-        r.heavy_started > 0 ? "heavy" : "process" : r.scope || "unknown";
     if (view === "reviews") Object.values(context.prs).filter(p => p.state === "open").forEach(p =>
       add(p.number, p.review?.requested_at || p.updated, reviewState(p), versionOf(p), p.title,
         "pull/" + Number(p.number), { requested: p.review?.requested_at }));
-    if (view === "routing") Object.values(streams.routing?.data?.runs || {}).forEach(r =>
-      add(r.id, r.created, scope(r), "", (r.sha || "").slice(0, 12), "actions/runs/" + Number(r.id)));
+    if (view === "routing") Object.values(streams.routing?.data?.runs || {}).forEach(r => {
+      const category = window.FlowLiveCore.routeCategory(r);
+      const domain = category === "heavy" ? "process" : category;
+      const missing = domain === "process" && r.missing_required.length;
+      const title = (r.sha || "").slice(0, 12) + (missing ?
+        tr(" · No success for ", " · 成功未確認 ") + r.missing_required.join(", ") : "");
+      add(r.id, r.created, category, "", title, "actions/runs/" + Number(r.id),
+        { domain, group: missing ? "missing" : "" });
+    });
     if (view === "failures") Object.values(context.runs).forEach(r => {
-      Object.entries(r.facts?.failed_groups || {}).forEach(([g, n]) =>
-        add(r.id, r.created, g, r.version, n + " " + tr("failed jobs", "失敗ジョブ"),
+      Object.entries(window.FlowLiveCore.failureGroups(r)).forEach(([g, n]) =>
+        add(r.id, r.created, g, r.version, g === "gateOnly" ?
+          "CI Success × " + n : n + " " + tr("failed jobs", "失敗ジョブ"),
           "actions/runs/" + Number(r.id), { group: g }));
     });
     if (view === "prs") Object.values(context.prs).forEach(p => {

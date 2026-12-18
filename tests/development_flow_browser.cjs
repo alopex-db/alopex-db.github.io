@@ -33,6 +33,8 @@ async function verify(browser, origin, viewport) {
     prs[i] = { number: i, title: "Review " + i, state: "open", updated: day(-2) + "T00:00:00Z", version: "0.9.0" };
     reviews[i] = { updated: prs[i].updated, state: "unrequested" };
   }
+  runs[1].facts.failed_groups = { "CI Success": 1, Clippy: 1 };
+  runs[2].facts.gate_failures = 2;
   const data = {
     ci: { runs, complete: true, through: new Date().toISOString() },
     prs: { prs, issues, complete: { prs: true, issues: true }, through: new Date().toISOString(), gates: [] },
@@ -41,7 +43,7 @@ async function verify(browser, origin, viewport) {
       scope_basis: "validated-workflow-domains", heavy_started: 2, missing_required: [] } }, complete: true,
       through: new Date().toISOString() },
     interventions: { events: [4, 3, 2, 1].map((n, i) => ({ number: 900 + i, title: "Change " + i,
-      merged: day(-n) + "T00:00:00Z", targets: ["effort"], target_issues: [900 + i] })) },
+      merged: day(-n) + "T00:00:00Z", targets: ["effort", "routing"], target_issues: [900 + i] })) },
     dependencies: { history: [] }, resources: { history: [], artifact_complete: true, by_run: {} },
     local: { records: [] }, owners: { runs: {} }, lifecycle: { prs: {}, issues: {}, complete: true }
   };
@@ -72,6 +74,16 @@ async function verify(browser, origin, viewport) {
     assert.equal(await live.locator(".flow-live-card").nth(1).locator(".flow-live-marker").count(), 2,
       "adjacent intervention markers are grouped");
     assert.equal(await live.locator("details p a").count(), 0, "no inline evidence lists");
+    assert.equal(await live.locator("#routing-impact .flow-live-marker").count(), 0);
+    assert.match(await live.locator("#routing-impact").innerText(), /Product checks started.*1\/1/);
+    assert.deepEqual(await live.locator(".flow-live-failure-row a").allTextContents(), ["Clippy"]);
+    await live.locator("a[href*='group=gateOnly']").click();
+    await page.locator(".flow-details-table tbody tr").first().waitFor();
+    assert.equal(await page.locator(".flow-details-table tbody tr").count(), 1);
+    await page.getByRole("link", { name: "← Dashboard" }).click();
+    await live.locator("#routing-impact").getByRole("button", { name: "Related changes (4)" }).click();
+    assert.equal(await page.locator("dialog[open]").count(), 1);
+    await page.keyboard.press("Escape");
     const note = live.locator("#routing-impact .flow-note-button");
     await note.focus();
     assert.equal(await live.locator("#routing-impact [role=tooltip]:visible").count(), 1);

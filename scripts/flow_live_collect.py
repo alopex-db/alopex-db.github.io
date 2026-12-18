@@ -71,12 +71,16 @@ def ci_facts(fetch, run, now):
     job_minutes, job_complete = 0.0, True
     wall = None
     groups = {}
+    gate_failures = 0
     for job in jobs:
         name = job.get("name") or ""
         conclusion = job.get("conclusion")
         if conclusion in ("failure", "timed_out", "startup_failure"):
             group = flow.failed_job_group(name)
-            groups[group] = groups.get(group, 0) + 1
+            if group == "CI Success":
+                gate_failures += 1
+            else:
+                groups[group] = groups.get(group, 0) + 1
         if name == "CI Success" and job.get("run_attempt", 1) == 1 and conclusion == "success":
             if job.get("completed_at"):
                 wall = measure._duration(run.get("created_at"), job["completed_at"])
@@ -113,7 +117,8 @@ def ci_facts(fetch, run, now):
                 wait_by_os[os]["unknown"] += 1
     return {"minutes": round(minutes, 4) if steps_complete else None,
             "job_minutes": round(job_minutes, 3) if job_complete else None,
-            "wait": waits, "wait_by_os": wait_by_os, "wait_unknown": unknown, "failed_groups_version": 2,
+            "wait": waits, "wait_by_os": wait_by_os, "wait_unknown": unknown, "failed_groups_version": 3,
+            "gate_failures": gate_failures,
             "wait_cancelled": cancelled, "wall": wall, "failed_groups": groups}
 
 
@@ -135,7 +140,7 @@ def collect_ci(fetch, old, now, budget=100):
         recent = (run.get("created_at") or "") >= stamp(now - timedelta(days=8))
         needs_detail = not facts or any(k not in facts for k in ("failed_groups", "job_minutes", "wait_by_os"))
         needs_detail |= bool(facts and facts.get("job_minutes") is None)
-        needs_detail |= bool(recent and facts and facts.get("failed_groups_version") != 2)
+        needs_detail |= bool(recent and facts and facts.get("failed_groups_version") != 3)
         prs = [p for p in run.get("pull_requests") or [] if isinstance(p.get("number"), int)]
         pr = prs[0] if len(prs) == 1 else {}
         def due(key):

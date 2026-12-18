@@ -106,3 +106,20 @@ test("a retried or unknown-scope run cannot establish the CI target", () => {
   ctx.runs[2].scope = "unknown";
   assert.equal(core.ciTarget(ctx.runs, "2026-12-16", true).unknown, true);
 });
+
+test("gate-only runs remain visible across snapshot versions without inflating job counts", () => {
+  const groups = facts => core.failureGroups({ status: "completed", facts });
+  assert.deepEqual(groups({ failed_groups: { "CI Success": 2 } }), { gateOnly: 2 });
+  assert.deepEqual(groups({ failed_groups: { Clippy: 2, "CI Success": 1 } }), { Clippy: 2 });
+  assert.deepEqual(groups({ failed_groups: { Build: 1 }, gate_failures: 1 }), { Build: 1 });
+  assert.deepEqual(core.failureGroups({ status: "queued", facts: { failed_groups: { Build: 1 } } }), {});
+});
+
+test("only verified process runs with job evidence enter the routing denominator", () => {
+  const row = { complete: true, scope_basis: "validated-workflow-domains", scope: "process",
+    heavy_started: 0, missing_required: [] };
+  assert.equal(core.routeCategory(row), "process");
+  assert.equal(core.routeCategory({ ...row, heavy_started: 3 }), "heavy");
+  for (const patch of [{ complete: false }, { scope_basis: "unknown" }, { heavy_started: null }, { missing_required: null }])
+    assert.equal(core.routeCategory({ ...row, ...patch }), "unknown");
+});
