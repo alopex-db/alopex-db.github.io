@@ -42,6 +42,12 @@ class LiveCollectionTests(unittest.TestCase):
                 live, "ci_facts", return_value={"failed_groups": {}, "gate_failures": 1}) as facts:
             data = live.collect_ci(None, {"runs": {"1": cached}}, NOW, budget=1)
         facts.assert_called_once_with(None, rows[0], NOW)
+        cached["facts"] = {"failed_groups": {"unmappedJob": 1}}
+        with patch.object(live, "ci_inventory", return_value=(rows, True)), patch.object(
+                live, "ci_facts", return_value=None) as refresh:
+            partial = live.collect_ci(None, {"runs": {"1": cached}}, NOW, budget=1)
+        refresh.assert_called_once_with(None, rows[0], NOW)
+        self.assertEqual(partial["runs"]["1"]["facts"], cached["facts"])
         self.assertEqual(data["runs"]["1"]["facts"]["gate_failures"], 1)
 
     def test_scope_absence_and_ambiguous_base_are_distinct(self):
@@ -101,10 +107,13 @@ class LiveCollectionTests(unittest.TestCase):
         facts = live.ci_facts(lambda _: {"jobs": failed + failed}, run, NOW)
         self.assertEqual(facts["failed_groups"], {"Build": 1})
         self.assertEqual(facts["gate_failures"], 1)
-        self.assertEqual(facts["failed_groups_version"], 3)
+        self.assertEqual(facts["failed_groups_version"], 4)
         release = "v0.8 Implementation Surface Contract"
         rows = [dict(failed[0], name=name) for name in (release + " (ubuntu-latest)", "unlisted", "")]
-        self.assertEqual(live.ci_facts(lambda _: {"jobs": rows}, run, NOW)["failed_groups"],
+        self.assertEqual(facts["unmapped_failures"], {})
+        mixed = live.ci_facts(lambda _: {"jobs": rows}, run, NOW)
+        self.assertEqual(mixed["unmapped_failures"], {"unlisted": 1})
+        self.assertEqual(mixed["failed_groups"],
                          {release: 1, "unmappedJob": 1, "missingName": 1})
         jobs[1]["head_sha"] = "b" * 40
         self.assertIsNone(live.ci_facts(lambda _: {"jobs": jobs}, run, NOW))

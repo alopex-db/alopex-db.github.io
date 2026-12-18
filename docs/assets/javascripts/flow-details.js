@@ -72,10 +72,15 @@
         { domain, group: missing ? "missing" : "" });
     });
     if (view === "failures") Object.values(context.runs).forEach(r => {
-      Object.entries(window.FlowLiveCore.failureGroups(r)).forEach(([g, n]) =>
-        add(r.id, r.created, g, r.version, g === "gateOnly" ?
-          "CI Success × " + n : n + " " + tr("failed jobs", "失敗ジョブ"),
-          "actions/runs/" + Number(r.id), { group: g }));
+      Object.entries(window.FlowLiveCore.failureGroups(r)).forEach(([g, n]) => {
+        let title = g === "gateOnly" ? "CI Success × " + n : n + " " + tr("failed jobs", "失敗ジョブ");
+        if (g === "unmappedJob" || g === "legacyGroup") {
+          const names = g === "unmappedJob" ? Object.entries(r.facts.unmapped_failures || {}) : [];
+          title += " · " + (names.map(([name, count]) => name + " × " + count).join(", ") ||
+            tr("Original names not recorded", "元のジョブ名は未記録"));
+        }
+        add(r.id, r.created, g, r.version, title, "actions/runs/" + Number(r.id), { group: g });
+      });
     });
     if (view === "prs") Object.values(context.prs).forEach(p => {
       if (get("merged") && !p.merged) return;

@@ -35,6 +35,8 @@ async function verify(browser, origin, viewport) {
   }
   runs[1].facts.failed_groups = { "CI Success": 1, Clippy: 1 };
   runs[2].facts.gate_failures = 2;
+  runs[5].facts.failed_groups = { unmappedJob: 2 };
+  runs[5].facts.unmapped_failures = { "Custom <check>": 2 };
   runs[3].facts.failed_groups = { Other: 1 };
   runs[4].conclusion = "cancelled";
   const data = {
@@ -42,7 +44,10 @@ async function verify(browser, origin, viewport) {
     prs: { prs, issues, complete: { prs: true, issues: true }, through: new Date().toISOString(), gates: [] },
     reviews: { reviews, complete: true },
     routing: { runs: { 1: { id: 1, created: day(-2) + "T00:00:00Z", scope: "process", complete: true,
-      scope_basis: "validated-workflow-domains", heavy_started: 2, missing_required: [] } }, complete: true,
+      scope_basis: "validated-workflow-domains", heavy_started: 2, missing_required: ["CI Success"] },
+      2: { id: 2, created: day(-3), scope: "process", complete: true,
+        scope_basis: "validated-workflow-domains", heavy_started: 0, missing_required: [] },
+      3: { id: 3, created: day(-1), complete: false } }, complete: true,
       through: new Date().toISOString() },
     interventions: { events: [4, 3, 2, 1].map((n, i) => ({ number: 900 + i, title: "Change " + i,
       merged: day(-n) + "T00:00:00Z", targets: ["effort", "routing"], target_issues: [900 + i] })) },
@@ -78,7 +83,17 @@ async function verify(browser, origin, viewport) {
       "adjacent intervention markers are grouped");
     assert.equal(await live.locator("details p a").count(), 0, "no inline evidence lists");
     assert.equal(await live.locator("#routing-impact .flow-live-marker").count(), 0);
-    assert.match(await live.locator("#routing-impact").innerText(), /Product checks started.*1\/1/);
+    assert.match(await live.locator("#routing-impact").innerText(), /Product checks started.*1\/2/);
+    const chart = live.locator(".flow-route-days");
+    assert.equal(await chart.locator(".flow-route-strip button").count(), 90);
+    assert.equal(await chart.locator(".flow-route-strip .flow-route-unknown").count(), 1);
+    assert.match(await chart.innerText(), /Required success unconfirmed 1\/1/);
+    await chart.locator(".flow-route-strip").first().locator("button").nth(27).click();
+    assert.match(await chart.innerText(), /Product jobs started 0\/1/);
+    await page.keyboard.press("ArrowRight");
+    await page.keyboard.press("ArrowRight");
+    assert.match(await chart.innerText(), /No verified process runs · Unverified 1/);
+    assert.ok(await chart.evaluate(n => n.scrollWidth <= n.clientWidth + 1));
     assert.deepEqual(await live.locator(".flow-live-failure-row a").allTextContents(), ["Clippy"]);
     assert.match(await live.locator("#recent-ci-failures").innerText(), /Legacy classification pending/);
     const outcomes = live.locator(".flow-live-card").last();
@@ -88,6 +103,9 @@ async function verify(browser, origin, viewport) {
     assert.doesNotMatch(await outcomes.innerText(), /Cancelled/);
     await live.locator('[data-live-focus="period-rolling"]').click();
     await outcomes.getByText("Cancelled 1", { exact: true }).waitFor();
+    await live.locator("a[href*='group=unmappedJob']").click();
+    await page.getByText("Custom <check> × 2", { exact: false }).first().waitFor();
+    await page.getByRole("link", { name: "← Dashboard" }).click();
     await live.locator("a[href*='group=gateOnly']").click();
     await page.locator(".flow-details-table tbody tr").first().waitFor();
     assert.equal(await page.locator(".flow-details-table tbody tr").count(), 1);

@@ -71,6 +71,7 @@ def ci_facts(fetch, run, now):
     job_minutes, job_complete = 0.0, True
     wall = None
     groups = {}
+    unmapped = {}
     gate_failures = 0
     for job in jobs:
         name = job.get("name") or ""
@@ -78,6 +79,8 @@ def ci_facts(fetch, run, now):
         if conclusion in ("failure", "timed_out", "startup_failure"):
             group = routing_job_group(name)
             if group == "Other":
+                if name:
+                    unmapped[name] = unmapped.get(name, 0) + 1
                 group = "unmappedJob" if name else "missingName"
             if group == "CI Success":
                 gate_failures += 1
@@ -119,7 +122,8 @@ def ci_facts(fetch, run, now):
                 wait_by_os[os]["unknown"] += 1
     return {"minutes": round(minutes, 4) if steps_complete else None,
             "job_minutes": round(job_minutes, 3) if job_complete else None,
-            "wait": waits, "wait_by_os": wait_by_os, "wait_unknown": unknown, "failed_groups_version": 3,
+            "wait": waits, "wait_by_os": wait_by_os, "wait_unknown": unknown, "failed_groups_version": 4,
+            "unmapped_failures": unmapped,
             "gate_failures": gate_failures,
             "wait_cancelled": cancelled, "wall": wall, "failed_groups": groups}
 
@@ -130,10 +134,14 @@ def collect_ci(fetch, old, now, budget=100):
     runs = {}
     remaining, scope_budget = budget, 80
 
+    def needs_names(facts):
+        groups = facts.get("failed_groups") or {}
+        return "Other" in groups or ("unmappedJob" in groups and not facts.get("unmapped_failures"))
+
     def priority(row):
         facts = previous.get(str(row.get("id")), {}).get("facts") or {}
         created = row.get("created_at") or ""
-        return (created >= stamp(now - timedelta(days=8)) and "Other" in (facts.get("failed_groups") or {}), created)
+        return (created >= stamp(now - timedelta(days=8)) and needs_names(facts), created)
 
     for run in sorted(rows, key=priority, reverse=True):
         rid, sha = run.get("id"), run.get("head_sha")
@@ -149,7 +157,7 @@ def collect_ci(fetch, old, now, budget=100):
         needs_detail = not facts or any(k not in facts for k in ("failed_groups", "job_minutes", "wait_by_os"))
         needs_detail |= bool(facts and facts.get("job_minutes") is None)
         # Re-fetch ambiguous legacy groups before routine cache refreshes.
-        ambiguous = recent and facts and "Other" in (facts.get("failed_groups") or {})
+        ambiguous = recent and facts and needs_names(facts)
         needs_detail |= bool(ambiguous)
         prs = [p for p in run.get("pull_requests") or [] if isinstance(p.get("number"), int)]
         pr = prs[0] if len(prs) == 1 else {}

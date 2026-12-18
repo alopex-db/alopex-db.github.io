@@ -202,5 +202,21 @@
     if (r.scope !== "process" || !valid(r.heavy_started) || !Array.isArray(r.missing_required)) return "unknown";
     return r.heavy_started ? "heavy" : "process";
   }
-  return { versionReason, outcomeCounts, artifactBytes, failureGroups, routeCategory, day, valid, median, p90, envelope, join, windowValue, series, ciTarget, effortMix, interventionGroups };
+  function routingDays(runs, from, to) {
+    const days = new Map();
+    for (let date = from; date <= to; date = day(date, 1))
+      days.set(date, { date, heavy: 0, process: 0, unknown: 0, product: 0, missing: 0 });
+    for (const run of runs) {
+      const row = days.get(run.created?.slice(0, 10));
+      if (!row) continue;
+      const category = routeCategory(run);
+      row[category]++;
+      if ((category === "heavy" || category === "process") && run.missing_required.length) row.missing++;
+    }
+    return Array.from(days.values(), row => {
+      const n = row.heavy + row.process;
+      return { ...row, n, startedRate: n ? row.heavy / n : null, missingRate: n ? row.missing / n : null };
+    });
+  }
+  return { routingDays, versionReason, outcomeCounts, artifactBytes, failureGroups, routeCategory, day, valid, median, p90, envelope, join, windowValue, series, ciTarget, effortMix, interventionGroups };
 });
