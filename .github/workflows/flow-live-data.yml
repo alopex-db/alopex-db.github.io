@@ -86,6 +86,7 @@ jobs:
       - name: Publish stream without rebuilding the site
         env:
           FLOW_STREAM: ${{ matrix.stream }}
+          GITHUB_TOKEN: ${{ secrets.FLOW_READ_TOKEN || github.token }}
         working-directory: .flow-data
         run: |
           git config user.name "github-actions[bot]"
@@ -96,7 +97,18 @@ jobs:
             git commit -m "chore(flow): update $FLOW_STREAM data"
             for attempt in 1 2 3 4 5; do
               git fetch origin development-flow-data
-              git rebase FETCH_HEAD
+              # A local collector may have updated this stream while the job
+              # was collecting. Recollect from its latest snapshot instead
+              # of merging an older JSON document into that snapshot.
+              if git diff --quiet HEAD^ FETCH_HEAD -- "live/v2/$file"; then
+                git rebase FETCH_HEAD
+              else
+                git checkout --detach FETCH_HEAD
+                python ../scripts/flow_live_collect.py --stream "$FLOW_STREAM" --data-dir live/v2
+                git add -- "live/v2/$file"
+                if git diff --cached --quiet; then exit 0; fi
+                git commit -m "chore(flow): update $FLOW_STREAM data"
+              fi
               if git push origin HEAD:refs/heads/development-flow-data; then exit 0; fi
               sleep "$((attempt * 2))"
             done

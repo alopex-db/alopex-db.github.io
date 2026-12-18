@@ -37,6 +37,28 @@ test("legacy routing is visible only as retained evidence and rejects old contra
   assert.equal(core.routeCategory(snapshot.data.runs[2]), "unknown");
   assert.equal(core.legacyEnvelope(old, "ci"), null);
 });
+
+test("routing keeps the 9 process, 14 legacy-route and 1 unverified split across a downgrade", () => {
+  const contract = core.definitions.routing.split("-")[1], runs = {};
+  for (let i = 1; i <= 24; i++) {
+    const base = { id: i, created: "2026-12-16T12:00:00Z", contract, complete: true };
+    runs[i] = i <= 9 ? { ...base, scope: "process", scope_basis: "validated-workflow-domains",
+      heavy_started: 0, missing_required: [] } : i <= 23 ? { ...base, scope: "historical",
+      scope_basis: "historical-paths", before_source: "scope_log", before: "a".repeat(40),
+      sha: "b".repeat(40), shell_blob: "c".repeat(40), changed_files: 4 } :
+      { ...base, contract: "old", scope: "process", scope_basis: "validated-workflow-domains",
+        heavy_started: 0, missing_required: [] };
+  }
+  const current = { schema: "flow-live-v2", stream: "routing", definition: core.definitions.routing,
+    status: "ok", data: { runs } };
+  assert.equal(core.envelope(current, "routing"), true);
+  assert.equal(core.envelope({ ...current, definition: "old" }, "routing"), false);
+  const legacy = core.legacyEnvelope({ schema: "flow-live-v1", stream: "routing", status: "ok",
+    data: { runs } }, "routing");
+  const [day] = core.routingDays(Object.values(legacy.data.runs), "2026-12-16", "2026-12-16");
+  assert.deepEqual([day.process, day.historical, day.unknown], [9, 14, 1]);
+  assert.equal(legacy.retained, true);
+});
 test("pools samples, keeps adjacent windows and excludes today", () => {
   const ctx = sample();
   assert.deepEqual(core.windowValue("merge", ctx, "2026-12-10", "2026-12-16"),
