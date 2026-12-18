@@ -136,13 +136,15 @@
     if (view === "sources") {
       ["ci", "prs", "reviews", "routing", "interventions", "dependencies", "resources", "local", "owners", "lifecycle"]
         .forEach(name => {
-          const entry = streams[name], age = entry?.last_success_at ? Date.now() - Date.parse(entry.last_success_at) : Infinity;
-          const state = failures[name] ? tr("Fetch failed", "取得失敗") :
-            age > intervals[name] * 180000 ? tr("Stale", "更新待ち") :
-              entry?.status === "partial" ? tr("Partial", "一部取得") :
-                entry ? tr("Current", "更新済み") : tr("Waiting", "待機中");
-          add(name, entry?.last_success_at, state, "", (entry?.last_success_at || "—").replace("T", " ").slice(0, 16) + " UTC",
-            "alopex-db/alopex-db.github.io/blob/development-flow-data/live/v1/" + name + ".json");
+          const entry = streams[name], attempted = entry?.attempted_at || entry?.last_success_at;
+          const stale = attempted && Date.now() - Date.parse(attempted) > intervals[name] * 180000;
+          const result = failures[name] ? tr("Fetch failed", "通信失敗") :
+            !entry ? tr("Waiting", "待機中") : entry.status === "error" ? tr("Collector failed", "収集失敗") :
+            entry.status === "partial" ? tr("Partial", "一部取得") : tr("Complete", "取得完了");
+          const state = result + (stale ? tr(" · stale", " · 更新遅延") : "");
+          const utc = at => at ? at.replace("T", " ").slice(0, 16) + " UTC" : "—";
+          add(name, attempted, state, "", "",
+            "alopex-db/alopex-db.github.io/blob/development-flow-data/live/v1/" + name + ".json", { attemptTime: utc(attempted), completeTime: utc(entry?.last_success_at) });
         });
     }
     const from = get("from"), to = get("to"), version = get("version"), label = get("label");
@@ -172,7 +174,10 @@
     filter.value = values.includes(get("state")) ? get("state") : "";
     search.value = get("q"); controls.append(search, filter); root.append(controls);
     const table = el("table", undefined, "flow-details-table"), head = el("thead"), hr = el("tr");
-    [tr("Date", "日付"), tr("Item", "対象"), tr("State", "状態"), tr("Version", "対象版")].forEach(x => hr.append(el("th", x)));
+    const columns = view === "sources" ?
+      [tr("Last attempt", "最終試行"), tr("Source", "取得元"), tr("Result", "結果"), tr("Last complete", "最終全件取得")] :
+      [tr("Date", "日付"), tr("Item", "対象"), tr("State", "状態"), tr("Version", "対象版")];
+    columns.forEach(x => hr.append(el("th", x)));
     head.append(hr); const body = el("tbody"); table.append(head, body); root.append(table);
     const paging = el("div", undefined, "flow-details-paging"), prev = el("button", tr("Previous", "前へ")),
       next = el("button", tr("Next", "次へ")), count = el("span");
@@ -195,7 +200,7 @@
         a.href = view === "sources" ? "https://github.com/" + r.path : repo + r.path;
         item.append(a); if (r.title) item.append(" · " + r.title);
         const version = r.version === "unknown" ? "—" : r.version === "conflict" ? tr("Conflicting versions", "版競合") : r.version;
-        row.append(el("td", r.date || "—"), item, el("td", display(r.state) || "—"), el("td", version || "—")); body.append(row);
+        row.append(el("td", r.attemptTime || r.date || "—"), item, el("td", display(r.state) || "—"), el("td", r.completeTime || version || "—")); body.append(row);
       });
       count.textContent = matches.length ? (page + 1) + " / " + pages + " · " + matches.length : "0";
       prev.disabled = page === 0; next.disabled = page >= pages - 1;

@@ -51,8 +51,8 @@
   function detail(view, params, label) { return window.FlowDetails.action(view, params, label); }
   function events() { return streams.interventions?.data?.events || []; }
   const metrics = {
-    merge: () => tr("PR merge time", "PR マージ時間"),
-    effort: () => tr("All CI · job time / run", "全 CI · 実行あたりのジョブ時間"),
+    merge: () => tr("PR creation to merge", "PR 作成からマージまで"),
+    effort: () => tr("All CI · mean job-hours per run", "全 CI・ジョブ合計時間の実行平均"),
     wait: () => tr("Build job start delay · estimate", "Build ジョブ開始遅延（推計）"),
     failure: () => tr("CI run failure rate", "CI 実行失敗率")
   };
@@ -264,19 +264,29 @@
           svg("text", { x: x(i) + 4, y: lowerY }, "P50"));
       }
     }
-    const deltaScale = Math.max(.01, ...rows.map(r => Math.abs(r.delta || 0)));
-    const accelScale = Math.max(.01, ...rows.map(r => Math.abs(r.accel || 0)));
+    const hasDelta = rows.some(r => r.delta !== null), hasAccel = rows.some(r => r.accel !== null);
+    const deltaScale = Math.max(0, ...rows.map(r => Math.abs(r.delta || 0)));
+    const accelScale = Math.max(0, ...rows.map(r => Math.abs(r.accel || 0)));
     const mid = 151, accelMid = 192;
-    const cy = v => mid - 12 * v / deltaScale;
-    const ay = v => accelMid - 12 * v / accelScale;
-    [mid, accelMid].forEach(m => s.append(svg("path", { d: "M" + l + " " + m + " H" + r, class: "flow-grid-line" })));
-    s.append(svg("text", { x: l - 3, y: mid + 3, "text-anchor": "end" }, "0"),
-      svg("text", { x: l - 3, y: accelMid + 3, "text-anchor": "end" }, "0"),
-      svg("text", { x: r, y: mid - 13, "text-anchor": "end" }, "±" + fmt(deltaScale, changeUnits[kind] + "/d")),
-      svg("text", { x: r, y: accelMid - 13, "text-anchor": "end" }, "±" + fmt(accelScale, changeUnits[kind] + "/d²")));
+    const cy = v => mid - 12 * v / (deltaScale || 1);
+    const ay = v => accelMid - 12 * v / (accelScale || 1);
+    function changeAxis(m, label, scale, suffix) {
+      s.append(svg("path", { d: "M" + l + " " + m + " H" + r, class: "flow-grid-line" }),
+        svg("text", { x: 2, y: m + 4 }, label),
+        svg("text", { x: l - 3, y: m + 3, "text-anchor": "end" }, "0"));
+      if (scale) s.append(svg("text", { x: r, y: m - 13, "text-anchor": "end" },
+        "±" + (scale < .1 ? Number(scale.toPrecision(2)) + " " + changeUnits[kind] + suffix :
+          fmt(scale, changeUnits[kind] + suffix))));
+    }
+    if (hasDelta) changeAxis(mid, "Δ", deltaScale, "/d");
+    if (hasAccel) changeAxis(accelMid, "Δ²", accelScale, "/d²");
     let accel = [];
     function flushAccel() {
       if (accel.length > 1) s.append(svg("polyline", { points: accel.join(" "), class: "flow-live-accel" }));
+      if (accel.length === 1) {
+        const [cx, cy] = accel[0].split(",");
+        s.append(svg("circle", { cx, cy, r: 1.5, class: "flow-live-accel" }));
+      }
       accel = [];
     }
     rows.forEach((row, i) => {
@@ -287,7 +297,6 @@
       }
       if (row.accel === null) flushAccel(); else accel.push(x(i) + "," + ay(row.accel));
     }); flushAccel();
-    s.append(svg("text", { x: 2, y: 154 }, "Δ"), svg("text", { x: 2, y: 196 }, "Δ²"));
     [0, 14, 29].forEach(i => s.append(svg("text", { x: x(i), y: 232,
       "text-anchor": i === 0 ? "start" : i === 29 ? "end" : "middle" }, rows[i].date.slice(5))));
     const markers = new Map();
@@ -340,12 +349,14 @@
       inspectAt(e.key === "Home" ? 0 : e.key === "End" ? rows.length - 1 : selected + (e.key === "ArrowLeft" ? -1 : 1));
     });
     const legend = el("div", undefined, "flow-live-legend");
-    legend.append(el("span", kind === "merge" || kind === "wait" ?
-      (period === "daily" ? tr("Daily median / P90", "日次中央値 / P90") : tr("7-day median / P90", "7日中央値 / P90")) :
-      (period === "daily" ? tr("Daily value", "日次値") : tr("7-day value", "7日集計")), "flow-live-key-main"),
-      el("span", period === "daily" ? tr("Daily change", "日次改善幅") :
-        tr("Daily change of 7-day value", "7日値の日次改善幅"), "flow-live-key-delta"),
-      el("span", tr("Acceleration", "加速度"), "flow-live-key-accel"));
+    const pooled = kind === "merge" || kind === "wait";
+    legend.append(el("span", pooled ?
+      (period === "daily" ? tr("Daily median", "日次中央値") : tr("7-day median", "7日中央値")) :
+      (period === "daily" ? tr("Daily value", "日次値") : tr("7-day value", "7日集計")), "flow-live-key-main"));
+    if (pooled) legend.append(el("span", "P90", "flow-live-key-upper"));
+    if (hasDelta) legend.append(el("span", period === "daily" ? tr("Daily change", "日次改善幅") :
+      tr("Daily change of 7-day value", "7日値の日次改善幅"), "flow-live-key-delta"));
+    if (hasAccel) legend.append(el("span", tr("Change in daily improvement", "改善幅の前日差"), "flow-live-key-accel"));
     if (rows.some(r => !r.complete && r.value !== null)) legend.append(el("span", tr("Partial", "一部観測"), "flow-live-key-partial"));
     card.append(legend);
     if (markers.size) {
@@ -738,8 +749,8 @@
     const depBox = el("article", undefined, "flow-live-mini"), dh = el("h3");
     dh.append(link("issues/236", "#236"), " · " + tr("Dependency changes", "依存関係の変化")); depBox.append(dh);
     const grid = el("div", undefined, "flow-live-mini-grid");
-    [["packages", tr("Packages", "パッケージ")], ["exceptions", tr("Policy exceptions", "ポリシー例外")],
-      ["duplicate_families", tr("Multiple-version families", "複数バージョンの family")]]
+    [["packages", tr("Cargo.lock package entries", "Cargo.lock のパッケージ数")], ["exceptions", tr("cargo-deny · bans.skip entries", "cargo-deny の bans.skip 設定数")],
+      ["duplicate_families", tr("Names with multiple versions", "複数版が共存するパッケージ名の数")]]
       .filter(([k]) => dep.some(r => core.valid(r[k]))).forEach(([k, title]) => grid.append(spark(dep, k, "", title)));
     if (grid.childElementCount) depBox.append(grid);
     const named = dep.filter(r => Array.isArray(r.duplicate_names)).sort((a, b) => a.at.localeCompare(b.at));
@@ -749,7 +760,7 @@
       const changes = el("p", "+" + added.length + " / −" + removed.length + " · ");
       changes.append(link("commit/" + named.at(-2).sha, dateLabel(named.at(-2).at)), " → ",
         link("commit/" + named.at(-1).sha, dateLabel(named.at(-1).at)));
-      if (added.length || removed.length) changes.append(" · ", detail("dependencies", {}, tr("Changed families", "変化した family")));
+      if (added.length || removed.length) changes.append(" · ", detail("dependencies", {}, tr("Changed names", "増減したパッケージ名")));
       depBox.append(changes);
     }
     if (dep.length) sec.append(depBox);

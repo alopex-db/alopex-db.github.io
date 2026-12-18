@@ -57,7 +57,8 @@ async function verify(browser, origin, viewport) {
       const name = u.pathname.split("/").pop().replace(".json", "");
       if (unavailable.has(name)) return route.abort();
       return route.fulfill({ status: 200, contentType: "application/json", headers: { "access-control-allow-origin": "*" },
-        body: JSON.stringify({ schema: "flow-live-v1", stream: name, status: "ok", last_success_at: new Date().toISOString(),
+        body: JSON.stringify({ schema: "flow-live-v1", stream: name, status: name === "owners" ? "partial" : "ok",
+          attempted_at: new Date().toISOString(), last_success_at: name === "owners" ? null : new Date().toISOString(),
           data: data[name] }) });
     }
     return route.abort();
@@ -118,6 +119,11 @@ async function verify(browser, origin, viewport) {
     await live.locator(".flow-live-filters > summary").click();
     await live.locator("[data-overview-version]").selectOption("0.8.18");
     assert.equal(await live.locator(".flow-overview-filtered .flow-slice-facet").count(), 4);
+    await page.goto(url + "&view=sources");
+    const owner = page.locator(".flow-details-table tbody tr").filter({ hasText: "owners" });
+    await owner.getByText("Partial", { exact: true }).waitFor();
+    assert.equal(await owner.locator("td").last().innerText(), "—");
+    assert.match(await owner.locator("td").first().innerText(), /UTC/);
     unavailable = new Set(Object.keys(data));
     await page.goto(url);
     await live.locator(".flow-live-empty").waitFor();
