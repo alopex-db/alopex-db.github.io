@@ -12,6 +12,7 @@
     noMilestone: ["No version or linked issue", "版・関連 Issue なし"], noIssueVersion: ["Linked issue without a version", "関連 Issue に版なし"],
     partialLink: ["Incomplete issue link", "Issue 帰属の取得不足"],
     noData: ["No eligible observations in this period", "この期間に対象の観測なし"],
+    legacy: ["Comparison on hold for legacy data", "旧形式のため比較保留"],
     missingFacts: ["Measurements missing", "計測値が不足"],
     missingThrough: ["Source not updated through this period", "この期間の取得が未完了"],
     noMerge: ["No merged PRs in the selected cohort", "選択範囲にマージ済み PR なし"],
@@ -218,6 +219,10 @@
       const card = el("article", undefined, "flow-slice-facet");
       card.append(el("h3", name));
       const latest = rows[rows.length - 1];
+      if (data.legacy?.[kind === "merge" ? "prs" : "runs"] && latest.incomplete) {
+        card.append(el("p", t("legacy") + " · n=" + latest.n, "flow-slice-value"));
+        return card;
+      }
       card.append(el("p", (latest.value === null ? t(latest.reason || (latest.eligible ? kind === "wait" ? "noBuild" : "noConclusions" : "noData")) :
         fmt(latest.value, unit) + " · n=" + latest.n) +
         (latest.upper !== null ? " · " + t("p90") + " " + fmt(latest.upper, unit) : ""), "flow-slice-value"));
@@ -360,6 +365,7 @@
         if (!dimensions.includes(condition)) condition = dimensions[0];
         options(filter, dimensions, condition);
       }
+      const held = data.legacy?.[kind === "merge" ? "prs" : "runs"];
       let groups;
       if (mode === "version") {
         const ranked = versions.filter(v => v !== "unknown" && v !== "conflict");
@@ -385,7 +391,7 @@
         options(select, ["all", ...available], focus || "all");
         select.addEventListener("change", () => { focus = select.value === "all" ? null : select.value; update(); });
         label.append(select); target.append(label);
-        if (!available.length) target.append(el("p", t("noData"), "flow-slice-note"));
+        if (!available.length) target.append(el("p", t(held ? "legacy" : "noData"), "flow-slice-note"));
       } else groups = [["all", {}]];
       const seriesList = groups.map(([name, group]) => [name, group, series(group, kind)]);
       const max = Math.max(1, ...seriesList.flatMap(([, , r]) => r.flatMap(p => [p.value || 0, p.upper || 0])));
@@ -410,7 +416,7 @@
             .filter(([, r]) => r.at(-1).value !== null)
             .sort((a, b) => b[1].at(-1).n - a[1].at(-1).n);
           if (measured.length) target.append(labelComparison(measured.slice(0, 8), unit));
-          else target.append(el("p", t(seriesList.some(([, , r]) => r.some(p => p.incomplete)) ?
+          else target.append(el("p", t(held ? "legacy" : seriesList.some(([, , r]) => r.some(p => p.incomplete)) ?
             "missingFacts" : "noData"), "flow-slice-note"));
         }
       }

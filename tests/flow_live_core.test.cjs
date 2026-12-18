@@ -35,6 +35,8 @@ test("legacy routing is visible only as retained evidence and rejects old contra
   assert.equal(snapshot.retained, true);
   assert.equal(core.routeCategory(snapshot.data.runs[1]), "process");
   assert.equal(core.routeCategory(snapshot.data.runs[2]), "unknown");
+  assert.deepEqual(snapshot.data.runs[2].scope_reasons, ["legacy_contract"]);
+  assert.equal(snapshot.data.runs[1].scope_reasons, undefined);
   assert.equal(core.legacyEnvelope(old, "ci"), null);
 });
 

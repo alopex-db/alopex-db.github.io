@@ -39,7 +39,8 @@
     if (name === "routing") {
       const contract = definitions.routing.slice(definitions.routing.indexOf("-") + 1);
       const runs = Object.fromEntries(Object.entries(data.runs || {}).map(([id, run]) => [id,
-        run.contract === contract ? run : { ...run, complete: false, scope: "unknown", scope_basis: "unknown" }]));
+        run.contract === contract ? run : { ...run, complete: false, scope: "unknown", scope_basis: "unknown",
+          scope_reasons: ["legacy_contract", ...(run.scope_reasons || [run.scope_reason]).filter(Boolean)] }]));
       data = { ...data, runs };
     }
     // Legacy snapshots may be viewed while the new namespace is populated.
@@ -73,6 +74,7 @@
     return { schema: "flow-slices-v1", observed_at: now, source_times: sourceTimes, prs, issues: p.issues || {}, runs,
       gates: p.gates || [], complete: { prs: p.complete?.prs === true, issues: p.complete?.issues === true,
         runs: c.complete === true }, through: { prs: p.through, runs: c.through },
+      legacy: { prs: !!streams.prs?.legacy, runs: !!streams.ci?.legacy },
       sourceFailed: { prs: streams.prs?.status === "error" || !!streams.prs?.retained,
         runs: streams.ci?.status === "error" || !!streams.ci?.retained }, errors: [] };
   }

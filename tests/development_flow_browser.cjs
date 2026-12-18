@@ -90,6 +90,11 @@ async function verify(browser, origin, viewport) {
     const live = page.locator("#flow-live");
     await live.locator(".flow-live-card").nth(3).waitFor();
     fs.mkdirSync("flow-preview", { recursive: true });
+    if (viewport.width < 700) {
+      await page.setViewportSize({ ...viewport, width: 320 });
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 320);
+      await page.setViewportSize(viewport);
+    }
     await page.screenshot({ path: "flow-preview/" + (viewport.width > 700 ? "desktop" : "mobile") + ".png", fullPage: true });
     assert.equal(await page.locator("#flow-static:visible, .flow-live-archive, .flow-history").count(), 0);
     assert.equal(await page.locator("#cohort-comparison").count(), 1);
@@ -250,12 +255,25 @@ async function verify(browser, origin, viewport) {
     assert.match(await summary.innerText(), /実行数未確認/);
     assert.match(await status.innerText(), /実行数未確認/);
     legacyStreams = new Set(Object.keys(data));
+    await live.locator(".flow-live-status summary").click();
+    await live.getByRole("button", { name: "再取得" }).first().click();
+    await live.getByText(/PR または CI の取得に失敗/).waitFor();
+    assert.equal(await live.locator(".flow-outcome-change").count(), 0);
+    assert.doesNotMatch(await live.innerText(), /旧形式の分類契約/);
     data.routing.complete = true;
     await page.goto(url);
     await live.locator(".flow-live-card").first().waitFor();
     assert.equal(await live.locator(".flow-outcome-change").count(), 0,
       "legacy snapshots cannot establish improvement");
     await live.locator("#routing-impact").getByText("Unverified 5").waitFor();
+    assert.match(await live.innerText(), /Legacy values are provisional/);
+    assert.match(await live.locator(".flow-slices").innerText(), /Comparison on hold for legacy data/);
+    assert.match(await live.locator("#routing-impact").innerText(), /Legacy routing contract/);
+    assert.equal(await plot.getAttribute("viewBox"), "0 0 440 154");
+    if (viewport.width < 700) {
+      await plot.tap();
+      await live.locator(".flow-live-inspect").first().waitFor();
+    }
     legacyStreams = new Set();
     unavailable = new Set(Object.keys(data));
     await page.goto(url);

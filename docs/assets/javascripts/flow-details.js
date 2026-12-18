@@ -66,6 +66,7 @@
         unsupported_domains: tr("Unknown domain", "未対応の変更領域"), scope_failed: tr("Scope check did not pass", "変更範囲の検証未成功"),
         jobs_unavailable: tr("Job data missing", "ジョブ未取得"), pending: tr("Pending", "実行中") };
       Object.assign(reasons, {
+        legacy_contract: tr("Legacy routing contract cannot verify this run", "旧形式の分類契約では経路を確認できません"),
         scope_ambiguous: tr("Scope attempts disagree", "変更範囲の実行記録が不一致"),
         scope_log_unverified: tr("No push base in scope log", "変更範囲ログの push 前 SHA 未確認"),
         before_missing: tr("Push base missing", "push 前 SHA なし"),

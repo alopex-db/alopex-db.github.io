@@ -173,7 +173,7 @@
 }
 .flow-note-text[hidden], .flow-slice-stamp[hidden] { display: none !important; }
 .flow-live-status[hidden] { display: none !important; }
-.flow-live-toolbar { display: flex; align-items: flex-start; gap: .4rem; position: relative; }
+.flow-live-toolbar { display: flex; flex-wrap: wrap; align-items: flex-start; gap: .4rem; position: relative; }
 .flow-live-toolbar > button, .flow-route-day-action button {
   border: 1px solid var(--flow-border); border-radius: .25rem; background: transparent;
   color: var(--flow-text); font-size: .72rem; padding: .2rem .4rem; cursor: pointer;
@@ -184,12 +184,12 @@
 }
 .flow-live-toolbar .flow-live-filters { position: static; }
 .flow-live-toolbar .flow-live-filters[open] > .flow-overview-filters { width: min(22rem, 100%); }
-.flow-live-toolbar .flow-live-status { position: relative; }
-.flow-live-toolbar .flow-live-status[open] > div, .flow-live-toolbar .flow-live-status[open] > button {
+.flow-live-toolbar .flow-live-status { position: static; }
+.flow-live-toolbar .flow-live-status[open] > div {
+  display: grid; gap: .4rem;
   position: absolute; z-index: 5; top: 100%; right: 0; white-space: nowrap;
   background: var(--flow-bg); border: 1px solid var(--flow-border); border-radius: .3rem; padding: .4rem .55rem;
 }
-.flow-live-toolbar .flow-live-status[open] > button { top: 2rem; }
 .flow-live-filters { position: relative; margin: 0 !important; }
 .flow-live-filters[open] > .flow-overview-filters {
   position: absolute; z-index: 5; top: 100%; left: 0; width: min(22rem, 75vw);

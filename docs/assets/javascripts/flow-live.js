@@ -103,16 +103,18 @@
       const after = routeWindow(core.day(last, 1), core.day(last, 14));
       const block = el("div", undefined, "flow-live-comparison");
       block.append(el("h3", tr("Process-only main pushes", "工程のみの main 更新")));
-      if (before && after && !before.unknown && !after.unknown && before.n && after.n) {
+      block.append(el("small", core.day(first, -14) + " – " + core.day(first, -1) + " → " +
+        core.day(last, 1) + " – " + core.day(last, 14) + " UTC · n=" + (before?.n ?? "—") + " → " + (after?.n ?? "—")));
+      if (!streams.routing?.retained && streams.routing?.status === "ok" && before && after && !before.unknown && !after.unknown && before.n && after.n) {
         block.append(el("p", tr("Pushes with heavy jobs started", "重いジョブが起動した更新") +
           " · " + before.heavy + "/" + before.n + " → " + after.heavy + "/" + after.n),
-          el("p", tr("Missing required verification", "必須検証の欠落") + " · " +
+          el("p", tr("Required success unconfirmed", "必須検証の成功未確認") + " · " +
             before.missing + "/" + before.n + " → " + after.missing + "/" + after.n));
       } else block.append(el("p", tr("Validated observations insufficient for comparison",
         "検証済みの観測が不足しているため比較保留") + " · " + tr("Unknown", "不明") + " " +
         (before?.unknown ?? "—") + " → " + (after?.unknown ?? "—")));
-      block.append(el("small", tr("Validated workflow and domain declarations",
-        "検証済み workflow と変更領域の宣言")));
+      block.append(el("small", tr("Process runs verified against the rules in effect at the time",
+        "当時の判定規則で確認した工程実行")));
       dialog.append(block);
     } else if (kind && metrics[kind]) {
       const first = dateLabel(relatedEvents[0].merged), last = dateLabel(relatedEvents.at(-1).merged);
@@ -133,8 +135,10 @@
           const observed = observedEnd && observedEnd > last ?
             core.windowValue(kind, subset, core.day(last, 1), observedEnd) : null;
           dialog.append(el("p", title + " · " + tr("Comparison pending", "比較保留") +
-            " · " + tr("After", "変更後") + " n=" + (observed?.n ?? "—") +
-            " · " + (start + " – " + core.day(first, -1)) + " → " + core.day(last, 1) + " – " + finish, "flow-live-pending"));
+            " · " + start + " – " + core.day(first, -1) + " n=" + (before.n ?? "—") +
+            " → " + core.day(last, 1) + " – " + finish + " UTC" +
+            (observed && observedEnd < finish ? tr(" · observed through ", " · 観測済み最終日 ") + observedEnd : "") +
+            " n=" + (observed?.n ?? "—"), "flow-live-pending"));
           return;
         }
         compared = true;
@@ -223,7 +227,7 @@
       tr("No eligible samples", "対象なし")));
     if (!last.complete && last.value !== null) head.append(el("small", tr("Partial", "一部観測"), "flow-live-partial-label"));
     if (last.upper !== null) head.append(el("span", "P90 " + fmt(last.upper, units[kind]), "flow-outcome-p90"));
-    if (last.n) head.append(el("small", "n=" + (change !== null && result.prior.n !== null ?
+    if (last.n !== null) head.append(el("small", "n=" + (result.prior.n !== null ?
       result.prior.n + " → " : "") + last.n));
     if (!last.complete && last.eligible !== null) head.append(el("small", (last.covered ?? "—") + "/" + last.eligible +
       " " + tr("runs", kind === "merge" ? "PR" : "実行")));
@@ -238,7 +242,9 @@
       return null;
     }
     const w = 440, l = 45, r = 397, top = 25, bottom = 124;
-    const s = svg("svg", { viewBox: "0 0 440 237", role: "group", tabindex: "0",
+    const hasDelta = rows.some(r => r.delta !== null), hasAccel = rows.some(r => r.accel !== null);
+    const plotEnd = hasAccel ? 207 : hasDelta ? 166 : bottom;
+    const s = svg("svg", { viewBox: "0 0 440 " + (plotEnd + 30), role: "group", tabindex: "0",
       "data-live-focus": "plot-" + kind,
       "aria-label": metrics[kind]() + " · " + tr("Trend and daily change", "推移と日次変化") });
     const x = i => l + (r - l) * i / (rows.length - 1);
@@ -282,7 +288,6 @@
           svg("text", { x: x(i) + 4, y: lowerY }, "P50"));
       }
     }
-    const hasDelta = rows.some(r => r.delta !== null), hasAccel = rows.some(r => r.accel !== null);
     const deltaScale = Math.max(0, ...rows.map(r => Math.abs(r.delta || 0)));
     const accelScale = Math.max(0, ...rows.map(r => Math.abs(r.accel || 0)));
     const mid = 151, accelMid = 192;
@@ -315,7 +320,7 @@
       }
       if (row.accel === null) flushAccel(); else accel.push(x(i) + "," + ay(row.accel));
     }); flushAccel();
-    [0, 14, 29].forEach(i => s.append(svg("text", { x: x(i), y: 232,
+    [0, 14, 29].forEach(i => s.append(svg("text", { x: x(i), y: plotEnd + 25,
       "text-anchor": i === 0 ? "start" : i === 29 ? "end" : "middle" }, rows[i].date.slice(5))));
     const markers = new Map();
     markerGroups(kind).forEach(g => {
@@ -346,7 +351,7 @@
     function inspectAt(i) {
       selected = Math.max(0, Math.min(rows.length - 1, i));
       const row = rows[selected];
-      crosshair.setAttribute("d", "M" + x(selected) + " 25 V207");
+      crosshair.setAttribute("d", "M" + x(selected) + " 25 V" + plotEnd);
       inspect.textContent = row.date + " · " + fmt(row.value, units[kind]) +
         (row.complete ? "" : " · " + tr("Partial", "一部観測")) +
         (row.upper === null ? "" : " · P90 " + fmt(row.upper, units[kind])) +
@@ -354,12 +359,14 @@
         " · n=" + (row.n ?? "—");
       inspect.hidden = false;
     }
-    s.addEventListener("pointermove", e => {
-      if (e.pointerType === "touch" || e.target.closest(".flow-live-marker")) return;
+    function readPoint(e) {
+      if (e.target.closest(".flow-live-marker")) return;
       const bounds = s.getBoundingClientRect();
       inspectAt(Math.round(((e.clientX - bounds.left) * 440 / bounds.width - l) / (r - l) * (rows.length - 1)));
-    });
-    s.addEventListener("pointerleave", () => { crosshair.setAttribute("d", ""); inspect.hidden = true; });
+    }
+    s.addEventListener("pointermove", e => { if (e.pointerType !== "touch") readPoint(e); });
+    s.addEventListener("pointerup", e => { if (e.pointerType === "touch") readPoint(e); });
+    s.addEventListener("pointerleave", e => { if (e.pointerType === "touch") return; crosshair.setAttribute("d", ""); inspect.hidden = true; });
     s.addEventListener("keydown", e => {
       if (e.target !== s || !["ArrowLeft", "ArrowRight", "Home", "End", "Escape"].includes(e.key)) return;
       e.preventDefault();
@@ -865,6 +872,8 @@
       "main への push による日別 CI 実行数（UTC）。両方の割合は当時の工程経路を検証できた実行が分母です。旧版の製品向け検証経路には製品変更以外も含まれます。該当実行がない日は割合を表示しません。少数の実行から傾向は判断できません。整形、静的解析、テスト、ビルド、カバレッジ、SQL モデル検査、v0.8 実装範囲の契約検証を集計。"));
     const runs = Object.values(data.runs).filter(r => r.created && dateLabel(r.created) >= range.from &&
       dateLabel(r.created) <= range.to);
+    const incompatible = runs.filter(r => r.scope_reasons?.includes("legacy_contract")).length;
+    if (incompatible) sec.append(el("p", tr("Legacy routing contract · unverified runs: ", "旧形式の分類契約のため経路未確認 · ") + incompatible));
     const days = core.routingDays(runs, range.from, range.to);
     const count = key => days.reduce((sum, d) => sum + d[key], 0);
     const heavy = count("heavy"), process = count("n");
@@ -1072,6 +1081,16 @@
     const filterButton = el("summary"); filterButton.setAttribute("aria-label", tr("Filter", "絞り込み"));
     filterButton.title = tr("Filter", "絞り込み"); filterButton.append(window.FlowNotes.icon("filter"));
     filterPanel.append(filterButton, templates.filters.cloneNode(true)); toolbar.append(filterPanel, status);
+    if (failures.prs || failures.ci) {
+      top.append(el("small", tr("PR or CI refresh failed. Affected comparisons are on hold.",
+        "PR または CI の取得に失敗しました。該当する指標の比較は保留中です。")));
+    }
+    if (context.legacy.prs || context.legacy.runs) {
+      const notice = el("p", tr("Legacy values are provisional. Comparisons are on hold for those sources. ",
+        "旧形式の値は参考値です。該当する指標の改善判定は保留しています。"));
+      notice.append(detail("sources", {}, tr("Data sources", "取得状況")));
+      top.append(notice);
+    }
     const grid = el("div", undefined, "flow-outcome-grid flow-outcome-overview");
     const missing = [];
     Object.keys(metrics).forEach(kind => {
@@ -1124,7 +1143,7 @@
       const options = { cache: "no-cache", credentials: "omit", signal: abort.signal };
       let response = await fetch(source + core.filename(name) + query, options);
       let legacy = false;
-      if (response.status === 404) {
+      if (response.status === 404 && (!streams[name] || streams[name].legacy)) {
         legacy = true;
         response = await fetch(source.replace("/v2/", "/v1/") + name + ".json" + query, options);
       }
@@ -1135,7 +1154,13 @@
       const changed = JSON.stringify(streams[name]) !== JSON.stringify(data);
       streams[name] = data; failures[name] = 0;
       if (changed) queueRender();
-    } catch (_) { failures[name] = Math.min((failures[name] || 0) + 1, 4); }
+    } catch (_) {
+      failures[name] = Math.min((failures[name] || 0) + 1, 4);
+      if (streams[name] && !streams[name].retained) {
+        streams[name] = { ...streams[name], retained: true };
+        queueRender();
+      }
+    }
     finally {
       clearTimeout(timeout); pending.delete(name); updateStatus();
       if (window.FlowDetails.selected() === "sources") queueRender();
@@ -1159,9 +1184,11 @@
     templates = { slices: slicesRoot.cloneNode(true), filters: filters.cloneNode(true), filtered: filtered.cloneNode(true) };
     fallback.replaceChildren();
     status = el("details", undefined, "flow-live-status");
-    status.append(el("summary", tr("Data freshness", "データ更新状況")), button(tr("Refresh", "再取得"), refresh));
+    const menu = el("div"), list = el("div");
+    list.dataset.liveStatus = "";
+    menu.append(button(tr("Refresh", "再取得"), refresh), list);
+    status.append(el("summary", tr("Data freshness", "データ更新状況")), menu);
     host.hidden = false;
-    const list = el("div"); list.dataset.liveStatus = ""; status.append(list);
     empty = el("div", undefined, "flow-live-empty"); empty.hidden = true;
     empty.append(el("span"), button("", refresh));
     body = el("div", undefined, "flow-live-body"); host.append(status, empty, body);

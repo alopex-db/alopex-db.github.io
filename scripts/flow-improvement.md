@@ -6,13 +6,39 @@ storage and dependency goals in [#196](https://github.com/alopex-db/alopex/issue
 The page is refreshed by the existing daily Pages workflow. All times are UTC.
 
 The page opens with four calendar-aligned cards for merge time, core CI effort,
-runner wait and core CI failures. Each point pools seven complete UTC days.
-The first seven displayed days form the comparison baseline; it rolls with
-the displayed period. Positive changes mean a decrease. Failure changes use
-percentage points. Large relative changes use the original unit for readability.
+estimated Build start delay and CI failures. The default compares the last
+seven complete UTC days with the preceding seven. Daily mode compares the
+last two complete days. A decrease has a positive improvement value. Failure
+changes use percentage points. Legacy samples cannot establish improvement.
 Select a point to inspect the sample count, daily change and acceleration.
 Missing inventories create gaps. The median and nearest-rank P90 share a
 chart for merge time and runner wait.
+
+### Preview acceptance record for [#23](https://github.com/alopex-db/alopex-db.github.io/issues/23)
+
+Chrome on 2026-12-18 used the public v1 fallback. The final PR, CI and routing
+snapshots covered through 09:02, 08:56 and 08:42 UTC respectively. The windows
+below are December 4–10 and 11–17 UTC. The dashboard was checked in Japanese
+and English, in light and dark themes, with keyboard and touch. The last pass
+covered widths of 1280, 390 and 320 CSS pixels.
+
+| Question | Observations and evidence path |
+| --- | --- |
+| How quickly did changes merge? | The merge card uses merged PRs (12 → 75). The later median was 10.5 h. The ready chart uses only explicit ready events. Follow PR details for individual records. |
+| Did verification become more expensive? | Job hours per run increased from 3.4 to 6.3 across 53 → 299 runs. Cancellations changed from 10 to 86. Inspect the workload mix and PR/push selector before attributing a change. Build start delay had 618 samples and full observations for 286/299 runs. |
+| Which work changed? | The version breakdown showed 115 PRs without a version or linked issue and 3 with unversioned linked issues out of 123. Legacy comparisons remain pending across version, label and condition views. The intervention marker for #966 showed 55 product PR runs and 29 candidate integration runs before the change group. The follow-up window starts December 18 and had no complete day. |
+| Were required checks maintained? | Main push details exposed an incompatible routing contract for all 24 runs. The v1 raw split of 1 process and 23 unknown cannot validate historical routes. The 9 process, 14 historical and 1 unknown split is covered by regression fixtures. Public v2 confirmation remains open. |
+| What needs investigation? | CI failure was 29/213. All 299 outcomes include 184 successes and 86 cancellations. Failure details separate failed jobs from 42 gate-only runs ending in 22 successes, 19 failures and 1 cancellation. Review requests, drafts and #915 release evidence have separate states. |
+| Can the product and resource targets be judged? | The latest 20 product PR runs had 10 first successes with timing evidence. #232 remains pending. Cache and owner capacity are separate from execution time. The #236 counts measure packages, exceptions and duplicate-version families separately. No result was inferred for #233–235. |
+
+The [GitLab merge request view](https://docs.gitlab.com/user/analytics/merge_request_analytics/)
+uses a mean for creation to merge. This page uses the median and P90.
+[Stage analytics](https://docs.gitlab.com/user/group/value_stream_analytics/)
+informed the check for start and end events. [GitLab pipeline analytics](https://docs.gitlab.com/user/analytics/ci_cd_analytics/)
+and [GitHub Actions metrics](https://docs.github.com/en/actions/how-tos/administer/view-metrics)
+provided comparisons for period filters, outcomes and execution time.
+
+### Review and release context
 
 The review queue measures submitted external human reviews. Creation age is
 context, not a lateness criterion. Release groups use an explicit milestone,
