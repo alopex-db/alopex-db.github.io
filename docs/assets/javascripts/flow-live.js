@@ -691,8 +691,15 @@
     const total = d => d.n + d.product + d.historical + d.unknown;
     const count = n => n || (inventoryComplete ? "0" : "—");
     const fraction = (n, d, rate) => n + "/" + d + " (" + fmt(rate * 100, "%") + ")";
+    function dayCount(n, compact = false) {
+      if (!inventoryComplete) return n ?
+        tr(n + (n === 1 ? " run retrieved" : " runs retrieved") + " (total unknown)", "取得済み" + n + "件（全数未確認）") :
+        tr("Run count unavailable", "実行数未確認");
+      if (compact && !n) return tr("0 runs", "実行0件");
+      return tr("Total " + n, compact ? "計" + n + "件" : "合計 " + n);
+    }
     function describe(d) {
-      const parts = [d.date + " UTC", tr("Total", "合計") + " " + count(total(d))];
+      const parts = [d.date + " UTC", dayCount(total(d))];
       for (const key of keys) {
         const value = key === "heavy" && d.n ? fraction(d.heavy, d.n, d.startedRate) : count(d[key]);
         parts.push(labels[key] + " " + value);
@@ -725,12 +732,11 @@
       chart.style.setProperty("--selected-day", (100 * (i + .5) / days.length) + "%");
       readout.textContent = description;
       const date = d.date.slice(5).replace("-", "/") + " UTC";
+      const label = date + " · " + dayCount(total(d), true);
       if (!total(d)) {
-        summary.textContent = date + " · " + (inventoryComplete ? tr("0 runs", "実行0件") :
-          tr("Run count unavailable", "実行数未確認"));
+        summary.textContent = label;
         return;
       }
-      const label = date + " · " + tr("Total " + total(d), "計" + total(d) + "件");
       const link = detail("routing", { from: d.date, to: d.date }, label);
       link.setAttribute("aria-label", label + tr(" · View runs", " · 実行一覧"));
       summary.replaceChildren(link);
