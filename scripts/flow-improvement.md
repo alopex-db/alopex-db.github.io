@@ -22,10 +22,12 @@ selected-day breakdown available to assistive technology. Use the info
 controls for sample sizes and definitions. Date controls support touch and
 keyboard input.
 
-Never separate two categories in a stacked bar by two similar grays. Give
-neutral states such as draft or unknown a pattern (stripes, dots), put a gap
-between segments, and keep solid fills at 3:1 against the page in both themes.
-The Chrome test fails when adjacent solid fills are close or a pattern is lost.
+Never separate two categories in a stacked bar by two similar grays. A gray
+stripe on a gray base is still a second gray. Draft and unknown use a colored
+pattern (stripes, dots), every other state uses its own hue, segments have a
+gap, and solid fills stay at 3:1 against the page in both themes. The Chrome
+test fails when a segment is gray, a pattern is missing, or adjacent solid
+fills are close.
 
 Follow the [detail-view decision](https://github.com/alopex-db/alopex-db.github.io/issues/23#issuecomment-7825208188).
 A plotted value opens its filtered records. A heading arrow opens the broader

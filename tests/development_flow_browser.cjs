@@ -241,30 +241,60 @@ async function verify(browser, origin, viewport) {
     await plot.focus(); await page.keyboard.press("ArrowLeft");
     assert.equal(await live.locator(".flow-live-inspect:visible").count(), 1);
     const queue = live.locator("#next-release-work");
-    const paint = await queue.locator(".flow-live-distribution").first().evaluate(bar => {
-      const fill = n => { const s = getComputedStyle(n); return s.backgroundColor + "|" + s.backgroundImage; };
-      const luminance = rgb => {
-        const [r, g, b] = rgb.match(/[\d.]+/g).slice(0, 3).map(v => { v /= 255; return v <= .03928 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4; });
-        return .2126 * r + .7152 * g + .0722 * b;
-      };
-      const page = getComputedStyle(document.body).backgroundColor;
-      const contrast = (a, b) => (Math.max(a, b) + .05) / (Math.min(a, b) + .05);
-      const segments = [...bar.children];
-      const rgb = n => getComputedStyle(n).backgroundColor.match(/[\d.]+/g).slice(0, 3).map(Number);
-      const neighbours = segments.slice(1).map((n, i) => [segments[i], n]).filter(pair =>
-        pair.every(s => getComputedStyle(s).backgroundImage === "none"))
-        .map(([a, b]) => Math.hypot(...rgb(a).map((v, i) => v - rgb(b)[i])));
-      return { neighbours, segments: segments.map(fill), keys: [...bar.nextElementSibling.children].map(i => {
-        const probe = getComputedStyle(i, "::before"); return probe.backgroundColor + "|" + probe.backgroundImage; }),
-        solid: segments.map(n => getComputedStyle(n)).filter(s => s.backgroundImage === "none")
-          .map(s => contrast(luminance(s.backgroundColor), luminance(page))) };
-    });
-    assert.equal(paint.segments.length, 4, "review queue shows every populated state");
-    assert.equal(new Set(paint.segments).size, paint.segments.length, "no two review states share one fill");
-    assert.equal(new Set(paint.keys).size, paint.keys.length, "legend swatches stay distinct");
-    assert.ok(paint.segments.some(s => s.includes("gradient")), "neutral states use a pattern, not another gray");
-    assert.ok(paint.neighbours.every(d => d >= 60), "adjacent solid fills are visibly different: " + paint.neighbours);
-    assert.ok(paint.solid.every(c => c >= 3), "solid fills keep 3:1 against the page: " + paint.solid);
+    const savedScheme = await page.evaluate(() => document.body.getAttribute("data-md-color-scheme"));
+    for (const scheme of ["slate", "default"]) {
+      const paint = await queue.locator(".flow-live-distribution").first().evaluate((bar, scheme) => {
+        document.documentElement.setAttribute("data-md-color-scheme", scheme);
+        document.body.setAttribute("data-md-color-scheme", scheme);
+        const saturation = ([r, g, b]) => {
+          r /= 255; g /= 255; b /= 255;
+          const max = Math.max(r, g, b), min = Math.min(r, g, b), light = (max + min) / 2, d = max - min;
+          return d === 0 ? 0 : (light > .5 ? d / (2 - max - min) : d / (max + min));
+        };
+        const opaque = css => [...String(css).matchAll(/rgba?\(([^)]+)\)/g)].map(m =>
+          m[1].split(/[,\s/]+/).filter(Boolean).map(Number)).filter(c => c.length < 4 || c[3] > .2);
+        const described = style => {
+          const colors = opaque(style.backgroundColor + " " + style.backgroundImage);
+          return { image: style.backgroundImage, sat: colors.map(saturation),
+            gray: colors.length > 0 && colors.every(c => saturation(c) < .35) };
+        };
+        const luminance = ([r, g, b]) => {
+          const lin = v => { v /= 255; return v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4; };
+          return .2126 * lin(r) + .7152 * lin(g) + .0722 * lin(b);
+        };
+        const contrast = (a, b) => (Math.max(a, b) + .05) / (Math.min(a, b) + .05);
+        let surface = document.body;
+        while (surface && !opaque(getComputedStyle(surface).backgroundColor).length) surface = surface.parentElement;
+        const pageL = luminance(opaque(getComputedStyle(surface || document.body).backgroundColor)[0]);
+        const segments = [...bar.children];
+        const fills = segments.map(n => described(getComputedStyle(n)));
+        const rgb = n => opaque(getComputedStyle(n).backgroundColor)[0];
+        const neighbours = segments.slice(1).map((n, i) => [segments[i], n]).filter(pair =>
+          pair.every(s => getComputedStyle(s).backgroundImage === "none"))
+          .map(([a, b]) => Math.hypot(...rgb(a).map((v, i) => v - rgb(b)[i])));
+        const keys = [...bar.nextElementSibling.children].map(i => described(getComputedStyle(i, "::before")));
+        return { neighbours, grays: fills.filter(f => f.gray).length, keyGrays: keys.filter(k => k.gray).length,
+          patterned: fills.filter(f => f.image.includes("gradient")).length, count: segments.length,
+          distinct: new Set(fills.map(f => f.image + "|" + f.sat.map(s => s.toFixed(2)).join(","))).size,
+          keyDistinct: new Set(keys.map(k => k.image + "|" + k.sat.map(s => s.toFixed(2)).join(","))).size,
+          solid: fills.map((_, i) => getComputedStyle(segments[i])).filter(s => s.backgroundImage === "none")
+            .map(s => contrast(luminance(opaque(s.backgroundColor)[0]), pageL)) };
+      }, scheme);
+      assert.equal(paint.count, 4, scheme + ": review queue shows every populated state");
+      assert.equal(paint.distinct, paint.count, scheme + ": no two review states share one fill");
+      assert.equal(paint.keyDistinct, paint.count, scheme + ": legend swatches stay distinct");
+      assert.equal(paint.patterned, 2, scheme + ": draft and unknown keep colored patterns");
+      assert.equal(paint.grays, 0, scheme + ": no gray review segment, including patterned grays");
+      assert.equal(paint.keyGrays, 0, scheme + ": legend swatches are not gray");
+      assert.ok(paint.neighbours.every(d => d >= 60), scheme + ": adjacent solid fills differ: " + paint.neighbours);
+      assert.ok(paint.solid.every(c => c >= 3), scheme + ": solid fills keep 3:1 against the page: " + paint.solid);
+    }
+    await page.evaluate(scheme => {
+      if (scheme) {
+        document.documentElement.setAttribute("data-md-color-scheme", scheme);
+        document.body.setAttribute("data-md-color-scheme", scheme);
+      }
+    }, savedScheme);
     const review = live.locator("#next-release-work a[href*='view=reviews'][href*='state=unrequested']").first();
     await review.click();
     await page.getByRole("heading", { name: "PR review states" }).waitFor();

@@ -492,10 +492,11 @@
       const state = p.draft ? "draft" : review && review.updated === p.updated ? review.state : "unknown";
       (groups[state] ||= []).push(p);
     });
-    // Neutral states must differ by pattern, not by a second gray: adjacent grays were indistinguishable.
-    const stripes = "repeating-linear-gradient(135deg, var(--flow-muted) 0 2px, transparent 2px 5px) var(--flow-border)";
-    const dots = "radial-gradient(circle, var(--flow-muted) 1.3px, transparent 1.6px) 0 0 / 5px 5px var(--flow-border)";
-    const colors = ["#2589bc", "#755fba", "#c78135", "#5f7c89", stripes, dots];
+    // Active states each have a hue. Draft and unknown keep a colored pattern.
+    // A gray stripe beside a gray "no request" segment is still two grays.
+    const stripes = "repeating-linear-gradient(135deg, #d06b77 0 2px, transparent 2px 5px) color-mix(in srgb, #d06b77 35%, var(--flow-bg))";
+    const dots = "radial-gradient(circle, #4d7c0f 1.6px, transparent 1.9px) 0 0 / 4px 4px color-mix(in srgb, #4d7c0f 38%, var(--flow-bg))";
+    const colors = ["#2589bc", "#755fba", "#c78135", "#0f9d58", stripes, dots];
     sec.append(distribution(Object.keys(states).map((k, i) => [states[k], (groups[k] || []).length, colors[i],
       window.FlowDetails.url("reviews", { state: k })]), prs.length));
     const requested = [...(groups.requested_first || []), ...(groups.requested_again || [])];
