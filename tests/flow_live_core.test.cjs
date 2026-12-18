@@ -15,6 +15,33 @@ function sample() {
     ci: { data: { runs, complete: true, through: today } } }, today + "T01:00:00Z");
 }
 
+test("final failure shares partition decisive runs independently of retries and cancellations", () => {
+  const ctx = sample(), runs = ctx.runs;
+  function record(i, conclusion, groups, version = 4) {
+    Object.assign(runs[i], { conclusion, facts: { failed_groups: groups, failed_groups_version: version } });
+  }
+  record(1, "failure", { Clippy: 3, "CI Success": 2 });
+  record(2, "timed_out", { Build: 1, Clippy: 2 });
+  record(3, "cancelled", { Clippy: 1 });
+  record(4, "success", { Build: 2 });
+  record(5, "startup_failure", { "CI Success": 2 });
+  record(6, "failure", {});
+  runs[6].facts = null;
+  const week = () => core.failureBreakdown(ctx, core.day(today, -7), core.day(today, -1));
+  assert.deepEqual([...week().counts], [["Clippy", 1], ["multipleGroups", 1], ["gateOnly", 1], ["unidentified", 1]]);
+  assert.equal(week().failed, 4);
+  assert.equal(week().n, 6);
+  assert.equal(week().version, null);
+  runs[6].conclusion = "success";
+  assert.equal(week().version, 4);
+  assert.equal(week().failed, 3);
+  runs[2].facts.failed_groups_version = 2;
+  assert.equal(week().version, null);
+  ctx.complete.runs = false;
+  assert.equal(week().n, null);
+  assert.equal(week().complete, false);
+});
+
 test("validates envelopes and UTC boundaries", () => {
   assert.equal(core.day("2026-12-01", -1), "2026-11-30");
   assert.equal(core.day("2024-03-01", -1), "2024-02-29");

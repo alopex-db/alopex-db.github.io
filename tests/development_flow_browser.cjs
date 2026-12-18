@@ -35,6 +35,8 @@ async function verify(browser, origin, viewport) {
   }
   runs[1].facts.failed_groups = { "CI Success": 1, Clippy: 1 };
   runs[2].facts.gate_failures = 2;
+  runs[2].facts.failed_groups_version = 4;
+  runs[2].conclusion = "failure";
   runs[5].facts.failed_groups = { unmappedJob: 2 };
   runs[5].facts.unmapped_failures = { "Custom <check>": 2 };
   runs[3].facts.failed_groups = { Other: 1 };
@@ -172,7 +174,17 @@ async function verify(browser, origin, viewport) {
     await page.keyboard.press("End");
     assert.equal(await slider.inputValue(), "29");
     assert.ok(await chart.evaluate(n => n.scrollWidth <= n.clientWidth + 1));
-    assert.deepEqual(await live.locator(".flow-live-failure-row a").allTextContents(), ["Clippy"]);
+    const failurePanel = live.locator("#recent-ci-failures");
+    assert.match(await failurePanel.innerText(), /All failures/);
+    assert.match(await failurePanel.locator(".flow-failure-focus").innerText(), /Final check only.*16.7 pp/);
+    assert.match(await failurePanel.locator(".flow-failure-grid").innerText(), /1\/6/);
+    await failurePanel.locator(".flow-failure-focus a").click();
+    await page.locator(".flow-details-table tbody tr").first().waitFor();
+    assert.equal(await page.locator(".flow-details-table tbody tr").count(), 1);
+    assert.match(await page.locator(".flow-details-table tbody").innerText(), /run 2.*failure.*× 2/);
+    await page.getByRole("link", { name: "← Dashboard" }).click();
+    await failurePanel.locator("summary").click();
+    assert.match(await failurePanel.innerText(), /Clippy/);
     assert.match(await live.locator("#recent-ci-failures").innerText(), /Legacy classification pending/);
     const outcomes = live.locator(".flow-live-card").last();
     assert.match(await outcomes.innerText(), /Cancelled 1/);
@@ -189,9 +201,11 @@ async function verify(browser, origin, viewport) {
     await page.locator(".flow-details-table tbody tr").first().waitFor();
     assert.match(await page.locator(".flow-details-table tbody").innerText(), /shell-basic.*Required Change scope, CI Success/);
     await page.getByRole("link", { name: "← Dashboard" }).click();
+    await live.locator(".flow-failure-evidence summary").click();
     await live.locator("a[href*='group=unmappedJob']").click();
     await page.getByText("Custom <check> × 2", { exact: false }).first().waitFor();
     await page.getByRole("link", { name: "← Dashboard" }).click();
+    await live.locator(".flow-failure-evidence summary").click();
     await live.locator("a[href*='group=gateOnly']").click();
     await page.locator(".flow-details-table tbody tr").first().waitFor();
     assert.equal(await page.locator(".flow-details-table tbody tr").count(), 1);
@@ -267,6 +281,7 @@ async function verify(browser, origin, viewport) {
       "legacy snapshots cannot establish improvement");
     await live.locator("#routing-impact").getByText("Unverified 5").waitFor();
     assert.match(await live.innerText(), /Legacy values are provisional/);
+    assert.equal(await live.locator(".flow-failure-grid.with-change").count(), 0);
     assert.match(await live.locator(".flow-slices").innerText(), /Comparison on hold for legacy data/);
     assert.match(await live.locator("#routing-impact").innerText(), /Legacy routing contract/);
     assert.equal(await plot.getAttribute("viewBox"), "0 0 440 154");

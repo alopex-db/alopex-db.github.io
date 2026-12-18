@@ -540,57 +540,95 @@
     return sec;
   }
   function ciFailures(today) {
-    const sec = section("recent-ci-failures", tr("Failed CI jobs · 7 days", "CI 失敗ジョブ数（7日）"));
-    const start = core.day(today, -7), counts = {};
-    let gateOnly = 0;
-    const gateOutcomes = {};
-    const runs = Object.values(context.runs).filter(r => r.created && dateLabel(r.created) >= start &&
-      dateLabel(r.created) < today && r.status === "completed");
-    const covered = runs.filter(r => r.facts && r.facts.failed_groups).length;
-    note(sec.firstElementChild, start + " – " + core.day(today, -1) + " UTC. " +
-      tr("Failed jobs including retries, excluding the final check. Coverage counts completed runs with job data.",
-        "再試行を含む失敗ジョブ数。最終判定を除外。取得率はジョブ取得済み実行数／完了実行数。"));
-    const complete = context.complete.runs && context.through.runs && dateLabel(context.through.runs) >= today;
-    const coverage = el("span", !complete ? tr("Incomplete inventory", "実行取得不足") :
-      !runs.length ? tr("No completed runs", "完了実行なし") : tr("Including retries · runs with jobs ", "再試行含む · ジョブ取得済み ") + covered + "/" + runs.length, "flow-live-inline-stat");
-    coverage.title = tr("Runs with job data", "ジョブ取得済み実行"); sec.firstElementChild.append(" ", coverage);
-    runs.forEach(r => {
-      Object.entries(core.failureGroups(r)).forEach(([name, n]) => {
-        if (name === "gateOnly") {
-          gateOnly++;
-          const outcome = r.conclusion || "unknown";
-          gateOutcomes[outcome] = (gateOutcomes[outcome] || 0) + 1;
-          return;
-        }
-        counts[name] = (counts[name] || 0) + n;
-      });
-    });
-    const unresolved = ["legacyGroup", "unmappedJob", "missingName"].filter(k => counts[k]);
-    const entries = Object.entries(counts).filter(([key]) => !unresolved.includes(key)).sort((a, b) => b[1] - a[1]);
-    const max = Math.max(1, ...entries.map(([, n]) => n));
-    entries.forEach(([name, n]) => {
-      const row = el("div", undefined, "flow-live-failure-row"), track = el("span", undefined, "flow-live-age-track");
-      const bar = el("span"); bar.style.width = (100 * n / max) + "%"; track.append(bar);
-      const label = detail("failures", { group: name, from: start, to: core.day(today, -1) }, window.FlowDetails.failureLabel(name));
-      row.append(label, track, el("strong", String(n))); sec.append(row);
-    });
-    const range = { from: start, to: core.day(today, -1) };
-    if (!entries.length) sec.append(el("span", covered && covered === runs.length && !unresolved.length && complete ? "0" : "—", "flow-live-scope-count"));
-    unresolved.forEach(group => sec.append(detail("failures", { ...range, group },
-      window.FlowDetails.failureLabel(group) + " · " + counts[group])));
-    if (gateOnly) {
-      const block = el("div", undefined, "flow-live-mini");
-      block.append(detail("failures", { ...range, group: "gateOnly" },
-        tr("Only the final check failed · " + gateOnly + " runs", "最終判定のみ失敗 · " + gateOnly + " 実行")));
-      const states = { success: [tr("Final success", "最終成功"), "#659a75"],
-        failure: [tr("Final failure", "最終失敗"), "#bd6671"],
-        cancelled: [tr("Cancelled", "取消"), "#78929c"],
-        timed_out: [tr("Timed out", "時間切れ"), "#c78135"] };
-      block.append(distribution(Object.entries(gateOutcomes).map(([key, n]) =>
-        [states[key]?.[0] || key, n, states[key]?.[1] || "#778899"]), gateOnly));
-      sec.append(block);
+    const sec = section("recent-ci-failures", tr("CI failure breakdown", "CI 失敗率の内訳"));
+    const weeks = [-14, -7].map(offset => core.failureBreakdown(context, core.day(today, offset), core.day(today, offset + 6)));
+    const [prior, current] = weeks;
+    const keys = [...new Set(weeks.flatMap(w => [...w.counts.keys()]))];
+    const count = (w, key) => key === "total" ? w.failed : w.counts.get(key) || 0;
+    const rate = (w, key) => w.n ? 100 * count(w, key) / w.n : null;
+    const comparable = weeks.every(w => w.complete && w.n && (!w.failed || w.version != null)) &&
+      (!prior.failed || !current.failed || prior.version === current.version);
+    const delta = key => rate(current, key) - rate(prior, key);
+    keys.sort((a, b) => (comparable ? delta(b) - delta(a) : 0) ||
+      count(current, b) - count(current, a) || count(prior, b) - count(prior, a));
+    note(sec.firstElementChild, tr(
+      "Two complete UTC weeks by run creation date. Each failed run counts once. Failures include timeouts and startup failures. Job groups include retry attempts and do not establish cause. Positive pp means a larger share of all decisive runs.",
+      "実行作成日で直近の完了済み UTC 7日間と直前7日間を比較。時間切れ・起動失敗も含め、最終失敗を1実行1分類で集計。再試行を含む失敗記録から原因は断定できません。差は今回から前回を引いたポイント数です。"));
+    const rising = comparable && keys.length && delta(keys[0]) > 0;
+    const score = key => rising ? delta(key) : count(current, key);
+    const top = keys.slice().sort((a, b) => score(b) - score(a))[0];
+    if (current.n && current.failed && keys.filter(k => score(k) === score(top)).length === 1) {
+      const focus = el("div", rising ? tr("Largest increase · ", "上昇幅が最大 · ") :
+        tr("Most frequent among observed final failures · ", "最終失敗で最多 · "), "flow-failure-focus");
+      focus.append(detail("failures", { bucket: top, from: current.start, to: current.end },
+        window.FlowDetails.failureLabel(top) + " " + (rising ? signed(delta(top), tr("pp", "pt")) :
+          count(current, top) + "/" + current.failed + tr(" runs", "件")) + " →"));
+      sec.append(focus);
     }
-    if (entries.length) sec.append(detail("failures", range, tr("Failure details", "失敗の詳細")));
+    sec.append(el("p", tr("Share of all successful and failed runs. Multiple groups count separately from single groups.",
+      "分母は成功・失敗の合計。複数分類で失敗した実行は「複数」にまとめます。"), "flow-failure-caption"));
+    const grid = el("div", undefined, "flow-failure-grid");
+    const dates = w => w.start.slice(5).replace("-", "/") + "–" + w.end.slice(5).replace("-", "/");
+    grid.append(el("span", tr("Failed jobs", "失敗の記録")), ...weeks.map(w => el("span", dates(w))));
+    if (comparable) {
+      grid.classList.add("with-change"); grid.append(el("span", tr("Δ pp", "差 pt")));
+    }
+    const max = Math.max(1, ...weeks.map(w => rate(w, "total") || 0));
+    for (const key of ["total", ...keys]) {
+      const name = key === "total" ? tr("All failures", "全体") : window.FlowDetails.failureLabel(key);
+      grid.append(el("strong", name));
+      for (const w of weeks) {
+        const n = count(w, key), pct = rate(w, key);
+        const label = pct == null ? "—" : fmt(pct, "%");
+        const cell = n ? detail("failures", { bucket: key, from: w.start, to: w.end }, label) : el("span", label);
+        cell.className = "flow-failure-cell";
+        const fraction = w.n == null ? tr("Partial", "取得不足") : n + "/" + w.n;
+        cell.append(el("small", fraction));
+        cell.setAttribute("aria-label", [name, dates(w), label, fraction].join(" · "));
+        const bar = el("i"); bar.style.width = (100 * (pct || 0) / max) + "%";
+        cell.append(bar); grid.append(cell);
+      }
+      if (comparable) grid.append(el("span", signed(delta(key), "")));
+    }
+    sec.append(grid);
+    if (!comparable) sec.append(el("small", weeks.some(w => !w.n || !w.complete && !context.legacy.runs) ?
+      tr("Insufficient coverage or no denominator. Change unavailable.", "取得不足または分母なしのため差は未算出。") :
+      tr("Legacy or inconsistent job definitions. Observed values only.", "旧形式または分類版が不一致のため、観測値のみ表示。"), "flow-failure-caption"));
+
+    // Keep retry evidence separate from the mutually exclusive final failures above.
+    const runs = Object.values(context.runs).filter(r => r.status === "completed" &&
+      r.created && dateLabel(r.created) >= current.start && dateLabel(r.created) <= current.end);
+    const covered = runs.filter(r => r.facts?.failed_groups).length;
+    const evidence = new Map();
+    for (const r of runs) {
+      const failed = core.finalFailureBucket(r);
+      for (const [group, n] of Object.entries(core.failureGroups(r))) {
+        if (!evidence.has(group)) evidence.set(group, { jobs: 0, outcomes: new Map() });
+        const row = evidence.get(group), state = failed ? "failure" : r.conclusion || "unknown";
+        row.jobs += n;
+        row.outcomes.set(state, (row.outcomes.get(state) || 0) + 1);
+      }
+    }
+    const extra = el("details", undefined, "flow-failure-evidence");
+    extra.dataset.liveKey = "failed-jobs";
+    extra.append(el("summary", tr("Job failures · last 7 days", "再試行を含む失敗記録（7日）")));
+    extra.append(el("p", tr("Including retries. A run can appear in several groups. Runs with job data ",
+      "再試行を含む。複数の分類に同じ実行が含まれる場合があります。ジョブ取得済み ") +
+      covered + "/" + (context.complete.runs && context.through.runs?.slice(0, 10) >= today ? runs.length : "—")));
+    const states = { success: [tr("Final success", "最終成功"), "#309878"],
+      failure: [tr("Final failure", "最終失敗"), "#d06b77"], cancelled: [tr("Cancelled", "取消"), "#c78135"] };
+    for (const [group, row] of [...evidence].sort((a, b) => b[1].jobs - a[1].jobs)) {
+      const line = el("div", undefined, "flow-live-failure-row");
+      const link = detail("failures", { group, from: current.start, to: current.end }, window.FlowDetails.failureLabel(group));
+      const total = [...row.outcomes.values()].reduce((sum, n) => sum + n, 0);
+      const order = [...new Set([...Object.keys(states), ...row.outcomes.keys()])];
+      line.append(link, el("small", row.jobs + tr(" failed jobs · ", " ジョブ失敗 · ") + total + tr(" runs", " 実行")),
+        distribution(order.map(state =>
+          [states[state]?.[0] || state, row.outcomes.get(state) || 0, states[state]?.[1] || "#78929c"]), total));
+      extra.append(line);
+    }
+    if (evidence.size) sec.append(extra);
+    else if (covered < runs.length) sec.append(el("small", tr("Job records incomplete", "ジョブ記録の取得不足")));
     return sec;
   }
   function quality(today) {

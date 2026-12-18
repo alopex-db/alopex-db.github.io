@@ -232,6 +232,28 @@
     const gate = r.facts.gate_failures ?? legacy;
     return gate && !Object.keys(groups).length ? { gateOnly: gate } : groups;
   }
+  // One bucket per final failure. Attempts and overlapping job groups cannot inflate the rate.
+  function finalFailureBucket(run) {
+    if (run.status !== "completed" || !["failure", "timed_out", "startup_failure"].includes(run.conclusion)) return null;
+    const keys = Object.keys(failureGroups(run));
+    return keys.length > 1 ? "multipleGroups" : keys[0] || "unidentified";
+  }
+  function failureBreakdown(context, start, end) {
+    const summary = windowValue("failure", context, start, end);
+    const counts = new Map(), versions = new Set();
+    let failed = 0;
+    for (const run of Object.values(context.runs)) {
+      const date = run.created?.slice(0, 10);
+      if (!date || date < start || date > end) continue;
+      const key = finalFailureBucket(run);
+      if (!key) continue;
+      failed++;
+      counts.set(key, (counts.get(key) || 0) + 1);
+      versions.add(run.facts?.failed_groups_version ?? null);
+    }
+    const version = versions.size === 1 ? [...versions][0] : null;
+    return { start, end, n: summary.n, failed, counts, version, complete: summary.complete };
+  }
   function routeCategory(r) {
     if (!r.complete) return "unknown";
     if (r.scope_basis === "historical-paths") {
@@ -259,5 +281,5 @@
       return { ...row, n, startedRate: n ? row.heavy / n : null, missingRate: n ? row.missing / n : null };
     });
   }
-  return { definitions, filename, legacyEnvelope, routingDays, versionReason, outcomeCounts, artifactBytes, failureGroups, routeCategory, day, valid, median, p90, envelope, join, windowValue, series, ciTarget, effortMix, interventionGroups };
+  return { finalFailureBucket, failureBreakdown, definitions, filename, legacyEnvelope, routingDays, versionReason, outcomeCounts, artifactBytes, failureGroups, routeCategory, day, valid, median, p90, envelope, join, windowValue, series, ciTarget, effortMix, interventionGroups };
 });

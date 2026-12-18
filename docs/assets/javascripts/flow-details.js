@@ -24,6 +24,9 @@
   }
   function failureLabel(key) {
     return ({ "v0.8 Implementation Surface Contract": tr("v0.8 release gate", "v0.8 公開検証"),
+      gateOnly: tr("Final check only", "最終判定のみ"),
+      multipleGroups: tr("Multiple job groups", "複数のジョブ分類"),
+      unidentified: tr("No job evidence", "失敗ジョブ不明"),
       legacyGroup: tr("Legacy classification pending", "旧分類・再取得待ち"),
       unmappedJob: tr("Unmapped job name", "分類未登録のジョブ"),
       missingName: tr("Missing job name", "ジョブ名未取得") })[key] || key;
@@ -106,13 +109,22 @@
         { domain, group: missing ? "missing" : "" });
     });
     if (view === "failures") Object.values(context.runs).forEach(r => {
-      Object.entries(window.FlowLiveCore.failureGroups(r)).forEach(([g, n]) => {
+      const groups = window.FlowLiveCore.failureGroups(r);
+      if (get("bucket")) {
+        const bucket = window.FlowLiveCore.finalFailureBucket(r);
+        if (!bucket || (get("bucket") !== "total" && bucket !== get("bucket"))) return;
+        const jobs = Object.entries(groups).map(([g, n]) => failureLabel(g) + " × " + n);
+        add(r.id, r.created, bucket, r.version, [r.conclusion, ...jobs].join(" · "), "actions/runs/" + Number(r.id));
+        return;
+      }
+      Object.entries(groups).forEach(([g, n]) => {
         let title = g === "gateOnly" ? "CI Success × " + n : n + " " + tr("failed jobs", "失敗ジョブ");
         if (g === "unmappedJob" || g === "legacyGroup") {
           const names = g === "unmappedJob" ? Object.entries(r.facts.unmapped_failures || {}) : [];
           title += " · " + (names.map(([name, count]) => name + " × " + count).join(", ") ||
             tr("Original names not recorded", "元のジョブ名は未記録"));
         }
+        title += " · " + tr("Final result", "最終結果") + " " + (r.conclusion || "—");
         add(r.id, r.created, g, r.version, title, "actions/runs/" + Number(r.id), { group: g });
       });
     });
