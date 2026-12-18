@@ -753,8 +753,8 @@
     }
     const range = { from: core.day(today, -30), to: core.day(today, -1) };
     note(sec.firstElementChild, range.from + " – " + range.to + " UTC. " + tr(
-      "Daily CI runs triggered by main pushes (UTC). Both rates exclude unverified runs. No rates without verified process runs. Small samples cannot establish a trend. Includes formatting, lint, tests, builds, coverage and SQL model checks.",
-      "main への push による日別 CI 実行数（UTC）。両方の割合は工程のみと検証できた実行が分母です。該当実行がない日は割合を表示しません。少数の実行から傾向は判断できません。整形、静的解析、テスト、ビルド、カバレッジ、SQL モデル検査を集計。"));
+      "Daily CI runs triggered by main pushes (UTC). Both rates exclude unverified runs. No rates without verified process runs. Small samples cannot establish a trend. Includes formatting, lint, tests, builds, coverage, SQL model checks and the v0.8 implementation surface contract.",
+      "main への push による日別 CI 実行数（UTC）。両方の割合は工程のみと検証できた実行が分母です。該当実行がない日は割合を表示しません。少数の実行から傾向は判断できません。整形、静的解析、テスト、ビルド、カバレッジ、SQL モデル検査、v0.8 実装範囲の契約検証を集計。"));
     const runs = Object.values(data.runs).filter(r => r.created && dateLabel(r.created) >= range.from &&
       dateLabel(r.created) <= range.to);
     const days = core.routingDays(runs, range.from, range.to);

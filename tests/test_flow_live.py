@@ -168,6 +168,22 @@ class LiveCollectionTests(unittest.TestCase):
                 return {"sha": SHA, "parents": [{"sha": base}], "commit": {"message": self.message}}
         return Fetch(), run, jobs, contract
 
+    def test_surface_contract_is_the_only_product_job_started(self):
+        label = "v0.8 Implementation Surface Contract"
+        started = "2026-12-16T00:00:00Z"
+        for outcome, start, expected in (("success", started, 1), ("cancelled", started, 1),
+                                         ("cancelled", None, 0), ("skipped", started, 0)):
+            with self.subTest(outcome=outcome, start=start):
+                fetch, _, jobs, _ = self.routing_fixture()
+                jobs.append(dict(jobs[0], id=5, name="Build (ubuntu-latest)", conclusion="cancelled"))
+                jobs.append(dict(jobs[0], id=6, name=label + " (ubuntu-latest)",
+                                 conclusion=outcome, started_at=start))
+                row = live.collect_routing(fetch, {}, NOW)["runs"]["7"]
+                self.assertEqual(row["scope"], "process")
+                self.assertEqual(row["jobs"][label], {outcome: 1})
+                self.assertEqual(row["started"].get(label, 0), expected)
+                self.assertEqual(row["heavy_started"], expected)
+
     def test_reviewed_pairs_require_actual_range_and_job_contract(self):
         for mode in ("component", "legacy-process"):
             fetch, run, jobs, contract = self.routing_fixture(mode)

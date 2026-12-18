@@ -21,7 +21,8 @@
     "Test Suite",
     "Build",
     "Code Coverage",
-    "SQL transaction model"
+    "SQL transaction model",
+    "v0.8 Implementation Surface Contract"
   ],
   "versions": {
     "1fe619d4ce8cbacb8fc98882929f334ebb7b7d7d": {
