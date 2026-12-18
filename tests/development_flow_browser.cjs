@@ -33,6 +33,10 @@ async function verify(browser, origin, viewport) {
     prs[i] = { number: i, title: "Review " + i, state: "open", updated: day(-2) + "T00:00:00Z", version: "0.9.0" };
     reviews[i] = { updated: prs[i].updated, state: "unrequested" };
   }
+  runs[1].facts.failed_groups = { "CI Success": 1, Clippy: 1 };
+  runs[2].facts.gate_failures = 2;
+  runs[3].facts.failed_groups = { Other: 1 };
+  runs[4].conclusion = "cancelled";
   const data = {
     ci: { runs, complete: true, through: new Date().toISOString() },
     prs: { prs, issues, complete: { prs: true, issues: true }, through: new Date().toISOString(), gates: [] },
@@ -41,7 +45,7 @@ async function verify(browser, origin, viewport) {
       scope_basis: "validated-workflow-domains", heavy_started: 2, missing_required: [] } }, complete: true,
       through: new Date().toISOString() },
     interventions: { events: [4, 3, 2, 1].map((n, i) => ({ number: 900 + i, title: "Change " + i,
-      merged: day(-n) + "T00:00:00Z", targets: ["effort"], target_issues: [900 + i] })) },
+      merged: day(-n) + "T00:00:00Z", targets: ["effort", "routing"], target_issues: [900 + i] })) },
     dependencies: { history: [] }, resources: { history: [], artifact_complete: true, by_run: {} },
     local: { records: [] }, owners: { runs: {} }, lifecycle: { prs: {}, issues: {}, complete: true }
   };
@@ -53,7 +57,8 @@ async function verify(browser, origin, viewport) {
       const name = u.pathname.split("/").pop().replace(".json", "");
       if (unavailable.has(name)) return route.abort();
       return route.fulfill({ status: 200, contentType: "application/json", headers: { "access-control-allow-origin": "*" },
-        body: JSON.stringify({ schema: "flow-live-v1", stream: name, status: "ok", last_success_at: new Date().toISOString(),
+        body: JSON.stringify({ schema: "flow-live-v1", stream: name, status: name === "owners" ? "partial" : "ok",
+          attempted_at: new Date().toISOString(), last_success_at: name === "owners" ? null : new Date().toISOString(),
           data: data[name] }) });
     }
     return route.abort();
@@ -72,6 +77,24 @@ async function verify(browser, origin, viewport) {
     assert.equal(await live.locator(".flow-live-card").nth(1).locator(".flow-live-marker").count(), 2,
       "adjacent intervention markers are grouped");
     assert.equal(await live.locator("details p a").count(), 0, "no inline evidence lists");
+    assert.equal(await live.locator("#routing-impact .flow-live-marker").count(), 0);
+    assert.match(await live.locator("#routing-impact").innerText(), /Product checks started.*1\/1/);
+    assert.deepEqual(await live.locator(".flow-live-failure-row a").allTextContents(), ["Clippy"]);
+    assert.match(await live.locator("#recent-ci-failures").innerText(), /Legacy classification pending/);
+    const outcomes = live.locator(".flow-live-card").last();
+    assert.match(await outcomes.innerText(), /Cancelled 1/);
+    await live.locator('[data-live-focus="period-daily"]').click();
+    await outcomes.getByText("Success 1", { exact: true }).waitFor();
+    assert.doesNotMatch(await outcomes.innerText(), /Cancelled/);
+    await live.locator('[data-live-focus="period-rolling"]').click();
+    await outcomes.getByText("Cancelled 1", { exact: true }).waitFor();
+    await live.locator("a[href*='group=gateOnly']").click();
+    await page.locator(".flow-details-table tbody tr").first().waitFor();
+    assert.equal(await page.locator(".flow-details-table tbody tr").count(), 1);
+    await page.getByRole("link", { name: "← Dashboard" }).click();
+    await live.locator("#routing-impact").getByRole("button", { name: "Related changes (4)" }).click();
+    assert.equal(await page.locator("dialog[open]").count(), 1);
+    await page.keyboard.press("Escape");
     const note = live.locator("#routing-impact .flow-note-button");
     await note.focus();
     assert.equal(await live.locator("#routing-impact [role=tooltip]:visible").count(), 1);
@@ -96,6 +119,11 @@ async function verify(browser, origin, viewport) {
     await live.locator(".flow-live-filters > summary").click();
     await live.locator("[data-overview-version]").selectOption("0.8.18");
     assert.equal(await live.locator(".flow-overview-filtered .flow-slice-facet").count(), 4);
+    await page.goto(url + "&view=sources");
+    const owner = page.locator(".flow-details-table tbody tr").filter({ hasText: "owners" });
+    await owner.getByText("Partial", { exact: true }).waitFor();
+    assert.equal(await owner.locator("td").last().innerText(), "—");
+    assert.match(await owner.locator("td").first().innerText(), /UTC/);
     unavailable = new Set(Object.keys(data));
     await page.goto(url);
     await live.locator(".flow-live-empty").waitFor();

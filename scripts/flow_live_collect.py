@@ -71,12 +71,18 @@ def ci_facts(fetch, run, now):
     job_minutes, job_complete = 0.0, True
     wall = None
     groups = {}
+    gate_failures = 0
     for job in jobs:
         name = job.get("name") or ""
         conclusion = job.get("conclusion")
         if conclusion in ("failure", "timed_out", "startup_failure"):
-            group = flow.failed_job_group(name)
-            groups[group] = groups.get(group, 0) + 1
+            group = routing_job_group(name)
+            if group == "Other":
+                group = "unmappedJob" if name else "missingName"
+            if group == "CI Success":
+                gate_failures += 1
+            else:
+                groups[group] = groups.get(group, 0) + 1
         if name == "CI Success" and job.get("run_attempt", 1) == 1 and conclusion == "success":
             if job.get("completed_at"):
                 wall = measure._duration(run.get("created_at"), job["completed_at"])
@@ -113,7 +119,8 @@ def ci_facts(fetch, run, now):
                 wait_by_os[os]["unknown"] += 1
     return {"minutes": round(minutes, 4) if steps_complete else None,
             "job_minutes": round(job_minutes, 3) if job_complete else None,
-            "wait": waits, "wait_by_os": wait_by_os, "wait_unknown": unknown, "failed_groups_version": 2,
+            "wait": waits, "wait_by_os": wait_by_os, "wait_unknown": unknown, "failed_groups_version": 3,
+            "gate_failures": gate_failures,
             "wait_cancelled": cancelled, "wall": wall, "failed_groups": groups}
 
 
@@ -122,7 +129,13 @@ def collect_ci(fetch, old, now, budget=100):
     previous = old.get("runs", {})
     runs = {}
     remaining, scope_budget = budget, 80
-    for run in sorted(rows, key=lambda r: r.get("created_at") or "", reverse=True):
+
+    def priority(row):
+        facts = previous.get(str(row.get("id")), {}).get("facts") or {}
+        created = row.get("created_at") or ""
+        return (created >= stamp(now - timedelta(days=8)) and "Other" in (facts.get("failed_groups") or {}), created)
+
+    for run in sorted(rows, key=priority, reverse=True):
         rid, sha = run.get("id"), run.get("head_sha")
         if not isinstance(rid, int) or not measure.valid_sha(sha):
             full = False
@@ -135,22 +148,25 @@ def collect_ci(fetch, old, now, budget=100):
         recent = (run.get("created_at") or "") >= stamp(now - timedelta(days=8))
         needs_detail = not facts or any(k not in facts for k in ("failed_groups", "job_minutes", "wait_by_os"))
         needs_detail |= bool(facts and facts.get("job_minutes") is None)
-        needs_detail |= bool(recent and facts and facts.get("failed_groups_version") != 2)
+        # Re-fetch ambiguous legacy groups before routine cache refreshes.
+        ambiguous = recent and facts and "Other" in (facts.get("failed_groups") or {})
+        needs_detail |= bool(ambiguous)
         prs = [p for p in run.get("pull_requests") or [] if isinstance(p.get("number"), int)]
         pr = prs[0] if len(prs) == 1 else {}
         def due(key):
             value = cached.get(key) if same else None
             return not value or (now - flow.instant(value)).total_seconds() >= 21600
+        scope_reason = cached.get("scope_reason") if same else None
         scope_checked = cached.get("scope_checked_at") if same else None
         facts_checked = cached.get("facts_checked_at") if same else None
         if run.get("event") == "pull_request" and scope == "unknown" and scope_budget > 0 and due("scope_checked_at"):
             scope_budget -= 1
             scope_checked = stamp(now)
             try:
-                scope = slices.run_scope(fetch, run)
+                scope, scope_reason = slices.run_scope_evidence(fetch, run)
             except ERRORS:
-                pass
-        if run.get("status") == "completed" and needs_detail and remaining > 0 and due("facts_checked_at"):
+                scope_reason = "lookup_failed"
+        if run.get("status") == "completed" and needs_detail and remaining > 0 and (ambiguous or due("facts_checked_at")):
             remaining -= 1
             facts_checked = stamp(now)
             try:
@@ -162,7 +178,7 @@ def collect_ci(fetch, old, now, budget=100):
         runs[str(rid)] = {"id": rid, "attempt": attempt, "sha": sha, "created": run.get("created_at"),
                           "event": run.get("event"), "status": run.get("status"),
                           "conclusion": run.get("conclusion"), "scope": scope,
-                          "pr": pr.get("number"), "branch": run.get("head_branch"),
+                          "scope_reason": scope_reason, "pr": pr.get("number"), "branch": run.get("head_branch"),
                           "base": (pr.get("base") or {}).get("ref"),
                           "facts": facts, "scope_checked_at": scope_checked, "facts_checked_at": facts_checked}
     # An incomplete inventory cannot justify deleting previously observed rows.
@@ -333,7 +349,7 @@ def collect_lifecycle(fetch, old, now, pr_data):
     if not pr_data.get("complete"):
         return {"prs": old.get("prs", {}), "issues": old.get("issues", {}),
                 "complete": False, "through": stamp(now)}
-    cutoff = stamp(now - timedelta(days=30))
+    cutoff = (now.date() - timedelta(days=30)).isoformat()
     output, remaining = {}, 160
     complete = all(pr_data["complete"].values())
     for kind in ("prs", "issues"):
@@ -377,8 +393,8 @@ def collect_owners(fetch, old, now, download, ci_data):
     if not download or not ci_data.get("complete"):
         return {"runs": old.get("runs", {}), "complete": False, "through": stamp(now)}
     rows = sorted((r for r in ci_data.get("runs", {}).values()
-                   if r.get("event") == "pull_request" and r.get("created")),
-                  key=lambda r: r["created"], reverse=True)
+                   if r.get("event") == "pull_request" and r.get("created") and r["created"][:10] < now.date().isoformat()),
+                  key=lambda r: (r["created"], r["id"]), reverse=True)
     chosen, unknown = [], False
     for run in rows:
         if run.get("scope") == "unknown":
@@ -407,7 +423,7 @@ def collect_owners(fetch, old, now, download, ci_data):
 def collect_resources(fetch, old, now):
     caches, cache_full = inventory(fetch, "actions/caches", "actions_caches", limit=30)
     artifacts, artifact_full = inventory(fetch, "actions/artifacts", "artifacts", limit=30)
-    if any(not isinstance(x.get("size_in_bytes"), int) for x in caches + artifacts):
+    if any(type(x.get("size_in_bytes")) is not int or x["size_in_bytes"] < 0 for x in caches + artifacts):
         raise ValueError("Invalid byte counts")
     current = {"at": stamp(now), "cache_bytes": sum(x["size_in_bytes"] for x in caches) if cache_full else None,
                "cache_count": len(caches) if cache_full else None,
@@ -437,7 +453,7 @@ def collect_resources(fetch, old, now):
 
 
 def routing_job_group(name):
-    for label in ("PR package owner", "HNSW public harness contract", "v0.8 Implementation Surface Contract",
+    for label in ("release-reuse / Verify published main merge", "PR package owner", "HNSW public harness contract", "v0.8 Implementation Surface Contract",
                   "CI Success", "Process contract", "Change scope"):
         if name == label or name.startswith(label + " ("):
             return label
@@ -448,39 +464,41 @@ def routing_evidence(fetch, run, jobs, before, contract):
     """Verify the workflow contract and the domain declaration validated by Change scope."""
     sha, rid = run.get("head_sha"), run.get("id")
     if not measure.valid_sha(sha):
-        return {}
+        return {"scope_reason": "invalid_sha"}
     if any(j.get("run_id") != rid or j.get("head_sha") != sha for j in jobs):
-        return {}
+        return {"scope_reason": "job_mismatch"}
     if not any(j.get("name") == "Change scope" and j.get("conclusion") == "success" for j in jobs):
-        return {}
+        return {"scope_reason": "scope_failed"}
     workflow = fetch(f"contents/.github/workflows/ci.yml?ref={sha}")
     if workflow.get("sha") != contract["workflow_blob"]:
-        return {}
+        return {"scope_reason": "workflow_changed"}
     selector = fetch(f"contents/scripts/ci/select_verification_domains.py?ref={sha}")
     if selector.get("sha") != contract["selector_blob"]:
-        return {}
+        return {"scope_reason": "selector_changed"}
     commit = fetch(f"commits/{sha}")
     if commit.get("sha") != sha:
-        return {}
+        return {"scope_reason": "commit_mismatch"}
     parents = commit.get("parents") or []
     if len(parents) == 2:
         parent = parents[1].get("sha")
         if not measure.valid_sha(parent):
-            return {}
+            return {"scope_reason": "invalid_parent"}
         commit = fetch(f"commits/{parent}")
         if commit.get("sha") != parent:
-            return {}
+            return {"scope_reason": "commit_mismatch"}
     message = (commit.get("commit") or {}).get("message") or ""
     import re
     declarations = re.findall(r"^Verification-Domains: ([a-z0-9:,_-]+)$", message, re.M)
     if len(declarations) != 1:
-        return {}
+        return {"scope_reason": "declaration_missing"}
     domains = set(declarations[0].split(","))
     if "" in domains or len(domains) != len(declarations[0].split(",")):
-        return {}
+        return {"scope_reason": "declaration_invalid"}
     product = any(d.startswith(("product:", "build:")) for d in domains)
     process = bool(domains) and domains.issubset(set(contract["process_domains"]))
     scope = "product" if product else "process" if process else "unknown"
+    if scope == "unknown":
+        return {"scope_reason": "unsupported_domains"}
     required = contract["process_required"] if scope == "process" else ["Change scope", "CI Success"]
     successful = {routing_job_group(j.get("name") or "") for j in jobs if j.get("conclusion") == "success"}
     return {"scope": scope, "scope_basis": "validated-workflow-domains", "required": required,
@@ -515,10 +533,11 @@ def collect_routing(fetch, old, now):
         cached = old.get("runs", {}).get(str(rid), {})
         same_run = cached.get("sha") == sha and cached.get("attempt") == run.get("run_attempt", 1)
         same = same_run and cached.get("contract") == contract_id
-        if same and cached.get("complete") and cached.get("scope_basis") == "validated-workflow-domains":
+        if (same and cached.get("complete") and cached.get("scope_basis") == "validated-workflow-domains"
+                and "Other" not in cached.get("jobs", {})):
             records[str(rid)] = cached
             continue
-        if same and cached.get("checked_at") and (now - flow.instant(cached["checked_at"])).total_seconds() < 21600:
+        if same and cached.get("scope_reason") and cached.get("checked_at") and (now - flow.instant(cached["checked_at"])).total_seconds() < 21600:
             records[str(rid)] = cached
             continue
         before, evidence, complete = pushes.get(sha) or (cached.get("before") if same_run else None), {}, False
@@ -537,6 +556,8 @@ def collect_routing(fetch, old, now):
                         started[name] = started.get(name, 0) + 1
             except ERRORS:
                 complete = False
+        if not evidence:
+            evidence = {"scope_reason": "jobs_unavailable" if run.get("status") == "completed" else "pending"}
         records[str(rid)] = {"id": rid, "sha": sha, "before": before, "scope": "unknown",
                               "scope_basis": "unknown", "contract": contract_id, "attempt": run.get("run_attempt", 1),
                               "created": run.get("created_at"), "status": run.get("status"),

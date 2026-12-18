@@ -71,10 +71,14 @@ def attribution(pr, issues):
 
 
 def run_scope(fetch, run):
+    return run_scope_evidence(fetch, run)[0]
+
+
+def run_scope_evidence(fetch, run):
     """Classify the exact run SHA using the same diff contract as product CI."""
     sha = run.get("head_sha")
     if not measurements.valid_sha(sha):
-        return "unknown"
+        return "unknown", "invalid_sha"
     prs = [p for p in run.get("pull_requests") or []
            if measurements.valid_sha((p.get("base") or {}).get("sha"))]
     if not prs:
@@ -83,17 +87,23 @@ def run_scope(fetch, run):
         if len(prs) > 1:
             prs = [p for p in prs if (p.get("head") or {}).get("sha") == sha]
     if len(prs) != 1:
-        return "unknown"
+        return "unknown", "ambiguous_pr" if prs else "no_base"
     comparison = fetch(f"compare/{prs[0]['base']['sha']}...{sha}")
     if not comparison.get("files") and (prs[0].get("head") or {}).get("sha") == sha:
         pr = fetch(f"pulls/{prs[0]['number']}")
         if (pr.get("head") or {}).get("sha") != sha:
-            return "unknown"
+            return "unknown", "head_changed"
         files, full = pages(fetch, f"pulls/{prs[0]['number']}/files")
         if not full:
-            return "unknown"
+            return "unknown", "partial_diff"
         comparison = {"files": files}
-    return measurements.pr_scope(comparison)
+    scope = measurements.pr_scope(comparison)
+    if scope != "unknown":
+        return scope, None
+    files = comparison.get("files")
+    if not files:
+        return scope, "empty_diff"
+    return scope, "partial_diff" if len(files) >= 300 else "unclassified_diff"
 
 
 def review_state(pr, fetch):

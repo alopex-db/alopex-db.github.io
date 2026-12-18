@@ -42,20 +42,21 @@
       const pr = prs[number] || {};
       runs[id] = { ...run, pr: number, base: run.base || pr.base, version: pr.version,
         version_status: pr.version_status || "unknown", issue_labels: pr.issue_labels || [],
-        linked_complete: !!pr.linked_complete, link_status: pr.link_status || "unlinked" };
+        linked_complete: !!pr.linked_complete, link_status: pr.link_status || (matches?.size > 1 ? "ambiguousPR" : "missingPR") };
     });
     const sourceTimes = Object.fromEntries(["prs", "ci"].map(name => [name, {
       through: streams[name]?.data?.through || null, status: streams[name]?.status || "unknown"
     }]));
     return { schema: "flow-slices-v1", observed_at: now, source_times: sourceTimes, prs, issues: p.issues || {}, runs,
-      gates: p.gates || [], complete: { prs: p.complete?.prs === true && p.complete?.issues === true,
+      gates: p.gates || [], complete: { prs: p.complete?.prs === true, issues: p.complete?.issues === true,
         runs: c.complete === true }, through: { prs: p.through, runs: c.through }, errors: [] };
   }
   // Samples are grouped by their event day, with missing inventories kept as gaps.
   function windowValue(kind, context, start, end) {
     const inventory = kind === "merge" ? context.complete.prs : context.complete.runs;
     const through = kind === "merge" ? context.through?.prs : context.through?.runs;
-    if (!inventory || !through || end >= through.slice(0, 10))
+    if (!inventory || !through || end >= through.slice(0, 10) ||
+        (kind !== "merge" && start < day(through, -40)))
       return { value: null, upper: null, n: null, eligible: null, covered: null, complete: false };
     let samples = [], total = 0, amount = 0, eligible = 0, covered = 0, missing = false;
     if (kind === "merge") {
@@ -131,20 +132,45 @@
       r.conclusion === "success" && valid(r.facts?.wall)).map(r => r.facts.wall);
     const costs = chosen.filter(r => valid(r.facts?.job_minutes)).map(r => r.facts.job_minutes);
     const verified = !unknown && chosen.length === 20 && walls.length === 20;
-    return { n: chosen.length, success: walls.length, median: median(walls), p90: p90(walls),
+    return { chosen, n: chosen.length, success: walls.length, median: median(walls), p90: p90(walls),
       cost: median(costs), cost_n: costs.length, verified, unknown };
   }
   function effortMix(runs, start, end) {
-    const mix = { product: 0, process: 0, push: 0, other: 0, unknown: 0, cancelled: 0, total: 0 };
+    const mix = { product: 0, process: 0, push: 0, events: {}, unknown: 0, cancelled: 0, total: 0 };
     Object.values(runs).forEach(r => {
       if (!r.created || r.created.slice(0, 10) < start || r.created.slice(0, 10) > end) return;
+      if (r.status !== "completed" || !valid(r.facts?.job_minutes)) return;
       mix.total++;
-      const k = r.event === "push" ? "push" : r.event !== "pull_request" ? "other" :
-        ["product", "process"].includes(r.scope) ? r.scope : "unknown";
-      mix[k]++;
+      if (r.event === "push") mix.push++;
+      else if (r.event === "pull_request") mix[["product", "process"].includes(r.scope) ? r.scope : "unknown"]++;
+      else {
+        const event = r.event || "missingEvent";
+        mix.events[event] = (mix.events[event] || 0) + 1;
+      }
       if (r.conclusion === "cancelled") mix.cancelled++;
     });
     return mix;
+  }
+  function outcomeCounts(runs, start, end) {
+    const counts = {};
+    Object.values(runs).forEach(r => {
+      if (!r.created || r.created.slice(0, 10) < start || r.created.slice(0, 10) > end) return;
+      const key = r.status === "completed" ? r.conclusion || "missingConclusion" : r.status || "missingStatus";
+      counts[key] = (counts[key] || 0) + 1;
+    });
+    return counts;
+  }
+  function versionReason(r) {
+    if (r.version) return "known";
+    if (r.version_status === "conflict") return "conflict";
+    return ({ missingPR: "missingPR", ambiguousPR: "ambiguousPR", partial: "partialLink",
+      linked: "noIssueVersion", unlinked: "noMilestone" })[r.link_status] || "unknown";
+  }
+  function artifactBytes(resource, run) {
+    if (!resource.artifact_complete || !resource.by_run) return null;
+    const item = resource.by_run[run.id];
+    if (!item) return 0;
+    return item.sha === run.sha && valid(item.bytes) ? item.bytes : null;
   }
   // Only changes explicitly tied to the same target issue and close in time are grouped.
   function interventionGroups(events) {
@@ -159,5 +185,22 @@
       });
     return groups;
   }
-  return { day, valid, median, p90, envelope, join, windowValue, series, ciTarget, effortMix, interventionGroups };
+  // v2 stored the aggregate check alongside individual jobs.
+  function failureGroups(r) {
+    if (r.status !== "completed" || !r.facts?.failed_groups) return {};
+    const { "CI Success": legacy, ...groups } = r.facts.failed_groups;
+    if (groups.Other) {
+      groups.legacyGroup = groups.Other;
+      delete groups.Other;
+    }
+    const gate = r.facts.gate_failures ?? legacy;
+    return gate && !Object.keys(groups).length ? { gateOnly: gate } : groups;
+  }
+  function routeCategory(r) {
+    if (!r.complete || r.scope_basis !== "validated-workflow-domains") return "unknown";
+    if (r.scope === "product") return "product";
+    if (r.scope !== "process" || !valid(r.heavy_started) || !Array.isArray(r.missing_required)) return "unknown";
+    return r.heavy_started ? "heavy" : "process";
+  }
+  return { versionReason, outcomeCounts, artifactBytes, failureGroups, routeCategory, day, valid, median, p90, envelope, join, windowValue, series, ciTarget, effortMix, interventionGroups };
 });

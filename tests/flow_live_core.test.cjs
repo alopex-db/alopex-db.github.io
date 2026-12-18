@@ -106,3 +106,50 @@ test("a retried or unknown-scope run cannot establish the CI target", () => {
   ctx.runs[2].scope = "unknown";
   assert.equal(core.ciTarget(ctx.runs, "2026-12-16", true).unknown, true);
 });
+
+test("gate-only runs remain visible across snapshot versions without inflating job counts", () => {
+  const groups = facts => core.failureGroups({ status: "completed", facts });
+  assert.deepEqual(groups({ failed_groups: { "CI Success": 2 } }), { gateOnly: 2 });
+  assert.deepEqual(groups({ failed_groups: { Clippy: 2, "CI Success": 1 } }), { Clippy: 2 });
+  assert.deepEqual(groups({ failed_groups: { Build: 1 }, gate_failures: 1 }), { Build: 1 });
+  assert.deepEqual(core.failureGroups({ status: "queued", facts: { failed_groups: { Build: 1 } } }), {});
+});
+
+test("only verified process runs with job evidence enter the routing denominator", () => {
+  const row = { complete: true, scope_basis: "validated-workflow-domains", scope: "process",
+    heavy_started: 0, missing_required: [] };
+  assert.equal(core.routeCategory(row), "process");
+  assert.equal(core.routeCategory({ ...row, heavy_started: 3 }), "heavy");
+  for (const patch of [{ complete: false }, { scope_basis: "unknown" }, { heavy_started: null }, { missing_required: null }])
+    assert.equal(core.routeCategory({ ...row, ...patch }), "unknown");
+});
+
+test("outcomes follow the selected window and separate excluded conclusions", () => {
+  const runs = ["success", "cancelled", "skipped", "neutral", null].map((conclusion, i) =>
+    ({ created: i ? "2026-12-16" : "2026-12-15", status: "completed", conclusion }));
+  runs.push({ created: "2026-12-16", status: "queued" });
+  assert.deepEqual(core.outcomeCounts(runs, "2026-12-16", "2026-12-16"),
+    { cancelled: 1, skipped: 1, neutral: 1, missingConclusion: 1, queued: 1 });
+  assert.equal(core.outcomeCounts(runs, "2026-12-10", "2026-12-16").success, 1);
+});
+
+test("artifact absence is zero only for an exhaustive inventory with no matching row", () => {
+  const run = { id: 1, sha: "abc" }, data = { artifact_complete: true, by_run: {} };
+  assert.equal(core.artifactBytes(data, run), 0);
+  assert.equal(core.artifactBytes({ ...data, artifact_complete: false }, run), null);
+  data.by_run[1] = { sha: "abc" };
+  assert.equal(core.artifactBytes(data, run), null);
+  data.by_run[1].bytes = 13;
+  assert.equal(core.artifactBytes(data, run), 13);
+  assert.equal(core.artifactBytes(data, { ...run, sha: "def" }), null);
+});
+
+test("composition uses only measured runs and preserves distinct event names", () => {
+  const rows = ["schedule", "workflow_dispatch", "push"].map((event, i) =>
+    ({ created: "2026-12-16", event, status: "completed", facts: { job_minutes: i === 2 ? null : 0 } }));
+  const mix = core.effortMix(rows, "2026-12-16", "2026-12-16");
+  assert.equal(mix.total, 2);
+  assert.deepEqual(mix.events, { schedule: 1, workflow_dispatch: 1 });
+  assert.deepEqual(core.failureGroups({ status: "completed", facts: { failed_groups: { Other: 1 } } }),
+    { legacyGroup: 1 });
+});

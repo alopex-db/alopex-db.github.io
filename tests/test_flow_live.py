@@ -33,6 +33,23 @@ class LiveCollectionTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             planner.plan("workflow_dispatch", requested="../../main")
 
+    def test_recollect_legacy_other_before_newer_cached_jobs(self):
+        rows = [{"id": i, "created_at": f"2026-12-{day}T00:00:00Z", "head_sha": SHA,
+                 "status": "completed", "event": "push"} for i, day in [(1, 15), (2, 16)]]
+        cached = {"sha": SHA, "attempt": 1, "status": "completed", "facts_checked_at": live.stamp(NOW),
+                  "facts": {"failed_groups": {"Other": 1}}}
+        with patch.object(live, "ci_inventory", return_value=(rows, True)), patch.object(
+                live, "ci_facts", return_value={"failed_groups": {}, "gate_failures": 1}) as facts:
+            data = live.collect_ci(None, {"runs": {"1": cached}}, NOW, budget=1)
+        facts.assert_called_once_with(None, rows[0], NOW)
+        self.assertEqual(data["runs"]["1"]["facts"]["gate_failures"], 1)
+
+    def test_scope_absence_and_ambiguous_base_are_distinct(self):
+        run = {"head_sha": SHA}
+        self.assertEqual(live.slices.run_scope_evidence(lambda _: [], run), ("unknown", "no_base"))
+        pr = {"head": {"sha": SHA}, "base": {"sha": "b" * 40}}
+        self.assertEqual(live.slices.run_scope_evidence(lambda _: [pr, pr], run), ("unknown", "ambiguous_pr"))
+
     def test_failed_update_keeps_last_data_and_timestamp(self):
         previous = {"schema": live.SCHEMA, "stream": "ci", "status": "ok",
                     "last_success_at": "2026-12-16T00:00:00Z", "data": {"runs": {"1": {}}}}
@@ -80,6 +97,15 @@ class LiveCollectionTests(unittest.TestCase):
         self.assertEqual(facts["job_minutes"], 7)
         self.assertEqual(facts["wall"], 9)
         self.assertEqual(facts["wait"], [2])
+        failed = [dict(j, conclusion="failure") for j in jobs[1:]]
+        facts = live.ci_facts(lambda _: {"jobs": failed + failed}, run, NOW)
+        self.assertEqual(facts["failed_groups"], {"Build": 1})
+        self.assertEqual(facts["gate_failures"], 1)
+        self.assertEqual(facts["failed_groups_version"], 3)
+        release = "v0.8 Implementation Surface Contract"
+        rows = [dict(failed[0], name=name) for name in (release + " (ubuntu-latest)", "unlisted", "")]
+        self.assertEqual(live.ci_facts(lambda _: {"jobs": rows}, run, NOW)["failed_groups"],
+                         {release: 1, "unmappedJob": 1, "missingName": 1})
         jobs[1]["head_sha"] = "b" * 40
         self.assertIsNone(live.ci_facts(lambda _: {"jobs": jobs}, run, NOW))
         jobs[1]["head_sha"] = SHA
@@ -118,12 +144,12 @@ class LiveCollectionTests(unittest.TestCase):
         self.assertEqual(result["missing_required"], [])
         self.assertEqual(result["heavy_started"], 1)
         self.assertEqual(live.routing_evidence(fetch, {"id": 7, "head_sha": SHA}, jobs, None, contract)["scope"], "process")
-        self.assertEqual(live.routing_evidence(fetch, {"id": 7, "head_sha": SHA}, jobs[1:], None, contract), {})
+        self.assertEqual(live.routing_evidence(fetch, {"id": 7, "head_sha": SHA}, jobs[1:], None, contract), {"scope_reason": "scope_failed"})
         contract["selector_blob"] = "f" * 40
-        self.assertEqual(live.routing_evidence(fetch, {"id": 7, "head_sha": SHA}, jobs, None, contract), {})
+        self.assertEqual(live.routing_evidence(fetch, {"id": 7, "head_sha": SHA}, jobs, None, contract), {"scope_reason": "selector_changed"})
         contract["selector_blob"] = "e" * 40
         contract["workflow_blob"] = "d" * 40
-        self.assertEqual(live.routing_evidence(fetch, {"id": 7, "head_sha": SHA}, jobs, "b" * 40, contract), {})
+        self.assertEqual(live.routing_evidence(fetch, {"id": 7, "head_sha": SHA}, jobs, "b" * 40, contract), {"scope_reason": "workflow_changed"})
 
     def test_routing_rechecks_on_contract_change_and_retains_push_before(self):
         contract = json.loads(Path("scripts/flow-routing-contract.json").read_text(encoding="utf-8"))
