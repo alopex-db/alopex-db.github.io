@@ -219,7 +219,45 @@ class LiveCollectionTests(unittest.TestCase):
             else:
                 self.assertIn("range_unverified", check()["scope_reasons"])
 
-    def test_copied_scope_job_requires_matching_timestamps_and_logs(self):
+    def test_required_results_follow_last_attempt_per_name(self):
+        fetch, run, jobs, contract = self.routing_fixture()
+        run["run_attempt"] = 3
+        for job in jobs:
+            job["run_attempt"] = 1
+        process, gate = jobs[2], jobs[3]
+        process["conclusion"] = "failure"
+        # Deliberately unordered. Other required jobs only ran on attempt 1.
+        jobs[:0] = [dict(gate, id=10, run_attempt=3, conclusion="failure"),
+                    dict(process, id=11, run_attempt=2, conclusion="success")]
+        for order in (jobs, jobs[::-1]):
+            row = live.routing_evidence(fetch, run, order, None, contract)
+            self.assertEqual(row["missing_required"], ["CI Success"])
+
+    def test_refresh_old_cached_success_after_partial_rerun(self):
+        import hashlib
+        fetch, run, jobs, contract = self.routing_fixture()
+        run["run_attempt"] = 2
+        old = live.collect_routing(fetch, {}, NOW)
+        cached = old["runs"]["7"]
+        self.assertEqual(cached["missing_required"], [])
+        contract["schema"] = "flow-routing-contract-v2"
+        cached["contract"] = hashlib.sha256(json.dumps(contract, sort_keys=True).encode()).hexdigest()
+        jobs.append(dict(jobs[3], id=12, run_attempt=2, conclusion="failure"))
+        row = live.collect_routing(fetch, old, NOW)["runs"]["7"]
+        self.assertEqual(row["missing_required"], ["CI Success"])
+
+    def test_same_attempt_requires_unanimous_success_before_deduplication(self):
+        fetch, run, jobs, contract = self.historical_fixture("576bc3b4")
+        fetch.files = [dict(filename="scripts/release/gate.py", status="modified")]
+        run["run_attempt"] = 2
+        jobs.extend([dict(jobs[1], id=i, run_attempt=2) for i in (10, 11)])
+        for conclusion in ("failure", "cancelled", "skipped", None, "success"):
+            jobs[-1]["conclusion"] = conclusion
+            for order in (jobs, jobs[::-1]):
+                row = live.routing_evidence(fetch, run, order, None, contract)
+                self.assertEqual(row["missing_required"], [] if conclusion == "success" else ["CI Success"])
+
+    def test_scope_retry_requires_matching_push_inputs_across_attempts(self):
         fetch, run, jobs, contract = self.historical_fixture("b8ca719f")
         jobs[0].update(started_at=live.stamp(NOW), run_attempt=1)
         jobs.append(dict(jobs[0], id=12, run_attempt=2))
@@ -232,8 +270,11 @@ class LiveCollectionTests(unittest.TestCase):
         self.assertEqual(check()["heavy_started"], 1)
         jobs = jobs[:-2]
         jobs[-1]["started_at"] = live.stamp(NOW + timedelta(minutes=1))
-        self.assertIn("scope_ambiguous", check()["scope_reasons"])
-        jobs[-1]["started_at"] = jobs[0]["started_at"]
+        jobs[0]["conclusion"] = "failure"
+        self.assertEqual(check()["scope"], "historical")
+        jobs[-1]["conclusion"] = "failure"
+        self.assertIn("scope_failed", check()["scope_reasons"])
+        jobs[-1]["conclusion"] = "success"
         fetch.job_log = lambda job_id: fetch.log if job_id == 12 else fetch.log.replace(b"b"*40, b"c"*40)
         self.assertIn("scope_ambiguous", check()["scope_reasons"])
 

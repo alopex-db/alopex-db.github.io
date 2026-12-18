@@ -54,6 +54,12 @@ matching validation scope. Each comparison links to its source runs.
 
 ### Main push routing
 
+For each required job name, use the highest attempt containing that job.
+A partial retry preserves earlier results for jobs it did not rerun. All
+records at that attempt must agree on success. Evaluate them before deduplicating
+copies for the started-job count. Change scope also requires consistent push
+inputs across every attempt. A conflicting base leaves the entire route unverified.
+
 #### Before Verification-Domains
 
 The historical contract pins the workflow and shell blobs together. It pins

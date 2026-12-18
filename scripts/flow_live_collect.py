@@ -593,6 +593,19 @@ def historical_route(files, version, contract, classifier):
     return "process", required
 
 
+def latest_job_succeeded(jobs, name):
+    """Partial reruns leave other jobs at their own last attempt."""
+    matches = [job for job in jobs if job.get("name") == name]
+    if not matches:
+        return False
+    attempts = [job.get("run_attempt", 1) for job in matches]
+    if any(type(attempt) is not int or attempt < 1 for attempt in attempts):
+        return False
+    latest = max(attempts)
+    # Inspect raw records before timestamp deduplication can hide a conflict.
+    return all(job.get("conclusion") == "success" for job in matches if job.get("run_attempt", 1) == latest)
+
+
 def routing_evidence(fetch, run, jobs, before, contract):
     sha, rid = run.get("head_sha"), run["id"]
     if not push_sha(sha):
@@ -647,13 +660,12 @@ def routing_evidence(fetch, run, jobs, before, contract):
     elif not scope_jobs:
         issues.append("scope_failed")
     else:
-        if any(j.get("conclusion") != "success" for j in scope_jobs):
+        if not latest_job_succeeded(scope_jobs, "Change scope"):
             issues.append("scope_failed")
-        # GitHub copies completed jobs into partial reruns under new IDs.
-        # Require matching executions and matching logs before accepting copies.
+        # A real rerun can have a new start time. Every attempt must still
+        # establish the same push base and release reuse condition.
         inputs = {scope_inputs(fetch, job) for job in scope_jobs}
-        if len(scope_jobs) > 1 and (not scope_jobs[0].get("started_at") or len(inputs) != 1
-                                    or len(flow._dedup_run_jobs(scope_jobs)) != 1):
+        if len(inputs) != 1:
             issues.append("scope_ambiguous")
         logged, reuse = next(iter(inputs)) if len(inputs) == 1 else (None, None)
         if logged and before and logged != before:
@@ -703,10 +715,9 @@ def routing_evidence(fetch, run, jobs, before, contract):
         required = list(contract["process_required"]) if process else ["Change scope", "CI Success"]
         if process and "security" in domains:
             required.append("Security Audit")
-    successful = {j.get("name") for j in jobs if j.get("conclusion") == "success"}
     return dict(result, scope=scope,
                 scope_basis="historical-paths" if historical else "validated-workflow-domains",
-                required=required, missing_required=[name for name in required if name not in successful],
+                required=required, missing_required=[name for name in required if not latest_job_succeeded(jobs, name)],
                 heavy_started=sum(1 for j in flow._dedup_run_jobs(jobs) if j.get("started_at") and j.get("conclusion") != "skipped"
                                   and routing_job_group(j.get("name") or "") in contract["heavy_jobs"]))
 
@@ -714,7 +725,7 @@ def routing_evidence(fetch, run, jobs, before, contract):
 def collect_routing(fetch, old, now):
     """Classify validated domains; retain actual push endpoints when available."""
     contract = json.loads(Path(__file__).with_name("flow-routing-contract.json").read_text(encoding="utf-8"))
-    if contract.get("schema") != "flow-routing-contract-v2" or not contract.get("versions") or any(
+    if contract.get("schema") != "flow-routing-contract-v3" or not contract.get("versions") or any(
             not all(map(push_sha, (w, v["selector"], v["gate"]))) or v["mode"] not in ("legacy-process", "component")
             for w, v in contract["versions"].items()):
         raise ValueError("Invalid routing contract")

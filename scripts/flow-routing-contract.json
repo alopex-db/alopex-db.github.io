@@ -1,5 +1,5 @@
 {
-  "schema": "flow-routing-contract-v2",
+  "schema": "flow-routing-contract-v3",
   "process_domains": [
     "ci",
     "release",
