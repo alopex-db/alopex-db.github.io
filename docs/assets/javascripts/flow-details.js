@@ -23,7 +23,7 @@
     a.href = url(view, params); return a;
   }
   function failureLabel(key) {
-    return ({ "v0.8 Implementation Surface Contract": tr("v0.8 release gate", "v0.8 公開検証"),
+    return ({ "v0.8 Implementation Surface Contract": tr("v0.8 Surface Contract", "v0.8 実装範囲"),
       gateOnly: tr("Final check only", "最終判定のみ"),
       multipleGroups: tr("Multiple job groups", "複数のジョブ分類"),
       unidentified: tr("No job evidence", "失敗ジョブ不明"),

@@ -32,6 +32,26 @@
       ["ok", "partial", "error"].includes(e.status) && e.data && typeof e.data === "object" &&
       (!e.last_success_at || Number.isFinite(Date.parse(e.last_success_at)));
   }
+  // Match the same completed attempt, preserving the live inventory and timestamps.
+  function restoreEvidence(live, archive) {
+    if (!["ci", "routing"].includes(live?.stream) || live.schema !== "flow-live-v1" ||
+        archive?.schema !== live.schema || archive.stream !== live.stream || archive.status === "error") return;
+    for (const [id, run] of Object.entries(live.data?.runs || {})) {
+      const old = archive.data?.runs?.[id];
+      if (!old || String(run.id) !== id || run.status !== "completed" || !run.attempt || !run.sha ||
+          !run.created || ["id", "attempt", "sha", "created", "status"].some(k => run[k] !== old[k])) continue;
+      if (live.stream === "routing") {
+        const contract = definitions.routing.split("-")[1];
+        if (run.contract !== contract && old.contract === contract && old.complete &&
+            old.before && old.before === run.before && old.after === run.sha && (!run.after || run.after === old.after))
+          live.data.runs[id] = old;
+      } else if (run.facts?.failed_groups?.Other && run.conclusion === old.conclusion &&
+          [3, 4].includes(old.facts?.failed_groups_version) && old.facts.failed_groups && !old.facts.failed_groups.Other) {
+        const { failed_groups, failed_groups_version, unmapped_failures, gate_failures } = old.facts;
+        Object.assign(run.facts, { failed_groups, failed_groups_version, unmapped_failures, gate_failures });
+      }
+    }
+  }
   function legacyEnvelope(e, name) {
     if (!Object.hasOwn(definitions, name) || e?.schema !== "flow-live-v1" || e.stream !== name ||
         !["ok", "partial", "error"].includes(e.status) || !e.data || typeof e.data !== "object") return null;
@@ -43,10 +63,10 @@
           scope_reasons: ["legacy_contract", ...(run.scope_reasons || [run.scope_reason]).filter(Boolean)] }]));
       data = { ...data, runs };
     }
-    // Legacy snapshots may be viewed while the new namespace is populated.
-    // They never establish a fresh comparison or a complete current observation.
-    return { ...e, schema: "flow-live-v2", definition: definitions[name], status: "partial",
-      retained: true, legacy: true, last_success_at: null, data };
+    // PR and CI windows check their own coverage, timestamps and required fields.
+    const retained = !!e.retained || !["prs", "ci"].includes(name);
+    return { ...e, schema: "flow-live-v2", definition: definitions[name],
+      retained, legacy: true, last_success_at: null, data };
   }
   function join(streams, now) {
     const p = streams.prs?.data || {}, c = streams.ci?.data || {}, r = streams.reviews?.data || {};
@@ -74,7 +94,6 @@
     return { schema: "flow-slices-v1", observed_at: now, source_times: sourceTimes, prs, issues: p.issues || {}, runs,
       gates: p.gates || [], complete: { prs: p.complete?.prs === true, issues: p.complete?.issues === true,
         runs: c.complete === true }, through: { prs: p.through, runs: c.through },
-      legacy: { prs: !!streams.prs?.legacy, runs: !!streams.ci?.legacy },
       sourceFailed: { prs: streams.prs?.status === "error" || !!streams.prs?.retained,
         runs: streams.ci?.status === "error" || !!streams.ci?.retained }, errors: [] };
   }
@@ -240,7 +259,7 @@
   }
   function failureBreakdown(context, start, end) {
     const summary = windowValue("failure", context, start, end);
-    const counts = new Map(), versions = new Set();
+    const counts = new Map();
     let failed = 0;
     for (const run of Object.values(context.runs)) {
       const date = run.created?.slice(0, 10);
@@ -249,10 +268,8 @@
       if (!key) continue;
       failed++;
       counts.set(key, (counts.get(key) || 0) + 1);
-      versions.add(run.facts?.failed_groups_version ?? null);
     }
-    const version = versions.size === 1 ? [...versions][0] : null;
-    return { start, end, n: summary.n, failed, counts, version, complete: summary.complete };
+    return { start, end, n: summary.n, failed, counts, complete: summary.complete };
   }
   function routeCategory(r) {
     if (!r.complete) return "unknown";
@@ -281,5 +298,5 @@
       return { ...row, n, startedRate: n ? row.heavy / n : null, missingRate: n ? row.missing / n : null };
     });
   }
-  return { finalFailureBucket, failureBreakdown, definitions, filename, legacyEnvelope, routingDays, versionReason, outcomeCounts, artifactBytes, failureGroups, routeCategory, day, valid, median, p90, envelope, join, windowValue, series, ciTarget, effortMix, interventionGroups };
+  return { restoreEvidence, finalFailureBucket, failureBreakdown, definitions, filename, legacyEnvelope, routingDays, versionReason, outcomeCounts, artifactBytes, failureGroups, routeCategory, day, valid, median, p90, envelope, join, windowValue, series, ciTarget, effortMix, interventionGroups };
 });

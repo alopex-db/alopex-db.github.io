@@ -31,15 +31,43 @@ test("final failure shares partition decisive runs independently of retries and 
   assert.deepEqual([...week().counts], [["Clippy", 1], ["multipleGroups", 1], ["gateOnly", 1], ["unidentified", 1]]);
   assert.equal(week().failed, 4);
   assert.equal(week().n, 6);
-  assert.equal(week().version, null);
   runs[6].conclusion = "success";
-  assert.equal(week().version, 4);
   assert.equal(week().failed, 3);
   runs[2].facts.failed_groups_version = 2;
-  assert.equal(week().version, null);
+  const raw = { schema: "flow-live-v1", stream: "ci", status: "partial", data: { runs, through: today, complete: true } };
+  const snapshot = () => core.join({ ci: core.legacyEnvelope(raw, "ci") }, today);
+  const observed = () => core.failureBreakdown(snapshot(), core.day(today, -7), core.day(today, -1));
+  assert.equal(observed().complete, true);
+  assert.equal(observed().n, 6);
+  assert.equal(observed().failed, 3);
+  raw.status = "error";
+  assert.equal(observed().complete, false);
+  raw.status = "ok";
+  raw.retained = true;
+  assert.equal(observed().complete, false);
   ctx.complete.runs = false;
   assert.equal(week().n, null);
   assert.equal(week().complete, false);
+});
+
+test("historical job evidence is scoped to the exact completed run and push", () => {
+  const base = { id: 7, status: "completed", created: today, sha: "head", attempt: 1, before: "base" };
+  const snapshot = (stream, row) => ({ schema: "flow-live-v1", stream, status: "ok", data: { runs: { 7: row } } });
+  const archive = snapshot("routing", { ...base, after: "head", complete: true, contract: core.definitions.routing.split("-")[1] });
+  for (const mismatch of [{ attempt: 2 }, { before: "other" }, { sha: "other" }, { after: "other" }, { id: 8 }]) {
+    const live = snapshot("routing", { ...base, ...mismatch });
+    core.restoreEvidence(live, archive);
+    assert.equal(live.data.runs[7].complete, undefined);
+  }
+  const live = snapshot("routing", base);
+  core.restoreEvidence(live, archive);
+  assert.equal(live.data.runs[7].complete, true);
+  const ci = snapshot("ci", { ...base, conclusion: "failure", facts: { job_minutes: 17, failed_groups: { Other: 1 } } });
+  const jobs = snapshot("ci", { ...base, conclusion: "failure", facts: { failed_groups_version: 3,
+    failed_groups: { "v0.8 Implementation Surface Contract": 1 }, gate_failures: 1 } });
+  core.restoreEvidence(ci, jobs);
+  assert.equal(core.finalFailureBucket(ci.data.runs[7]), "v0.8 Implementation Surface Contract");
+  assert.equal(ci.data.runs[7].facts.job_minutes, 17);
 });
 
 test("validates envelopes and UTC boundaries", () => {

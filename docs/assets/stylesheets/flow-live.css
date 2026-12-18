@@ -135,15 +135,23 @@
 .flow-live-section > svg { max-width: 48rem; }
 .flow-live-spark > svg { max-width: 24rem; }
 .flow-live-spark .flow-grid-line { fill: none; stroke: var(--flow-border); stroke-width: 1; }
-.flow-failure-focus { font-size: .8rem; font-weight: 600; }
-.flow-failure-focus a { font-size: inherit; }
+.flow-failure-delta {
+  position: relative; text-align: center; padding-bottom: .45rem;
+  background: linear-gradient(var(--flow-muted), var(--flow-muted)) center bottom / 1px .5rem no-repeat;
+}
+.flow-failure-delta::after {
+  content: ""; position: absolute; bottom: .12rem; height: .26rem; width: var(--size);
+}
+.flow-failure-delta.up::after { left: 50%; background: #d06b77; }
+.flow-failure-delta.down::after { right: 50%; background: #309878; }
+.flow-failure-grid.with-change > span:nth-child(4) { text-align: center; }
 .flow-failure-grid {
   display: grid; grid-template-columns: 1.3fr 1fr 1fr; max-width: 46rem;
   align-items: center; column-gap: .8rem; font-size: .73rem; font-variant-numeric: tabular-nums;
 }
-.flow-failure-grid.with-change { grid-template-columns: 1.3fr 1fr 1fr auto; }
+.flow-failure-grid.with-change { grid-template-columns: 1.3fr 1fr 1fr .85fr; }
 .flow-failure-grid > * { min-width: 0; overflow-wrap: anywhere; }
-.flow-failure-grid > span:not(.flow-failure-cell), .flow-failure-caption {
+.flow-failure-grid > span:not(.flow-failure-cell) {
   color: var(--flow-muted); font-size: .7rem;
 }
 .flow-failure-grid > strong { font-weight: 500; }
@@ -165,8 +173,9 @@
   gap: .4rem; padding: .35rem 0; border-top: 1px solid var(--flow-border);
 }
 @media (max-width: 540px) {
-  .flow-failure-grid { column-gap: .35rem; font-size: .67rem; }
+  .flow-failure-grid { column-gap: .2rem; font-size: .67rem; }
   .flow-failure-grid > span:not(.flow-failure-cell) { font-size: .6rem; }
+  .flow-failure-grid.with-change > span:nth-child(2), .flow-failure-grid.with-change > span:nth-child(3) { font-size: .54rem; }
   .flow-failure-cell { flex-direction: column; align-items: start; }
   .flow-live-failure-row { grid-template-columns: 1fr auto; }
   .flow-live-failure-row > div { grid-column: 1 / -1; }

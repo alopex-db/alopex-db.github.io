@@ -543,30 +543,18 @@
     const sec = section("recent-ci-failures", tr("CI failure breakdown", "CI 失敗率の内訳"));
     const weeks = [-14, -7].map(offset => core.failureBreakdown(context, core.day(today, offset), core.day(today, offset + 6)));
     const [prior, current] = weeks;
-    const keys = [...new Set(weeks.flatMap(w => [...w.counts.keys()]))];
+    const named = key => !["unidentified", "legacyGroup", "missingName", "unmappedJob", "Other"].includes(key);
+    const keys = [...new Set(weeks.flatMap(w => [...w.counts.keys()]))].filter(named);
     const count = (w, key) => key === "total" ? w.failed : w.counts.get(key) || 0;
     const rate = (w, key) => w.n ? 100 * count(w, key) / w.n : null;
-    const comparable = weeks.every(w => w.complete && w.n && (!w.failed || w.version != null)) &&
-      (!prior.failed || !current.failed || prior.version === current.version);
+    const comparable = weeks.every(w => w.complete && w.n);
     const delta = key => rate(current, key) - rate(prior, key);
     keys.sort((a, b) => (comparable ? delta(b) - delta(a) : 0) ||
       count(current, b) - count(current, a) || count(prior, b) - count(prior, a));
     note(sec.firstElementChild, tr(
-      "Two complete UTC weeks by run creation date. Each failed run counts once. Failures include timeouts and startup failures. Job groups include retry attempts and do not establish cause. Positive pp means a larger share of all decisive runs.",
-      "実行作成日で直近の完了済み UTC 7日間と直前7日間を比較。時間切れ・起動失敗も含め、最終失敗を1実行1分類で集計。再試行を含む失敗記録から原因は断定できません。差は今回から前回を引いたポイント数です。"));
-    const rising = comparable && keys.length && delta(keys[0]) > 0;
-    const score = key => rising ? delta(key) : count(current, key);
-    const top = keys.slice().sort((a, b) => score(b) - score(a))[0];
-    if (current.n && current.failed && keys.filter(k => score(k) === score(top)).length === 1) {
-      const focus = el("div", rising ? tr("Largest increase · ", "上昇幅が最大 · ") :
-        tr("Most frequent among observed final failures · ", "最終失敗で最多 · "), "flow-failure-focus");
-      focus.append(detail("failures", { bucket: top, from: current.start, to: current.end },
-        window.FlowDetails.failureLabel(top) + " " + (rising ? signed(delta(top), tr("pp", "pt")) :
-          count(current, top) + "/" + current.failed + tr(" runs", "件")) + " →"));
-      sec.append(focus);
-    }
-    sec.append(el("p", tr("Share of all successful and failed runs. Multiple groups count separately from single groups.",
-      "分母は成功・失敗の合計。複数分類で失敗した実行は「複数」にまとめます。"), "flow-failure-caption"));
+      "Two consecutive seven-day UTC windows by run creation date. The denominator includes successes and failures, excluding cancellations. Each failed run counts once. Failures include timeouts and startup failures. Job groups include retry attempts and do not establish cause. Positive pp means a larger share of all decisive runs.",
+      "実行作成日で直近の完了済み UTC 7日間と直前7日間を比較。時間切れ・起動失敗も含め、最終失敗を1実行1分類で集計。分母は成功と失敗の合計。取消は除外。分類方法や実行内容の変化も影響します。差は今回から前回を引いたポイント数です。"));
+    const spread = Math.max(1, ...["total", ...keys].map(k => Math.abs(delta(k))));
     const grid = el("div", undefined, "flow-failure-grid");
     const dates = w => w.start.slice(5).replace("-", "/") + "–" + w.end.slice(5).replace("-", "/");
     grid.append(el("span", tr("Failed jobs", "失敗の記録")), ...weeks.map(w => el("span", dates(w))));
@@ -588,13 +576,15 @@
         const bar = el("i"); bar.style.width = (100 * (pct || 0) / max) + "%";
         cell.append(bar); grid.append(cell);
       }
-      if (comparable) grid.append(el("span", signed(delta(key), "")));
+      if (comparable) {
+        const change = delta(key);
+        const mark = el("span", signed(change, ""), "flow-failure-delta");
+        mark.classList.add(change > 0 ? "up" : "down");
+        mark.style.setProperty("--size", (50 * Math.abs(change) / spread) + "%");
+        grid.append(mark);
+      }
     }
     sec.append(grid);
-    if (!comparable) sec.append(el("small", weeks.some(w => !w.n || !w.complete && !context.legacy.runs) ?
-      tr("Insufficient coverage or no denominator. Change unavailable.", "取得不足または分母なしのため差は未算出。") :
-      tr("Legacy or inconsistent job definitions. Observed values only.", "旧形式または分類版が不一致のため、観測値のみ表示。"), "flow-failure-caption"));
-
     // Keep retry evidence separate from the mutually exclusive final failures above.
     const runs = Object.values(context.runs).filter(r => r.status === "completed" &&
       r.created && dateLabel(r.created) >= current.start && dateLabel(r.created) <= current.end);
@@ -618,6 +608,7 @@
     const states = { success: [tr("Final success", "最終成功"), "#309878"],
       failure: [tr("Final failure", "最終失敗"), "#d06b77"], cancelled: [tr("Cancelled", "取消"), "#c78135"] };
     for (const [group, row] of [...evidence].sort((a, b) => b[1].jobs - a[1].jobs)) {
+      if (!named(group)) continue;
       const line = el("div", undefined, "flow-live-failure-row");
       const link = detail("failures", { group, from: current.start, to: current.end }, window.FlowDetails.failureLabel(group));
       const total = [...row.outcomes.values()].reduce((sum, n) => sum + n, 0);
@@ -627,7 +618,10 @@
           [states[state]?.[0] || state, row.outcomes.get(state) || 0, states[state]?.[1] || "#78929c"]), total));
       extra.append(line);
     }
-    if (evidence.size) sec.append(extra);
+    if (evidence.size) {
+      extra.append(detail("failures", { from: current.start, to: current.end }, tr("All job records", "全ジョブの失敗記録")));
+      sec.append(extra);
+    }
     else if (covered < runs.length) sec.append(el("small", tr("Job records incomplete", "ジョブ記録の取得不足")));
     return sec;
   }
@@ -902,7 +896,7 @@
     if (!data?.runs || !data.through) {
       sec.append(el("p", tr("Route observations pending", "経路の計測待ち"))); return sec;
     }
-    if (streams.routing.status === "error" || streams.routing.retained)
+    if (streams.routing.status === "error" || failures.routing)
       sec.append(el("small", tr("Showing a previous observation", "前回の取得結果を表示中")));
     const range = { from: core.day(today, -30), to: core.day(today, -1) };
     note(sec.firstElementChild, range.from + " – " + range.to + " UTC. " + tr(
@@ -910,8 +904,6 @@
       "main への push による日別 CI 実行数（UTC）。両方の割合は当時の工程経路を検証できた実行が分母です。旧版の製品向け検証経路には製品変更以外も含まれます。該当実行がない日は割合を表示しません。少数の実行から傾向は判断できません。整形、静的解析、テスト、ビルド、カバレッジ、SQL モデル検査、v0.8 実装範囲の契約検証を集計。"));
     const runs = Object.values(data.runs).filter(r => r.created && dateLabel(r.created) >= range.from &&
       dateLabel(r.created) <= range.to);
-    const incompatible = runs.filter(r => r.scope_reasons?.includes("legacy_contract")).length;
-    if (incompatible) sec.append(el("p", tr("Legacy routing contract · unverified runs: ", "旧形式の分類契約のため経路未確認 · ") + incompatible));
     const days = core.routingDays(runs, range.from, range.to);
     const count = key => days.reduce((sum, d) => sum + d[key], 0);
     const heavy = count("heavy"), process = count("n");
@@ -929,8 +921,6 @@
     if (count("unknown")) metric(tr("Unverified", "未検証"), count("unknown"), { state: "unknown" });
     sec.append(summary);
     sec.append(routingChart(days, data.complete && dateLabel(data.through) >= today));
-    if (!process) sec.append(el("small", !runs.length && data.complete && dateLabel(data.through) >= today ? tr("No main runs", "main 実行なし") :
-      tr("No verified process-only runs", "工程のみと確認できた実行なし")));
     if (!data.complete || dateLabel(data.through) < today) sec.append(el("small", tr("Push inventory incomplete", "main 更新の取得不足")));
     sec.append(detail("routing", { ...range, to: today }, tr("CI runs including today", "本日を含む CI 実行一覧")));
     return sec;
@@ -1123,12 +1113,6 @@
       top.append(el("small", tr("PR or CI refresh failed. Affected comparisons are on hold.",
         "PR または CI の取得に失敗しました。該当する指標の比較は保留中です。")));
     }
-    if (context.legacy.prs || context.legacy.runs) {
-      const notice = el("p", tr("Legacy values are provisional. Comparisons are on hold for those sources. ",
-        "旧形式の値は参考値です。該当する指標の改善判定は保留しています。"));
-      notice.append(detail("sources", {}, tr("Data sources", "取得状況")));
-      top.append(notice);
-    }
     const grid = el("div", undefined, "flow-outcome-grid flow-outcome-overview");
     const missing = [];
     Object.keys(metrics).forEach(kind => {
@@ -1187,6 +1171,14 @@
       }
       if (!response.ok) throw Error("HTTP " + response.status);
       const raw = await response.json();
+      if (legacy && (name === "routing" || name === "ci")) {
+        const revision = "84e4e4a9deaa6522c31851abf343043118f77305";
+        const path = source.replace("development-flow-data/live/v2/", revision + "/live/v1/");
+        try {
+          const evidence = await fetch(path + name + ".json", { ...options, cache: "force-cache" });
+          if (evidence.ok) core.restoreEvidence(raw, await evidence.json());
+        } catch (_) { /* Keep the live inventory when the historical source is offline. */ }
+      }
       const data = legacy ? core.legacyEnvelope(raw, name) : raw;
       if (!core.envelope(data, name)) throw Error("Invalid stream");
       const changed = JSON.stringify(streams[name]) !== JSON.stringify(data);
