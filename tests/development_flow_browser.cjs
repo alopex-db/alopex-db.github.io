@@ -49,9 +49,10 @@ async function verify(browser, origin, viewport) {
         scope_basis: "historical-paths", routing_mode: "shell-basic", heavy_started: 0, missing_required: [],
         before_source: "scope_log", before: "a".repeat(40), sha: "b".repeat(40), changed_files: 4,
         shell_blob: "c".repeat(40), workflow_blob: "d".repeat(40), required: ["Change scope", "CI Success"] },
-      4: { id: 4, created: day(-4), scope: "historical", complete: true, scope_basis: "historical-paths",
+      4: { id: 4, created: day(-2), scope: "historical", complete: true, scope_basis: "historical-paths",
         routing_mode: "shell-scoped", before_source: "scope_log", before: "e".repeat(40), sha: "f".repeat(40),
         shell_blob: "c".repeat(40), workflow_blob: "d".repeat(40), changed_files: 5 },
+      5: { id: 5, created: day(-2), complete: true, scope: "product", scope_basis: "validated-workflow-domains" },
       3: { id: 3, created: day(-1), complete: false } }, complete: true,
       through: new Date().toISOString() },
     interventions: { events: [4, 3, 2, 1].map((n, i) => ({ number: 900 + i, title: "Change " + i,
@@ -91,11 +92,30 @@ async function verify(browser, origin, viewport) {
     assert.match(await live.locator("#routing-impact").innerText(), /Product checks started.*1\/2/);
     const chart = live.locator(".flow-route-days");
     assert.equal(await live.locator("#routing-impact .flow-live-distribution").count(), 0);
-    assert.equal(await chart.locator(".flow-route-strip > span").count(), 90);
+    const strips = chart.locator(".flow-route-strip");
+    assert.equal(await strips.count(), 2);
+    assert.equal(await chart.locator(".flow-route-strip > span").count(), 60);
+    const legend = chart.locator(".flow-route-legend").first();
+    assert.deepEqual(await legend.locator("span").allTextContents(), [
+      "Process · product jobs started", "Process · no product jobs started", "Product changes",
+      "Legacy production route", "Unverified", "0–3 runs"
+    ]);
+    const colors = await strips.first().locator("span > span").evaluateAll(bars =>
+      bars.map(bar => getComputedStyle(bar).backgroundColor));
+    assert.equal(new Set(colors).size, 5);
+    const stack = strips.first().locator(":scope > span").nth(28);
+    assert.equal(await stack.locator("span").count(), 3);
+    assert.ok(await stack.evaluate(n => Math.abs(n.offsetHeight -
+      Array.from(n.children).reduce((h, bar) => h + bar.getBoundingClientRect().height, 0)) < 1));
+    assert.equal(await strips.last().locator(":scope > span").nth(28).locator(".flow-route-missing").count(), 1);
     assert.equal(await chart.locator(".flow-route-strip .flow-route-unknown").count(), 1);
     assert.equal(await chart.locator(".flow-route-strip .flow-route-missing").count(), 1);
-    assert.match(await chart.innerText(), /Required success unconfirmed 1\/1/);
+    const status = chart.getByRole("status");
+    assert.equal(await status.getAttribute("aria-atomic"), "true");
+    assert.match(await status.innerText(), /Total 3.*product jobs started 1\/1.*no product jobs started 0.*Product changes 1.*Legacy production route 1.*Unverified 0.*required success unconfirmed 1\/1/);
     const slider = chart.getByRole("slider");
+    assert.equal(await slider.getAttribute("aria-describedby"), await status.getAttribute("id"));
+    assert.equal(await status.getAttribute("aria-live"), "polite");
     const prev = chart.getByRole("button", { name: "Previous day" });
     const next = chart.getByRole("button", { name: "Next day" });
     for (const control of [prev, slider, next]) {
@@ -114,10 +134,15 @@ async function verify(browser, origin, viewport) {
     }
     await slider.focus();
     await page.keyboard.press("ArrowLeft");
-    assert.match(await chart.innerText(), /Product jobs started 0\/1/);
+    assert.match(await status.innerText(), /product jobs started 0\/1.*no product jobs started 1/);
     await page.keyboard.press("ArrowRight");
     await page.keyboard.press("ArrowRight");
-    assert.match(await chart.innerText(), /No verified process runs · Unverified 1/);
+    assert.match(await status.innerText(), /Total 1.*Product changes 0.*Legacy production route 0.*Unverified 1.*No verified process runs/);
+    const cdp = await context.newCDPSession(page);
+    const { nodes } = await cdp.send("Accessibility.getFullAXTree");
+    const accessibleSlider = nodes.find(n => n.role.value === "slider" && n.name.value === "CI date (UTC)");
+    assert.equal(accessibleSlider.description.value, await status.innerText());
+    await cdp.detach();
     assert.ok(await next.isDisabled());
     await page.keyboard.press("Home");
     assert.ok(await prev.isDisabled());
@@ -173,6 +198,8 @@ async function verify(browser, origin, viewport) {
     await live.locator(".flow-live-card").first().waitFor();
     await page.getByRole("button", { name: "日本語" }).click();
     await live.getByRole("heading", { name: "開発プロセスの改善度" }).waitFor();
+    assert.match(await chart.locator(".flow-route-legend").first().innerText(), /旧版の製品向け検証経路/);
+    assert.match(await status.innerText(), /工程・製品向けジョブ起動あり.*工程・製品向けジョブ起動なし.*製品変更.*旧版の製品向け検証経路.*未検証/);
     await live.locator(".flow-live-filters > summary").click();
     await live.locator("[data-overview-version]").selectOption("0.8.18");
     assert.equal(await live.locator(".flow-overview-filtered .flow-slice-facet").count(), 4);

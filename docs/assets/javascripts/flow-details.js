@@ -42,7 +42,7 @@
       changes_requested: tr("Changes requested", "変更要求"), unrequested: tr("No request", "依頼なし"),
       draft: tr("Draft", "下書き"), unknown: tr("Unknown", "不明") };
     const scopeNames = { product: tr("Product", "製品変更"), process: tr("Process only", "工程のみ"),
-      historical: tr("Legacy production route", "旧版の production 経路"),
+      historical: tr("Legacy production route", "旧版の製品向け検証経路"),
       heavy: tr("Process · heavy jobs", "工程のみ・重いジョブあり"), unknown: tr("Unknown", "不明"),
       baseline: tr("Baseline", "変更前"), candidate: tr("Candidate", "変更後"),
       added: tr("Added", "追加"), removed: tr("Removed", "削除") };
