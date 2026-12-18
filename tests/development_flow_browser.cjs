@@ -33,6 +33,12 @@ async function verify(browser, origin, viewport) {
     prs[i] = { number: i, title: "Review " + i, state: "open", updated: day(-2) + "T00:00:00Z", version: "0.9.0" };
     reviews[i] = { updated: prs[i].updated, state: "unrequested" };
   }
+  // One PR in each neutral/ambiguous review state so the queue bar must keep them visually distinct.
+  prs[132] = { number: 132, title: "Review 132", state: "open", draft: true, updated: day(-2) + "T00:00:00Z", version: "0.9.0" };
+  reviews[132] = { updated: prs[132].updated, state: "unrequested" };
+  prs[133] = { number: 133, title: "Review 133", state: "open", updated: day(-2) + "T00:00:00Z", version: "0.9.0" };
+  reviews[133] = { updated: prs[133].updated, state: "requested_first", requested_at: day(-1) + "T00:00:00Z" };
+  prs[134] = { number: 134, title: "Review 134", state: "open", updated: day(-2) + "T00:00:00Z", version: "0.9.0" };
   runs[1].facts.failed_groups = { "CI Success": 1, Clippy: 1 };
   runs[2].facts.gate_failures = 2;
   runs[2].facts.failed_groups_version = 4;
@@ -234,6 +240,31 @@ async function verify(browser, origin, viewport) {
     const plot = live.locator(".flow-live-card svg[data-live-focus]").first();
     await plot.focus(); await page.keyboard.press("ArrowLeft");
     assert.equal(await live.locator(".flow-live-inspect:visible").count(), 1);
+    const queue = live.locator("#next-release-work");
+    const paint = await queue.locator(".flow-live-distribution").first().evaluate(bar => {
+      const fill = n => { const s = getComputedStyle(n); return s.backgroundColor + "|" + s.backgroundImage; };
+      const luminance = rgb => {
+        const [r, g, b] = rgb.match(/[\d.]+/g).slice(0, 3).map(v => { v /= 255; return v <= .03928 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4; });
+        return .2126 * r + .7152 * g + .0722 * b;
+      };
+      const page = getComputedStyle(document.body).backgroundColor;
+      const contrast = (a, b) => (Math.max(a, b) + .05) / (Math.min(a, b) + .05);
+      const segments = [...bar.children];
+      const rgb = n => getComputedStyle(n).backgroundColor.match(/[\d.]+/g).slice(0, 3).map(Number);
+      const neighbours = segments.slice(1).map((n, i) => [segments[i], n]).filter(pair =>
+        pair.every(s => getComputedStyle(s).backgroundImage === "none"))
+        .map(([a, b]) => Math.hypot(...rgb(a).map((v, i) => v - rgb(b)[i])));
+      return { neighbours, segments: segments.map(fill), keys: [...bar.nextElementSibling.children].map(i => {
+        const probe = getComputedStyle(i, "::before"); return probe.backgroundColor + "|" + probe.backgroundImage; }),
+        solid: segments.map(n => getComputedStyle(n)).filter(s => s.backgroundImage === "none")
+          .map(s => contrast(luminance(s.backgroundColor), luminance(page))) };
+    });
+    assert.equal(paint.segments.length, 4, "review queue shows every populated state");
+    assert.equal(new Set(paint.segments).size, paint.segments.length, "no two review states share one fill");
+    assert.equal(new Set(paint.keys).size, paint.keys.length, "legend swatches stay distinct");
+    assert.ok(paint.segments.some(s => s.includes("gradient")), "neutral states use a pattern, not another gray");
+    assert.ok(paint.neighbours.every(d => d >= 60), "adjacent solid fills are visibly different: " + paint.neighbours);
+    assert.ok(paint.solid.every(c => c >= 3), "solid fills keep 3:1 against the page: " + paint.solid);
     const review = live.locator("#next-release-work a[href*='view=reviews'][href*='state=unrequested']").first();
     await review.click();
     await page.getByRole("heading", { name: "PR review states" }).waitFor();

@@ -44,6 +44,7 @@
 .flow-live-distribution + .flow-live-legend :is(span, a)::before { background: var(--flow-key-color); height: .55rem; }
 .flow-live-distribution { display: flex; height: .6rem; overflow: hidden; border-radius: .2rem; margin: .5rem 0; background: var(--flow-border); }
 .flow-live-distribution span { flex-basis: 0; }
+.flow-live-distribution span + span { box-shadow: -2px 0 0 var(--flow-bg); }
 .flow-live-mini-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(15rem, 100%), 1fr)); gap: .6rem; }
 .flow-live-mini { min-width: 0; border: 1px solid var(--flow-border); border-radius: .4rem; padding: .6rem .75rem; margin: .45rem 0; }
 .md-typeset .flow-live-mini h3 { font-size: .92rem; margin: 0 0 .3rem; }

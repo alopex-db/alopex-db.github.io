@@ -492,7 +492,10 @@
       const state = p.draft ? "draft" : review && review.updated === p.updated ? review.state : "unknown";
       (groups[state] ||= []).push(p);
     });
-    const colors = ["#2589bc", "#755fba", "#c78135", "#78929c", "#9aa5ae", "#596672"];
+    // Neutral states must differ by pattern, not by a second gray: adjacent grays were indistinguishable.
+    const stripes = "repeating-linear-gradient(135deg, var(--flow-muted) 0 2px, transparent 2px 5px) var(--flow-border)";
+    const dots = "radial-gradient(circle, var(--flow-muted) 1.3px, transparent 1.6px) 0 0 / 5px 5px var(--flow-border)";
+    const colors = ["#2589bc", "#755fba", "#c78135", "#5f7c89", stripes, dots];
     sec.append(distribution(Object.keys(states).map((k, i) => [states[k], (groups[k] || []).length, colors[i],
       window.FlowDetails.url("reviews", { state: k })]), prs.length));
     const requested = [...(groups.requested_first || []), ...(groups.requested_again || [])];
