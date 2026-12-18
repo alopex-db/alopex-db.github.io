@@ -18,7 +18,7 @@ const server = http.createServer((req, res) => {
   });
 });
 async function verify(browser, origin, viewport) {
-  const context = await browser.newContext({ viewport, locale: "en-US" });
+  const context = await browser.newContext({ viewport, hasTouch: viewport.width < 700, locale: "en-US" });
   const today = new Date().toISOString().slice(0, 10);
   const day = n => new Date(Date.parse(today + "T00:00:00Z") + n * 86400000).toISOString().slice(0, 10);
   const prs = {}, runs = {}, reviews = {}, issues = { 1: { number: 1, state: "open", version: "0.8.18", labels: ["bug"] } };
@@ -85,14 +85,40 @@ async function verify(browser, origin, viewport) {
     assert.equal(await live.locator("#routing-impact .flow-live-marker").count(), 0);
     assert.match(await live.locator("#routing-impact").innerText(), /Product checks started.*1\/2/);
     const chart = live.locator(".flow-route-days");
-    assert.equal(await chart.locator(".flow-route-strip button").count(), 90);
+    assert.equal(await live.locator("#routing-impact .flow-live-distribution").count(), 0);
+    assert.equal(await chart.locator(".flow-route-strip > span").count(), 90);
     assert.equal(await chart.locator(".flow-route-strip .flow-route-unknown").count(), 1);
+    assert.equal(await chart.locator(".flow-route-strip .flow-route-missing").count(), 1);
     assert.match(await chart.innerText(), /Required success unconfirmed 1\/1/);
-    await chart.locator(".flow-route-strip").first().locator("button").nth(27).click();
+    const slider = chart.getByRole("slider");
+    const prev = chart.getByRole("button", { name: "Previous day" });
+    const next = chart.getByRole("button", { name: "Next day" });
+    for (const control of [prev, slider, next]) {
+      const box = await control.boundingBox();
+      assert.ok(box.width >= 44 && box.height >= 44);
+    }
+    assert.ok(await chart.locator(".flow-route-axis span:visible").evaluateAll(ticks => {
+      const boxes = ticks.map(t => t.getBoundingClientRect());
+      return boxes.length >= 3 && boxes.every((box, i) => !i || boxes[i - 1].right < box.left);
+    }));
+    if (viewport.width < 700) {
+      await prev.tap();
+      assert.equal(await slider.inputValue(), "27");
+      await next.tap();
+      assert.equal(await slider.inputValue(), "28");
+    }
+    await slider.focus();
+    await page.keyboard.press("ArrowLeft");
     assert.match(await chart.innerText(), /Product jobs started 0\/1/);
     await page.keyboard.press("ArrowRight");
     await page.keyboard.press("ArrowRight");
     assert.match(await chart.innerText(), /No verified process runs · Unverified 1/);
+    assert.ok(await next.isDisabled());
+    await page.keyboard.press("Home");
+    assert.ok(await prev.isDisabled());
+    assert.doesNotMatch(await chart.locator("[aria-live]").innerText(), /0%/);
+    await page.keyboard.press("End");
+    assert.equal(await slider.inputValue(), "29");
     assert.ok(await chart.evaluate(n => n.scrollWidth <= n.clientWidth + 1));
     assert.deepEqual(await live.locator(".flow-live-failure-row a").allTextContents(), ["Clippy"]);
     assert.match(await live.locator("#recent-ci-failures").innerText(), /Legacy classification pending/);

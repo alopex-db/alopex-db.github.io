@@ -229,14 +229,33 @@
 .flow-route-axis span { justify-self: center; white-space: nowrap; }
 .flow-route-axis span:first-child { justify-self: start; }
 .flow-route-axis span:last-child { justify-self: end; }
-.flow-route-strip { border-bottom: 1px solid var(--flow-border); }
-.flow-route-strip button {
-  display: flex; flex-direction: column-reverse; height: 2.6rem; cursor: pointer; padding: 0;
-  background-color: color-mix(in srgb, currentColor 4%, transparent);
+.flow-route-summary { display: flex; flex-wrap: wrap; gap: .15rem .8rem; font-size: .75rem; }
+.flow-route-days { container-type: inline-size; }
+.flow-route-strip { position: relative; border-bottom: 1px solid var(--flow-border); height: 2.4rem; }
+.flow-route-strip::after {
+  content: ""; position: absolute; left: var(--selected-day); inset-block: 0;
+  border-left: 1px dashed currentColor; opacity: .5;
 }
-.flow-route-strip button.flow-route-gap {
-  background-image: repeating-linear-gradient(135deg, transparent 0 5px, var(--flow-border) 5px 6px);
+.flow-route-thin { height: .7rem; }
+.flow-route-strip > span { display: flex; flex-direction: column-reverse; min-height: 0; }
+.flow-route-strip > span > span { background: var(--route-color); min-height: 2px; }
+.flow-route-controls { display: flex; align-items: center; gap: .6rem; }
+.flow-route-controls input { flex: 1; min-width: 0; height: 44px; margin: 0; cursor: pointer; }
+.flow-route-controls input { appearance: none; background: transparent; }
+.flow-route-controls input::-webkit-slider-runnable-track { height: 3px; background: var(--flow-border); }
+.flow-route-controls input::-webkit-slider-thumb {
+  appearance: none; width: 18px; height: 18px; margin-top: -7.5px;
+  border-radius: 50%; background: var(--md-typeset-a-color);
 }
-.flow-route-strip button[aria-pressed=true] { outline: 1px solid currentColor; outline-offset: -1px; }
-.flow-route-strip button span { background: var(--route-color); width: 100%; min-height: 2px; }
-.flow-route-days small { display: block; margin-top: .2rem; }
+.flow-route-controls input::-moz-range-track { height: 3px; background: var(--flow-border); }
+.flow-route-controls input::-moz-range-thumb { background: var(--md-typeset-a-color); }
+.flow-route-controls button {
+  width: 44px; height: 44px; font-size: 1.35rem; line-height: 1; border: 1px solid var(--flow-border);
+  border-radius: .35rem; cursor: pointer;
+}
+.flow-route-controls button:disabled { opacity: .4; cursor: default; }
+.flow-route-controls :focus-visible { outline: 2px solid var(--md-typeset-a-color); }
+.flow-route-days [aria-live] { margin-top: .35rem; }
+@container (max-width: 400px) {
+  .flow-route-axis span:is(:nth-child(2), :nth-child(4)) { display: none; }
+}
