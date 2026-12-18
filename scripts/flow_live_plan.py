@@ -8,8 +8,10 @@ from urllib.request import Request, urlopen
 
 try:
     from .flow_live_collect import STREAMS
+    from . import flow_stream_contracts as contracts
 except ImportError:
     from flow_live_collect import STREAMS
+    import flow_stream_contracts as contracts
 
 
 INTERVAL_MINUTES = {
@@ -19,8 +21,7 @@ INTERVAL_MINUTES = {
 
 
 def local_is_fresh(document, stream, now):
-    if (not isinstance(document, dict) or document.get("schema") != "flow-live-v1" or
-            document.get("stream") != stream or document.get("collector") != "local" or
+    if (not contracts.compatible(document, stream) or document.get("retained") or document.get("collector") != "local" or
             document.get("status") not in ("ok", "partial")):
         return False
     try:
@@ -34,7 +35,7 @@ def local_is_fresh(document, stream, now):
 def local_owner_active(stream, now):
     # A failed check always permits the scheduled fallback.
     url = ("https://api.github.com/repos/alopex-db/alopex-db.github.io/contents/"
-           f"live/v1/{stream}.json?ref=development-flow-data")
+           f"live/v2/{contracts.filename(stream)}?ref=development-flow-data")
     headers = {"Accept": "application/vnd.github.raw+json", "User-Agent": "alopex-flow-plan"}
     token = os.getenv("FLOW_READ_TOKEN")
     if token:

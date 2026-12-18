@@ -12,11 +12,12 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 try:
-    from . import development_flow as flow, flow_measurements as measure, flow_slices as slices
+    from . import development_flow as flow, flow_measurements as measure, flow_slices as slices, flow_stream_contracts as contracts
 except ImportError:
     import development_flow as flow
     import flow_measurements as measure
     import flow_slices as slices
+    import flow_stream_contracts as contracts
 
 SCHEMA = "flow-live-v1"
 STREAMS = ("ci", "prs", "reviews", "routing", "interventions", "dependencies", "resources", "local", "owners", "lifecycle")
@@ -815,9 +816,19 @@ COLLECTORS = {"ci": collect_ci, "prs": collect_prs, "reviews": collect_reviews, 
               "resources": collect_resources, "local": collect_local}
 
 
+def inventory_complete(data):
+    value = (data or {}).get("complete")
+    return value is True or isinstance(value, dict) and bool(value) and all(value.values())
+
+
 def update(stream, previous, fetch, now, download=None, ci_data=None, pr_data=None):
-    old = previous if previous.get("schema") == SCHEMA and previous.get("stream") == stream else {}
+    # v1 is an initial history source only. The new namespace is always stamped
+    # with its own definition and never published back to the legacy path.
+    old = previous if (contracts.compatible(previous, stream) or
+                       (previous.get("schema") == SCHEMA and previous.get("stream") == stream)) else {}
     data = old.get("data") or {}
+    compatible_previous = contracts.compatible(previous, stream)
+    last_success = old.get("last_success_at") if compatible_previous else None
     try:
         if stream == "local":
             fresh = collect_local(fetch, data, now, download)
@@ -830,12 +841,20 @@ def update(stream, previous, fetch, now, download=None, ci_data=None, pr_data=No
         partial = fresh.get("complete") is False or (
             isinstance(fresh.get("complete"), dict) and not all(fresh["complete"].values())) or (
             isinstance(fresh.get("coverage"), dict) and not all(fresh["coverage"].values()))
-        return {"schema": SCHEMA, "stream": stream, "status": "partial" if partial else "ok",
-                "attempted_at": stamp(now), "last_success_at": old.get("last_success_at") if partial else stamp(now),
-                "data": fresh}
+        # A failed inventory must not replace a complete, compatible snapshot.
+        # Its observation time remains in data.through, and the attempt is
+        # separately visible to the browser.
+        retained = compatible_previous and inventory_complete(data) and not inventory_complete(fresh)
+        if retained:
+            fresh, partial = data, True
+        return {"schema": contracts.SCHEMA, "stream": stream, "definition": contracts.definition(stream), "collector": "actions",
+                "status": "partial" if partial else "ok",
+                "attempted_at": stamp(now), "last_success_at": last_success if partial else stamp(now),
+                **({"retained": True} if retained else {}), "data": fresh}
     except ERRORS:
-        return {"schema": SCHEMA, "stream": stream, "status": "error", "attempted_at": stamp(now),
-                "last_success_at": old.get("last_success_at"), "data": data}
+        return {"schema": contracts.SCHEMA, "stream": stream, "definition": contracts.definition(stream), "collector": "actions",
+                "status": "error", "attempted_at": stamp(now),
+                "last_success_at": last_success, "data": data if compatible_previous else {}}
 
 
 def bootstrap(stream, root):
@@ -887,22 +906,28 @@ def main():
     parser.add_argument("--data-dir", type=Path, required=True)
     parser.add_argument("--check", action="store_true")
     args = parser.parse_args()
-    path = args.data_dir / (args.stream + ".json")
+    path = args.data_dir / contracts.filename(args.stream)
+    legacy = args.data_dir.parent / "v1" / (args.stream + ".json")
     previous = (json.loads(path.read_text(encoding="utf-8")) if path.exists() else
+                json.loads(legacy.read_text(encoding="utf-8")) if legacy.exists() else
                 bootstrap(args.stream, args.data_dir.parent.parent)
-                if args.data_dir.name == "v1" and args.data_dir.parent.name == "live" else {})
+                if args.data_dir.name == "v2" and args.data_dir.parent.name == "live" else {})
     if args.check:
         raise SystemExit(1 if previous.get("status") == "error" else 0)
     client = flow.GitHubClient(timeout=20)
     try:
         ci_data = {}
         if args.stream == "owners":
-            ci_path = args.data_dir / "ci.json"
+            ci_path = args.data_dir / contracts.filename("ci")
+            if not ci_path.exists():
+                ci_path = args.data_dir.parent / "v1" / "ci.json"
             if ci_path.exists():
                 ci_data = json.loads(ci_path.read_text(encoding="utf-8")).get("data", {})
         pr_data = {}
         if args.stream == "lifecycle":
-            pr_path = args.data_dir / "prs.json"
+            pr_path = args.data_dir / contracts.filename("prs")
+            if not pr_path.exists():
+                pr_path = args.data_dir.parent / "v1" / "prs.json"
             if pr_path.exists():
                 pr_data = json.loads(pr_path.read_text(encoding="utf-8")).get("data", {})
         result = update(args.stream, previous, client, datetime.now(timezone.utc), client.download_artifact, ci_data, pr_data)

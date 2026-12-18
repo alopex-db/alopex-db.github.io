@@ -11,8 +11,22 @@ observation. The published page remains available as a fallback.
 
 ## Collection
 
-The collector publishes one file per stream under live/v1/. The local timer selects
+The collector publishes one file per stream and definition under live/v2/. The local timer selects
 due streams independently. Scheduled Actions runs provide a fallback and can be delayed.
+
+The filename contains the stream's definition revision. Routing also includes a
+SHA-256 of the canonical routing contract. Older collectors write to their own
+namespace, so they cannot overwrite the current data. Increment the revision in
+flow_stream_contracts.py and the browser definitions when a stream's public
+meaning changes. Tests check that both definitions match. On first collection,
+the v1 snapshot is used as history where possible. A failed migration never
+publishes legacy evidence as verified v2 data.
+
+Local publishing checks the source blob SHA captured before collection. A
+concurrent update supersedes the result and is retried on the next cycle. An
+incomplete inventory retains a compatible complete snapshot with a retained flag
+and its original observation time. Actions does not skip a retained snapshot.
+The browser withholds improvement comparisons for retained or failed streams.
 
 | Stream | Collection and browser interval | Source |
 | --- | --- | --- |

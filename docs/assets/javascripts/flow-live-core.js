@@ -5,6 +5,13 @@
   else root.FlowLiveCore = api;
 })(typeof globalThis !== "undefined" ? globalThis : this, function () {
   "use strict";
+  // Keep in sync with scripts/flow_stream_contracts.py. Each definition has
+  // its own publication path, so an older collector cannot overwrite it.
+  const definitions = {
+    ci: "1", prs: "1", reviews: "1", routing: "1-cdbff6bdf87197b3d033f0fd62cd8727c0dca0a739259e46019206f7cf704aa1",
+    interventions: "1", dependencies: "1", resources: "1", local: "1", owners: "1", lifecycle: "1"
+  };
+  const filename = name => Object.hasOwn(definitions, name) ? name + "-" + definitions[name] + ".json" : null;
   const day = (date, offset = 0) => {
     const d = new Date(date.slice(0, 10) + "T00:00:00Z");
     d.setUTCDate(d.getUTCDate() + offset);
@@ -20,9 +27,25 @@
     return a.length ? a.slice().sort((x, y) => x - y)[Math.ceil(a.length * .9) - 1] : null;
   }
   function envelope(e, name) {
-    return !!e && e.schema === "flow-live-v1" && e.stream === name &&
+    return !!e && Object.hasOwn(definitions, name) && e.schema === "flow-live-v2" &&
+      e.stream === name && e.definition === definitions[name] &&
       ["ok", "partial", "error"].includes(e.status) && e.data && typeof e.data === "object" &&
       (!e.last_success_at || Number.isFinite(Date.parse(e.last_success_at)));
+  }
+  function legacyEnvelope(e, name) {
+    if (!Object.hasOwn(definitions, name) || e?.schema !== "flow-live-v1" || e.stream !== name ||
+        !["ok", "partial", "error"].includes(e.status) || !e.data || typeof e.data !== "object") return null;
+    let data = e.data;
+    if (name === "routing") {
+      const contract = definitions.routing.slice(definitions.routing.indexOf("-") + 1);
+      const runs = Object.fromEntries(Object.entries(data.runs || {}).map(([id, run]) => [id,
+        run.contract === contract ? run : { ...run, complete: false, scope: "unknown", scope_basis: "unknown" }]));
+      data = { ...data, runs };
+    }
+    // Legacy snapshots may be viewed while the new namespace is populated.
+    // They never establish a fresh comparison or a complete current observation.
+    return { ...e, schema: "flow-live-v2", definition: definitions[name], status: "partial",
+      retained: true, legacy: true, last_success_at: null, data };
   }
   function join(streams, now) {
     const p = streams.prs?.data || {}, c = streams.ci?.data || {}, r = streams.reviews?.data || {};
@@ -49,7 +72,9 @@
     }]));
     return { schema: "flow-slices-v1", observed_at: now, source_times: sourceTimes, prs, issues: p.issues || {}, runs,
       gates: p.gates || [], complete: { prs: p.complete?.prs === true, issues: p.complete?.issues === true,
-        runs: c.complete === true }, through: { prs: p.through, runs: c.through }, errors: [] };
+        runs: c.complete === true }, through: { prs: p.through, runs: c.through },
+      sourceFailed: { prs: streams.prs?.status === "error" || !!streams.prs?.retained,
+        runs: streams.ci?.status === "error" || !!streams.ci?.retained }, errors: [] };
   }
   // Samples are grouped by their event day, with missing inventories kept as gaps.
   function windowValue(kind, context, start, end) {
@@ -58,7 +83,8 @@
     if (!inventory || !through || end >= through.slice(0, 10) ||
         (kind !== "merge" && start < day(through, -40)))
       return { value: null, upper: null, n: null, eligible: null, covered: null, complete: false };
-    let samples = [], total = 0, amount = 0, eligible = 0, covered = 0, missing = false;
+    let samples = [], total = 0, amount = 0, eligible = 0, covered = 0;
+    let missing = !!context.sourceFailed?.[kind === "merge" ? "prs" : "runs"];
     if (kind === "merge") {
       Object.values(context.prs).forEach(pr => {
         const d = pr.merged?.slice(0, 10);
@@ -71,6 +97,14 @@
       Object.values(context.runs).forEach(run => {
         const d = run.created?.slice(0, 10);
         if (!d || d < start || d > end) return;
+        if (kind === "effort" && context.effortScope && context.effortScope !== "all") {
+          const scope = context.effortScope;
+          if (scope === "push" ? run.event !== "push" : run.event !== "pull_request") return;
+          if (scope !== "push" && !["product", "process"].includes(run.scope)) {
+            eligible++; missing = true; return;
+          }
+          if (scope !== "push" && run.scope !== scope) return;
+        }
         eligible++;
         if (run.status !== "completed") { missing = true; return; }
         if (kind === "failure") {
@@ -223,5 +257,5 @@
       return { ...row, n, startedRate: n ? row.heavy / n : null, missingRate: n ? row.missing / n : null };
     });
   }
-  return { routingDays, versionReason, outcomeCounts, artifactBytes, failureGroups, routeCategory, day, valid, median, p90, envelope, join, windowValue, series, ciTarget, effortMix, interventionGroups };
+  return { definitions, filename, legacyEnvelope, routingDays, versionReason, outcomeCounts, artifactBytes, failureGroups, routeCategory, day, valid, median, p90, envelope, join, windowValue, series, ciTarget, effortMix, interventionGroups };
 });

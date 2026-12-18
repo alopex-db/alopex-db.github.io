@@ -174,6 +174,7 @@
         if (!through || date >= through.slice(0, 10))
           return { date, value: null, upper: null, n: 0, reason: "missingThrough" };
         let a = [], total = 0, amount = 0, eligible = 0, incomplete = false;
+        if (data.sourceFailed?.[kind === "merge" ? "prs" : "runs"]) incomplete = true;
         if (kind === "merge") {
           prs.filter(r => r.merged && r.merged.slice(0, 10) >= start && r.merged.slice(0, 10) <= date && matches(r, group))
             .forEach(r => {
@@ -348,14 +349,17 @@
       root._flowState = { mode, selected, condition, focus, metric: metric.value };
       buttons.forEach(b => b.setAttribute("aria-pressed", String(b.dataset.sliceMode === mode)));
       wrap.hidden = mode === "all";
-      if (mode === "version") options(filter, ["all"].concat(versions), selected);
-      if (mode === "label") options(filter, ["all"].concat(versions), selected);
+      const kind = metric.value, unit = ({ merge: "h", effort: "h/run", wait: "min", failure: "%" })[kind];
+      if (mode === "version" || mode === "label") {
+        const available = versions.filter(v => series({ version: v }, kind).some(row => row.value !== null));
+        if (selected !== "all" && !available.includes(selected)) selected = "all";
+        options(filter, ["all"].concat(available), selected);
+      }
       if (mode === "condition") {
         const dimensions = metric.value === "merge" ? ["base"] : ["event", "scope", "base"];
         if (!dimensions.includes(condition)) condition = dimensions[0];
         options(filter, dimensions, condition);
       }
-      const kind = metric.value, unit = ({ merge: "h", effort: "h/run", wait: "min", failure: "%" })[kind];
       let groups;
       if (mode === "version") {
         const ranked = versions.filter(v => v !== "unknown" && v !== "conflict");
@@ -369,11 +373,23 @@
       } else if (mode === "condition") {
         const source = kind === "merge" ? prs : runs;
         const vals = Array.from(new Set(source.map(r => dimensionValue(r, condition)))).sort();
-        groups = vals.map(v => [v, { dimension: condition, condition: v }]);
+        groups = vals.map(v => [v, { dimension: condition, condition: v }])
+          .map(([v, group]) => [v, group, series(group, kind)])
+          .filter(([, , rows]) => rows.some(row => row.value !== null))
+          .sort((a, b) => Math.max(...b[2].map(r => r.n)) - Math.max(...a[2].map(r => r.n)));
+        const available = groups.map(([v]) => v);
+        if (focus && !available.includes(focus)) focus = null;
+        groups = groups.filter(([v], i) => focus ? v === focus : i < 4).map(([v, group]) => [v, group]);
+        target.replaceChildren();
+        const label = el("label", t(condition) + " "), select = el("select");
+        options(select, ["all", ...available], focus || "all");
+        select.addEventListener("change", () => { focus = select.value === "all" ? null : select.value; update(); });
+        label.append(select); target.append(label);
+        if (!available.length) target.append(el("p", t("noData"), "flow-slice-note"));
       } else groups = [["all", {}]];
       const seriesList = groups.map(([name, group]) => [name, group, series(group, kind)]);
       const max = Math.max(1, ...seriesList.flatMap(([, , r]) => r.flatMap(p => [p.value || 0, p.upper || 0])));
-      target.replaceChildren();
+      if (mode !== "condition") target.replaceChildren();
       if (mode === "version" && selected === "all") {
         const records = (kind === "merge" ? prs : runs).filter(r => {
           const date = (kind === "merge" ? r.merged : r.created)?.slice(0, 10);
@@ -408,9 +424,11 @@
         grid.append(card);
       });
       target.append(grid);
-      if (mode === "condition") target.append(composition({}, condition, kind === "merge" ? prs : runs));
+      if (mode === "condition" && condition !== "base")
+        target.append(composition({}, condition, kind === "merge" ? prs : runs));
       if (kind === "failure") target.append(composition(mode === "version" && selected !== "all" ? { version: selected } :
-        mode === "label" ? { label: focus, version: selected } : {}, "conclusion", runs));
+        mode === "label" ? { label: focus, version: selected } :
+        mode === "condition" && focus ? { dimension: condition, condition: focus } : {}, "conclusion", runs));
       if (mode === "version" && selected !== "all") target.append(sources({ version: selected }, kind));
       if (mode === "label" && focus) target.append(sources({ version: selected, label: focus }, kind));
       if (mode === "version" || (mode === "label" && !["unlinked", "partialLink", "missingPR", "ambiguousPR"].includes(focus))) target.append(window.FlowDetails.action("issues", {

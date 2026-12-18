@@ -18,8 +18,24 @@ function sample() {
 test("validates envelopes and UTC boundaries", () => {
   assert.equal(core.day("2026-12-01", -1), "2026-11-30");
   assert.equal(core.day("2024-03-01", -1), "2024-02-29");
-  assert.equal(core.envelope({ schema: "flow-live-v1", stream: "ci", status: "ok", data: {} }, "ci"), true);
-  assert.equal(core.envelope({ schema: "flow-live-v1", stream: "prs", status: "ok", data: {} }, "ci"), false);
+  assert.equal(core.envelope({ schema: "flow-live-v2", stream: "ci", definition: core.definitions.ci, status: "ok", data: {} }, "ci"), true);
+  assert.equal(core.envelope({ schema: "flow-live-v1", stream: "ci", status: "ok", data: {} }, "ci"), false);
+  assert.equal(core.envelope({ schema: "flow-live-v2", stream: "ci", definition: "old", status: "ok", data: {} }, "ci"), false);
+  assert.equal(core.envelope({ schema: "flow-live-v2", stream: "prs", definition: core.definitions.prs, status: "ok", data: {} }, "ci"), false);
+  assert.equal(core.filename("ci"), "ci-1.json");
+});
+
+test("legacy routing is visible only as retained evidence and rejects old contracts", () => {
+  const hash = core.definitions.routing.split("-")[1];
+  const old = { schema: "flow-live-v1", stream: "routing", status: "ok", data: { runs: {
+    1: { contract: hash, complete: true, scope: "process", scope_basis: "validated-workflow-domains", heavy_started: 0, missing_required: [] },
+    2: { contract: "old", complete: true, scope: "process", scope_basis: "validated-workflow-domains", heavy_started: 0, missing_required: [] }
+  } } };
+  const snapshot = core.legacyEnvelope(old, "routing");
+  assert.equal(snapshot.retained, true);
+  assert.equal(core.routeCategory(snapshot.data.runs[1]), "process");
+  assert.equal(core.routeCategory(snapshot.data.runs[2]), "unknown");
+  assert.equal(core.legacyEnvelope(old, "ci"), null);
 });
 test("pools samples, keeps adjacent windows and excludes today", () => {
   const ctx = sample();
@@ -42,6 +58,20 @@ test("gaps, missing facts and stale data never become zero", () => {
   assert.equal(core.windowValue("failure", ctx, "2026-12-10", "2026-12-16").complete, false);
   ctx.through.prs = "2026-12-15T00:00:00Z";
   assert.equal(core.windowValue("merge", ctx, "2026-12-10", "2026-12-16").value, null);
+});
+
+test("CI cost cohorts exclude other events and withhold comparisons for unknown scope", () => {
+  const ctx = sample();
+  ctx.runs[1].scope = "process";
+  ctx.runs[2].event = "push";
+  const start = "2026-12-10", end = "2026-12-16";
+  assert.equal(core.windowValue("effort", { ...ctx, effortScope: "product" }, start, end).n, 5);
+  assert.equal(core.windowValue("effort", { ...ctx, effortScope: "process" }, start, end).n, 1);
+  assert.equal(core.windowValue("effort", { ...ctx, effortScope: "push" }, start, end).n, 1);
+  ctx.runs[3].scope = "unknown";
+  assert.equal(core.windowValue("effort", { ...ctx, effortScope: "product" }, start, end).complete, false);
+  ctx.sourceFailed = { runs: true };
+  assert.equal(core.series("effort", ctx, today).improvement, null);
 });
 test("daily change and acceleration use consecutive rolling values", () => {
   const ctx = sample();

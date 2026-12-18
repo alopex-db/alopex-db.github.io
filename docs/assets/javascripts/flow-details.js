@@ -179,10 +179,12 @@
           const result = failures[name] ? tr("Fetch failed", "通信失敗") :
             !entry ? tr("Waiting", "待機中") : entry.status === "error" ? tr("Collector failed", "収集失敗") :
             entry.status === "partial" ? tr("Partial", "一部取得") : tr("Complete", "取得完了");
-          const state = result + (stale ? tr(" · stale", " · 更新遅延") : "");
+          const state = (entry?.legacy ? tr("Legacy snapshot", "旧形式の取得結果") : result) +
+            (stale ? tr(" · stale", " · 更新遅延") : "");
           const utc = at => at ? at.replace("T", " ").slice(0, 16) + " UTC" : "—";
           add(name, attempted, state, "", "",
-            "alopex-db/alopex-db.github.io/blob/development-flow-data/live/v1/" + name + ".json", { attemptTime: utc(attempted), completeTime: utc(entry?.last_success_at) });
+            "alopex-db/alopex-db.github.io/blob/development-flow-data/live/" +
+            (entry?.legacy ? "v1/" + name + ".json" : "v2/" + window.FlowLiveCore.filename(name)), { attemptTime: utc(attempted), completeTime: utc(entry?.last_success_at) });
         });
     }
     const from = get("from"), to = get("to"), version = get("version"), label = get("label");

@@ -6,12 +6,14 @@ import unittest
 from unittest.mock import Mock, patch
 
 from scripts import flow_live_plan as plan, flow_local_runner as local, flow_macos_install as mac
+from scripts import flow_stream_contracts as contracts
 
 NOW = datetime(2026, 12, 17, 6, tzinfo=timezone.utc)
 
 
 def envelope(stream="ci", at=NOW, status="ok", owner="local"):
-    return {"schema": "flow-live-v1", "stream": stream, "collector": owner, "status": status,
+    return {"schema": contracts.SCHEMA, "stream": stream, "definition": contracts.definition(stream),
+            "collector": owner, "status": status,
             "attempted_at": at.isoformat(), "data": {}}
 
 
@@ -26,6 +28,9 @@ class LocalRunnerTests(unittest.TestCase):
         self.assertFalse(plan.local_is_fresh(envelope(owner="actions"), "ci", NOW))
         self.assertFalse(plan.local_is_fresh(envelope(stream="prs"), "ci", NOW))
         self.assertFalse(plan.local_is_fresh({"attempted_at": "bad"}, "ci", NOW))
+        self.assertFalse(plan.local_is_fresh({**envelope(), "schema": "flow-live-v1"}, "ci", NOW))
+        self.assertFalse(plan.local_is_fresh({**envelope(), "definition": "old"}, "ci", NOW))
+        self.assertFalse(plan.local_is_fresh({**envelope(), "retained": True}, "ci", NOW))
         with patch.object(plan, "urlopen", side_effect=OSError):
             self.assertFalse(plan.local_owner_active("ci", NOW))
 
@@ -72,6 +77,13 @@ class LocalRunnerTests(unittest.TestCase):
         self.assertEqual(client.publish("ci", envelope(), NOW), "superseded")
         client.json.assert_not_called()
 
+    def test_concurrent_snapshot_change_does_not_publish_stale_collection(self):
+        client = local.Gh()
+        client.document = Mock(return_value=("b" * 40, envelope(at=NOW - timedelta(minutes=1))))
+        client.json = Mock()
+        self.assertEqual(client.publish("ci", envelope(), NOW, "a" * 40), "superseded")
+        client.json.assert_not_called()
+
     def test_conflict_retries_and_limits_destination(self):
         client = local.Gh()
         client.document = Mock(return_value=("a" * 40, envelope(at=NOW - timedelta(minutes=1))))
@@ -79,9 +91,10 @@ class LocalRunnerTests(unittest.TestCase):
         self.assertEqual(client.publish("ci", envelope(), NOW), "published")
         self.assertEqual(client.json.call_count, 2)
         path, method, payload = client.json.call_args.args
-        self.assertEqual(path, "repos/alopex-db/alopex-db.github.io/contents/live/v1/ci.json")
+        self.assertEqual(path, "repos/alopex-db/alopex-db.github.io/contents/live/v2/" + contracts.filename("ci"))
         self.assertEqual(method, "PUT")
         self.assertEqual(payload["branch"], "development-flow-data")
+        self.assertEqual(payload["sha"], "a" * 40)
         with self.assertRaises(ValueError):
             client.api("https://example.org")
         with self.assertRaises(ValueError):
@@ -102,6 +115,25 @@ class LocalRunnerTests(unittest.TestCase):
                                             ("b" * 40, doc)])
         client.json = Mock(side_effect=local.ApiError())
         self.assertEqual(client.publish("ci", doc, NOW), "published")
+
+    def test_legacy_initialization_creates_a_separate_file(self):
+        client = local.Gh()
+        legacy = {"schema": "flow-live-v1", "stream": "routing", "data": {"runs": {}}}
+        client.json = Mock(side_effect=[local.ApiError(404), {
+            "sha": "a" * 40, "encoding": "base64",
+            "content": __import__("base64").b64encode(json.dumps(legacy).encode()).decode()
+        }])
+        sha, data = client.document("routing")
+        self.assertIsNone(sha)
+        self.assertEqual(data, legacy)
+        client.document = Mock(return_value=(None, legacy))
+        client.json = Mock(return_value={})
+        self.assertEqual(client.publish("routing", envelope("routing"), NOW), "published")
+        path, _, payload = client.json.call_args.args
+        self.assertTrue(path.endswith("/live/v2/" + contracts.filename("routing")))
+        self.assertNotIn("sha", payload)
+        with self.assertRaises(ValueError):
+            client.publish("routing", legacy, NOW)
 
     def test_streams_run_independently_and_failure_retains_data(self):
         client = Mock()

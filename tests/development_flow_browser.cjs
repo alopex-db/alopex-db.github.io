@@ -56,21 +56,29 @@ async function verify(browser, origin, viewport) {
       3: { id: 3, created: day(-1), complete: false } }, complete: true,
       through: new Date().toISOString() },
     interventions: { events: [4, 3, 2, 1].map((n, i) => ({ number: 900 + i, title: "Change " + i,
-      merged: day(-n) + "T00:00:00Z", targets: ["effort", "routing"], target_issues: [900 + i] })) },
+      merged: day(-n) + "T00:00:00Z", targets: ["effort", "routing"], target_basis: "declared", target_issues: [900 + i] })) },
     dependencies: { history: [] }, resources: { history: [], artifact_complete: true, by_run: {} },
     local: { records: [] }, owners: { runs: {} }, lifecycle: { prs: {}, issues: {}, complete: true }
   };
-  let unavailable = new Set();
+  let unavailable = new Set(), legacyStreams = new Set();
   await context.route("**/*", async route => {
     const u = new URL(route.request().url());
     if (u.origin === origin) return route.continue();
-    if (u.hostname === "raw.githubusercontent.com" && u.pathname.includes("/live/v1/")) {
-      const name = u.pathname.split("/").pop().replace(".json", "");
+    if (u.hostname === "raw.githubusercontent.com" && u.pathname.includes("/live/v2/")) {
+      const name = u.pathname.split("/").pop().split("-")[0];
       if (unavailable.has(name)) return route.abort();
+      if (legacyStreams.has(name)) return route.fulfill({ status: 404, headers: { "access-control-allow-origin": "*" } });
       return route.fulfill({ status: 200, contentType: "application/json", headers: { "access-control-allow-origin": "*" },
-        body: JSON.stringify({ schema: "flow-live-v1", stream: name, status: name === "owners" ? "partial" : "ok",
+        body: JSON.stringify({ schema: "flow-live-v2", stream: name, definition: require("../docs/assets/javascripts/flow-live-core.js").definitions[name],
+          status: name === "owners" ? "partial" : "ok",
           attempted_at: new Date().toISOString(), last_success_at: name === "owners" ? null : new Date().toISOString(),
           data: data[name] }) });
+    }
+    if (u.hostname === "raw.githubusercontent.com" && u.pathname.includes("/live/v1/")) {
+      const name = u.pathname.split("/").pop().replace(".json", "");
+      return route.fulfill({ status: 200, contentType: "application/json", headers: { "access-control-allow-origin": "*" },
+        body: JSON.stringify({ schema: "flow-live-v1", stream: name, status: "ok",
+          attempted_at: new Date().toISOString(), data: data[name] }) });
     }
     return route.abort();
   });
@@ -183,7 +191,8 @@ async function verify(browser, origin, viewport) {
     await page.locator(".flow-details-table tbody tr").first().waitFor();
     assert.equal(await page.locator(".flow-details-table tbody tr").count(), 1);
     await page.getByRole("link", { name: "← Dashboard" }).click();
-    await live.locator("#routing-impact").getByRole("button", { name: "Related changes (4)" }).click();
+    await live.locator("#routing-impact .flow-route-markers button").first().click();
+    await live.locator("#routing-impact").getByRole("button", { name: /^Changes / }).click();
     assert.equal(await page.locator("dialog[open]").count(), 1);
     await page.keyboard.press("Escape");
     const note = live.locator("#routing-impact .flow-note-button");
@@ -240,6 +249,14 @@ async function verify(browser, origin, viewport) {
     await page.keyboard.press("Home");
     assert.match(await summary.innerText(), /実行数未確認/);
     assert.match(await status.innerText(), /実行数未確認/);
+    legacyStreams = new Set(Object.keys(data));
+    data.routing.complete = true;
+    await page.goto(url);
+    await live.locator(".flow-live-card").first().waitFor();
+    assert.equal(await live.locator(".flow-outcome-change").count(), 0,
+      "legacy snapshots cannot establish improvement");
+    await live.locator("#routing-impact").getByText("Unverified 5").waitFor();
+    legacyStreams = new Set();
     unavailable = new Set(Object.keys(data));
     await page.goto(url);
     await live.locator(".flow-live-empty").waitFor();
