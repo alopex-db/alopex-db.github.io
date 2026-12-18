@@ -46,7 +46,7 @@ def labels(item):
 
 
 def issue_record(item):
-    return {"number": item["number"], "created": item.get("created_at"),
+    return {"number": item["number"], "title": (item.get("title") or "")[:160], "created": item.get("created_at"),
             "closed": item.get("closed_at"), "state": item.get("state"),
             "updated": item.get("updated_at"), "version": version(item.get("milestone")),
             "labels": labels(item), "links": links(item.get("body"))}
@@ -249,7 +249,8 @@ def collect(fetch, previous=None, now=None, job_budget=400, known_runs=()):
                     pass
         attr = attribution(pr, issues)
         result["prs"][str(n)] = {
-            "number": n, "created": pr.get("created_at"), "merged": pr.get("merged_at"),
+            "number": n, "title": (pr.get("title") or "")[:160],
+            "created": pr.get("created_at"), "merged": pr.get("merged_at"),
             "state": pr.get("state"), "draft": bool(pr.get("draft")),
             "base": (pr.get("base") or {}).get("ref"), "head": (pr.get("head") or {}).get("sha"),
             "merge_sha": pr.get("merge_commit_sha") if pr.get("merged_at") else None,

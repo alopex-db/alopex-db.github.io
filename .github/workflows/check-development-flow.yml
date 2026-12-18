@@ -46,13 +46,12 @@ on:
       - tests/test_flow_review_context.py
       - tests/test_flow_review_metrics.py
       - tests/development_flow_browser.cjs
-      - docs/assets/javascripts/development-flow.js
       - docs/assets/javascripts/development-flow-i18n.js
-      - docs/assets/javascripts/development-improvement.js
+      - docs/assets/javascripts/flow-notes.js
+      - docs/assets/javascripts/flow-details.js
       - docs/assets/javascripts/development-slices.js
       - docs/assets/stylesheets/extra.css
       - docs/assets/stylesheets/flow-dashboard.css
-      - docs/assets/stylesheets/flow-trends.css
       - docs/assets/stylesheets/flow-slices.css
       - docs/assets/stylesheets/flow-improvement-rate.css
       - docs/overrides/flow-dashboard.html
@@ -92,9 +91,9 @@ jobs:
 
       - name: Check JavaScript and unit tests
         run: |
-          node --check docs/assets/javascripts/development-flow.js
           node --check docs/assets/javascripts/development-flow-i18n.js
-          node --check docs/assets/javascripts/development-improvement.js
+          node --check docs/assets/javascripts/flow-notes.js
+          node --check docs/assets/javascripts/flow-details.js
           node --check docs/assets/javascripts/development-slices.js
           node --check docs/assets/javascripts/flow-live-core.js
           node --check docs/assets/javascripts/flow-live.js

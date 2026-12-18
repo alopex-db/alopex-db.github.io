@@ -203,7 +203,8 @@ def collect_prs(fetch, old, now):
                 except ERRORS:
                     pass
         result["prs"][str(number)] = {
-            "number": number, "created": pr.get("created_at"), "updated": pr.get("updated_at"),
+            "number": number, "title": (pr.get("title") or "")[:160],
+            "created": pr.get("created_at"), "updated": pr.get("updated_at"),
             "merged": pr.get("merged_at"), "state": pr.get("state"), "draft": bool(pr.get("draft")),
             "base": (pr.get("base") or {}).get("ref"), "head": (pr.get("head") or {}).get("sha"),
             "merge_sha": pr.get("merge_commit_sha") if pr.get("merged_at") else None,

@@ -1,0 +1,177 @@
+// Dedicated evidence views. Dashboard panels link here with their current filters.
+(function () {
+  "use strict";
+  const repo = "https://github.com/alopex-db/alopex/";
+  const views = ["reviews", "routing", "failures", "prs", "ci", "issues", "pair", "dependencies", "sources"];
+  const tr = (en, ja) => document.documentElement.lang === "ja" ? ja : en;
+  const day = x => (x || "").slice(0, 10);
+  const el = (tag, text, cls) => {
+    const n = document.createElement(tag);
+    if (text != null) n.textContent = text;
+    if (cls) n.className = cls;
+    return n;
+  };
+  function url(view, params = {}) {
+    const u = new URL(location.href); u.search = ""; u.hash = "";
+    u.searchParams.set("lang", document.documentElement.lang === "ja" ? "ja" : "en");
+    if (view) u.searchParams.set("view", view);
+    Object.entries(params).forEach(([k, v]) => { if (v != null && v !== "" && v !== "all") u.searchParams.set(k, v); });
+    return u.href;
+  }
+  function action(view, params, label) {
+    const a = el("a", label || tr("Details", "詳細"), "flow-detail-link");
+    a.href = url(view, params); return a;
+  }
+  function selected() {
+    const v = new URL(location.href).searchParams.get("view"); return views.includes(v) ? v : null;
+  }
+  function render(view, context, streams, failures = {}, intervals = {}) {
+    const params = new URL(location.href).searchParams, get = k => params.get(k) || "";
+    const titles = { reviews: tr("PR review states", "PR レビュー状態"), routing: tr("Main CI runs", "main の CI 実行"),
+      failures: tr("Failed CI jobs", "CI 失敗ジョブ"), prs: tr("Pull requests", "プルリクエスト"),
+      ci: tr("CI runs", "CI 実行"), issues: tr("Issues", "Issue"), pair: tr("Matched CI runs", "対応する CI 実行"),
+      dependencies: tr("Changed dependency families", "変化した依存関係の family"), sources: tr("Data sources", "データ取得状況") };
+    const states = { requested_first: tr("First review", "初回依頼"), requested_again: tr("Re-review", "再依頼"),
+      changes_requested: tr("Changes requested", "変更要求"), unrequested: tr("No request", "依頼なし"),
+      draft: tr("Draft", "下書き"), unknown: tr("Unknown", "不明") };
+    const scopeNames = { product: tr("Product", "製品変更"), process: tr("Process only", "工程のみ"),
+      heavy: tr("Process · heavy jobs", "工程のみ・重いジョブあり"), unknown: tr("Unknown", "不明"),
+      baseline: tr("Baseline", "変更前"), candidate: tr("Candidate", "変更後"),
+      added: tr("Added", "追加"), removed: tr("Removed", "削除") };
+    const labelVersion = r => r.version || tr("Unknown", "不明");
+    let rows = [];
+    const add = (id, date, state, version, title, path, extra = {}) =>
+      rows.push({ id: String(id), date: day(date), state, version: version || "", title: title || "", path, ...extra });
+    const versionOf = r => r.version || (r.version_status === "conflict" ? "conflict" : "unknown");
+    const reviewState = p => p.draft ? "draft" : p.review && p.review.updated === p.updated ? p.review.state : "unknown";
+    const scope = r => !r.complete || r.scope_basis !== "validated-workflow-domains" ? "unknown" :
+      r.scope === "process" ? typeof r.heavy_started !== "number" ? "unknown" :
+        r.heavy_started > 0 ? "heavy" : "process" : r.scope || "unknown";
+    if (view === "reviews") Object.values(context.prs).filter(p => p.state === "open").forEach(p =>
+      add(p.number, p.review?.requested_at || p.updated, reviewState(p), versionOf(p), p.title,
+        "pull/" + Number(p.number), { requested: p.review?.requested_at }));
+    if (view === "routing") Object.values(streams.routing?.data?.runs || {}).forEach(r =>
+      add(r.id, r.created, scope(r), "", (r.sha || "").slice(0, 12), "actions/runs/" + Number(r.id)));
+    if (view === "failures") Object.values(context.runs).forEach(r => {
+      Object.entries(r.facts?.failed_groups || {}).forEach(([g, n]) =>
+        add(r.id, r.created, g, r.version, n + " " + tr("failed jobs", "失敗ジョブ"),
+          "actions/runs/" + Number(r.id), { group: g }));
+    });
+    if (view === "prs") Object.values(context.prs).forEach(p => {
+      if (get("merged") && !p.merged) return;
+      if (get("stage") === "ready") {
+        const entry = streams.lifecycle?.data?.prs?.[p.number], merge = Date.parse(p.merged);
+        if (!p.merged || !entry?.complete || entry.updated !== p.updated) return;
+        const events = entry.events || [], ready = events.filter(e =>
+          e.kind === "ready_for_review" && Date.parse(e.at) <= merge).at(-1);
+        if (!ready || events.some(e => e.kind === "converted_to_draft" &&
+          Date.parse(e.at) > Date.parse(ready.at) && Date.parse(e.at) <= merge)) return;
+      }
+      add(p.number, p.merged || p.updated, p.state, versionOf(p), p.title, "pull/" + Number(p.number),
+        { labels: p.issue_labels || [], linkStatus: p.link_status });
+    });
+    if (view === "ci") Object.values(context.runs).forEach(r =>
+      add(r.id, r.created, r.scope || "unknown", versionOf(r), r.conclusion, "actions/runs/" + Number(r.id),
+        { labels: r.issue_labels || [], linkStatus: r.link_status, event: r.event, base: r.base, scope: r.scope }));
+    if (view === "issues") {
+      const gate = (context.gates || []).find(g => String(g.tracker) === get("gate"));
+      Object.entries(context.issues).forEach(([id, r]) => {
+        if (get("gate") && !gate) return;
+        if (gate ? !(gate.required || []).includes(Number(id)) : r.state !== "open") return;
+        add(id, r.updated, r.state, r.version, r.title, "issues/" + Number(id), { labels: r.labels || [] });
+      });
+    }
+    if (view === "pair") {
+      const pair = (streams.local?.data?.records || []).filter(r => {
+        if (r.kind !== "ci-pair") return false;
+        const a = r.baseline || {}, b = r.candidate || {}, paths = Object.keys(a);
+        return paths.length && paths.length === Object.keys(b).length && paths.every(path =>
+          b[path] && a[path].validation_scope && a[path].validation_scope === b[path].validation_scope &&
+          Number.isFinite(a[path].job_minutes) && Number.isFinite(b[path].job_minutes));
+      }).sort((a, b) => b.recorded_at.localeCompare(a.recorded_at))[0];
+      if (pair) ["baseline", "candidate"].forEach(side => Object.entries(pair[side] || {}).forEach(([path, r]) =>
+        add(r.run_id, pair.recorded_at, side, "", path + " · " + r.job_minutes + " min", "actions/runs/" + Number(r.run_id))));
+    }
+    if (view === "dependencies") {
+      const history = (streams.dependencies?.data?.history || []).filter(r => Array.isArray(r.duplicate_names))
+        .sort((a, b) => a.date.localeCompare(b.date));
+      if (history.length >= 2) {
+        const before = new Set(history.at(-2).duplicate_names), last = history.at(-1), after = new Set(last.duplicate_names);
+        [...after].filter(n => !before.has(n)).forEach(n => add(n, last.date, "added", "", "", "commit/" + last.sha));
+        [...before].filter(n => !after.has(n)).forEach(n => add(n, last.date, "removed", "", "", "commit/" + last.sha));
+      }
+    }
+    if (view === "sources") {
+      ["ci", "prs", "reviews", "routing", "interventions", "dependencies", "resources", "local", "owners", "lifecycle"]
+        .forEach(name => {
+          const entry = streams[name], age = entry?.last_success_at ? Date.now() - Date.parse(entry.last_success_at) : Infinity;
+          const state = failures[name] ? tr("Fetch failed", "取得失敗") :
+            age > intervals[name] * 180000 ? tr("Stale", "更新待ち") :
+              entry?.status === "partial" ? tr("Partial", "一部取得") :
+                entry ? tr("Current", "更新済み") : tr("Waiting", "待機中");
+          add(name, entry?.last_success_at, state, "", (entry?.last_success_at || "—").replace("T", " ").slice(0, 16) + " UTC",
+            "alopex-db/alopex-db.github.io/blob/development-flow-data/live/v1/" + name + ".json");
+        });
+    }
+    const from = get("from"), to = get("to"), version = get("version"), label = get("label");
+    rows = rows.filter(r => (!from || r.date >= from) && (!to || r.date <= to) &&
+      (!version || r.version === version || (version === "unknown" && !r.version)) &&
+      (!label || (label === "none" ? !(r.labels || []).length && (view === "issues" || r.linkStatus === "linked") :
+        label === "unlinked" || label === "partialLink" ? r.linkStatus === (label === "partialLink" ? "partial" : "unlinked") :
+          (r.labels || []).includes(label))) &&
+      (!get("dimension") || get("condition") === "all" || (r[get("dimension")] || "unknown") === get("condition")) &&
+      (!get("age") || (["requested_first", "requested_again"].includes(r.state) && (() => {
+        const hours = (Date.now() - Date.parse(r.requested)) / 3600000;
+        const bucket = !Number.isFinite(hours) || hours < 0 ? "unknown" :
+          hours < 24 ? "lt24" : hours < 72 ? "d1_3" : hours < 168 ? "d3_7" : "ge7";
+        return bucket === get("age");
+      })())) &&
+      (!get("group") || r.group === get("group")));
+    rows.sort((a, b) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id, undefined, { numeric: true }));
+    const root = el("section", undefined, "flow-details-view");
+    const back = el("a", tr("← Dashboard", "← ダッシュボード"), "flow-detail-link"); back.href = url(null); root.append(back);
+    root.append(el("h1", titles[view]));
+    const controls = el("div", undefined, "flow-details-controls"), search = el("input"), filter = el("select");
+    search.type = "search"; search.placeholder = tr("Search", "検索"); search.setAttribute("aria-label", search.placeholder);
+    filter.setAttribute("aria-label", tr("State", "状態"));
+    const values = [...new Set(rows.map(r => r.state).filter(Boolean))].sort();
+    const display = v => states[v] || scopeNames[v] || v;
+    ["", ...values].forEach(v => { const o = el("option", v ? display(v) : tr("All", "すべて")); o.value = v; filter.append(o); });
+    filter.value = values.includes(get("state")) ? get("state") : "";
+    search.value = get("q"); controls.append(search, filter); root.append(controls);
+    const table = el("table", undefined, "flow-details-table"), head = el("thead"), hr = el("tr");
+    [tr("Date", "日付"), tr("Item", "対象"), tr("State", "状態"), tr("Version", "対象版")].forEach(x => hr.append(el("th", x)));
+    head.append(hr); const body = el("tbody"); table.append(head, body); root.append(table);
+    const paging = el("div", undefined, "flow-details-paging"), prev = el("button", tr("Previous", "前へ")),
+      next = el("button", tr("Next", "次へ")), count = el("span");
+    prev.type = next.type = "button"; paging.append(prev, count, next); root.append(paging);
+    let page = Math.max(0, Number(get("page") || 1) - 1);
+    function save() {
+      const u = new URL(location.href);
+      [["q", search.value], ["state", filter.value], ["page", page ? String(page + 1) : ""]].forEach(([k, v]) =>
+        v ? u.searchParams.set(k, v) : u.searchParams.delete(k));
+      history.replaceState(history.state, "", u);
+    }
+    function draw() {
+      const q = search.value.trim().toLowerCase(), matches = rows.filter(r =>
+        (!filter.value || r.state === filter.value) && (!q || [r.id, r.date, r.state, r.version, r.title].join(" ").toLowerCase().includes(q)));
+      const pages = Math.max(1, Math.ceil(matches.length / 25)); page = Math.min(page, pages - 1);
+      body.replaceChildren();
+      matches.slice(page * 25, page * 25 + 25).forEach(r => {
+        const row = el("tr"), item = el("td"), a = el("a", (view === "dependencies" || view === "sources" ? "" :
+          view === "prs" || view === "reviews" || view === "issues" ? "#" : "run ") + r.id);
+        a.href = view === "sources" ? "https://github.com/" + r.path : repo + r.path;
+        item.append(a); if (r.title) item.append(" · " + r.title);
+        row.append(el("td", r.date || "—"), item, el("td", display(r.state) || "—"), el("td", r.version || "—")); body.append(row);
+      });
+      count.textContent = matches.length ? (page + 1) + " / " + pages + " · " + matches.length : "0";
+      prev.disabled = page === 0; next.disabled = page >= pages - 1;
+    }
+    search.addEventListener("input", () => { page = 0; draw(); save(); });
+    filter.addEventListener("change", () => { page = 0; draw(); save(); });
+    prev.addEventListener("click", () => { page--; draw(); save(); });
+    next.addEventListener("click", () => { page++; draw(); save(); });
+    draw(); return root;
+  }
+  window.FlowDetails = { url, action, selected, render };
+}());
