@@ -670,8 +670,96 @@
       missing: process.filter(r => (r.missing_required || []).length > 0).length,
       unknown: rows.filter(r => core.routeCategory(r) === "unknown").length };
   }
+  function routingChart(days, inventoryComplete) {
+    const chart = el("div", undefined, "flow-route-days");
+    const readout = el("div");
+    readout.id = "flow-route-readout";
+    readout.setAttribute("role", "status");
+    readout.setAttribute("aria-live", "polite");
+    readout.setAttribute("aria-atomic", "true");
+    const labels = {
+      heavy: tr("Process · product jobs started", "工程・製品向けジョブ起動あり"),
+      process: tr("Process · no product jobs started", "工程・製品向けジョブ起動なし"),
+      product: tr("Product changes", "製品変更"),
+      historical: tr("Legacy production route", "旧版の製品向け検証経路"),
+      unknown: tr("Unverified", "未検証")
+    };
+    const missing = tr("Process · required success unconfirmed", "工程・必須検証の成功未確認");
+    const keys = Object.keys(labels);
+    const active = keys.filter(key => days.some(d => d[key] > 0));
+    const total = d => d.n + d.product + d.historical + d.unknown;
+    const count = n => n || (inventoryComplete ? "0" : "—");
+    const fraction = (n, d, rate) => n + "/" + d + " (" + fmt(rate * 100, "%") + ")";
+    function describe(d) {
+      const parts = [d.date + " UTC", tr("Total", "合計") + " " + count(total(d))];
+      for (const key of keys) {
+        const value = key === "heavy" && d.n ? fraction(d.heavy, d.n, d.startedRate) : count(d[key]);
+        parts.push(labels[key] + " " + value);
+      }
+      parts.push(d.n ? missing + " " + fraction(d.missing, d.n, d.missingRate) :
+        tr("No verified process runs", "検証済みの工程実行なし"));
+      return parts.join(" · ");
+    }
+    const controls = el("div", undefined, "flow-route-controls");
+    const slider = el("input");
+    slider.type = "range";
+    slider.setAttribute("aria-describedby", readout.id);
+    slider.min = 0;
+    slider.max = days.length - 1;
+    slider.setAttribute("aria-label", tr("CI date (UTC)", "CI 実行日（UTC）"));
+    const prev = button("‹", () => select(slider.valueAsNumber - 1));
+    const next = button("›", () => select(slider.valueAsNumber + 1));
+    prev.setAttribute("aria-label", tr("Previous day", "前日"));
+    next.setAttribute("aria-label", tr("Next day", "翌日"));
+    controls.append(prev, slider, next);
+    slider.addEventListener("input", () => select(slider.valueAsNumber));
+    function select(i) {
+      const d = days[i];
+      if (!d) return;
+      slider.value = i;
+      const description = describe(d);
+      slider.setAttribute("aria-valuetext", d.date + " UTC");
+      prev.disabled = i === 0;
+      next.disabled = i === days.length - 1;
+      chart.style.setProperty("--selected-day", (100 * (i + .5) / days.length) + "%");
+      readout.replaceChildren(description);
+      if (total(d)) readout.append(" · ", detail("routing", { from: d.date, to: d.date },
+        tr("Day’s runs", "この日の実行")));
+    }
+    function band(series, peak, thin = false) {
+      const legend = el("div", undefined, "flow-route-legend");
+      series.forEach(key => legend.append(el("span", thin ? missing : labels[key], "flow-route-" + key)));
+      legend.append(el("span", "0–" + peak + tr(" runs", " 実行")));
+      const strip = el("div", undefined, "flow-route-strip");
+      if (thin) strip.classList.add("flow-route-thin");
+      strip.setAttribute("aria-hidden", "true");
+      for (const d of days) {
+        const column = el("span");
+        for (const key of series) {
+          if (!d[key]) continue;
+          const bar = el("span", undefined, "flow-route-" + key);
+          bar.style.height = (100 * d[key] / peak) + "%";
+          column.append(bar);
+        }
+        strip.append(column);
+      }
+      chart.append(legend, strip);
+    }
+    band(active, Math.max(1, ...days.map(total)));
+    band(["missing"], Math.max(1, ...days.map(d => d.n)), true);
+    const axis = el("div", undefined, "flow-route-axis");
+    for (const i of [0, 7, 14, 21, 29]) {
+      const tick = el("span", days[i].date.slice(5));
+      tick.style.gridColumn = String(i + 1);
+      axis.append(tick);
+    }
+    chart.append(axis, controls, readout);
+    const latest = days.findLast(d => d.n) || days.findLast(d => total(d)) || days.at(-1);
+    select(days.indexOf(latest));
+    return chart;
+  }
   function routingPanel(today) {
-    const sec = section("routing-impact", tr("Process-only CI on main · 30 days", "main の CI・工程のみの変更（30日）"));
+    const sec = section("routing-impact", tr("Main push CI runs · 30 days", "main の CI（30日）"));
     sec.classList.add("flow-live-routing");
     const data = streams.routing?.data;
     if (!data?.runs || !data.through) {
@@ -679,27 +767,27 @@
     }
     const range = { from: core.day(today, -30), to: core.day(today, -1) };
     note(sec.firstElementChild, range.from + " – " + range.to + " UTC. " + tr(
-      "One CI run per main push. Verified workflow and domains only. Includes formatting, lint, tests, builds, coverage and SQL model checks.",
-      "main への push による CI 実行単位。workflow と変更領域を検証できたものが対象。整形、静的解析、テスト、ビルド、カバレッジ、SQL モデル検査を集計。"));
+      "Daily CI runs triggered by main pushes (UTC). Both rates use verified process routes only. Legacy production routing does not establish a product change. No rates without verified process runs. Small samples cannot establish a trend. Includes formatting, lint, tests, builds, coverage, SQL model checks and the v0.8 implementation surface contract.",
+      "main への push による日別 CI 実行数（UTC）。両方の割合は当時の工程経路を検証できた実行が分母です。旧版の製品向け検証経路には製品変更以外も含まれます。該当実行がない日は割合を表示しません。少数の実行から傾向は判断できません。整形、静的解析、テスト、ビルド、カバレッジ、SQL モデル検査、v0.8 実装範囲の契約検証を集計。"));
     const runs = Object.values(data.runs).filter(r => r.created && dateLabel(r.created) >= range.from &&
       dateLabel(r.created) <= range.to);
-    const count = key => runs.filter(r => core.routeCategory(r) === key).length;
-    const heavy = count("heavy"), process = heavy + count("process");
-    const missing = runs.filter(r => ["heavy", "process"].includes(core.routeCategory(r)) && r.missing_required.length);
-    const metric = (label, n, params) => {
-      const row = el("small");
-      row.append(n ? detail("routing", { ...range, ...params }, label) : label,
-        el("strong", process ? " " + n + "/" + process : " —"));
-      sec.append(row);
-    };
-    metric(tr("Product checks started / process-only runs", "製品向け検証が起動した実行"), heavy, { state: "heavy" });
-    metric(tr("Required checks missing or unsuccessful", "必須ジョブの成功を確認できず"), missing.length, { group: "missing" });
-    const entries = [
-      [tr("Process only", "工程のみ"), process, "#659a75", window.FlowDetails.url("routing", { ...range, dimension: "domain", condition: "process" })],
-      [tr("Product changes", "製品変更"), count("product"), "#2589bc", window.FlowDetails.url("routing", { ...range, state: "product" })],
-      [tr("Unverified", "未検証"), count("unknown"), "#78929c", window.FlowDetails.url("routing", { ...range, state: "unknown" })]
-    ];
-    if (runs.length) sec.append(distribution(entries, runs.length));
+    const days = core.routingDays(runs, range.from, range.to);
+    const count = key => days.reduce((sum, d) => sum + d[key], 0);
+    const heavy = count("heavy"), process = count("n");
+    const summary = el("div", undefined, "flow-route-summary");
+    function metric(label, n, params, ratio = false) {
+      const text = label + " " + (ratio ? (process ? n + "/" + process : "—") : n);
+      summary.append(n ? detail("routing", { ...range, ...params }, text) : el("span", text));
+    }
+    metric(tr("Verified process runs", "検証済みの工程実行"), process, { dimension: "domain", condition: "process" });
+    metric(tr("Product checks started", "製品向けジョブ起動"), heavy, { state: "heavy" }, true);
+    metric(tr("Required success unconfirmed", "必須検証の成功未確認"), count("missing"), { group: "missing" }, true);
+    if (count("historical")) metric(tr("Legacy production route", "旧版の製品向け検証経路"),
+      count("historical"), { state: "historical" });
+    if (count("product")) metric(tr("Product changes", "製品変更"), count("product"), { state: "product" });
+    if (count("unknown")) metric(tr("Unverified", "未検証"), count("unknown"), { state: "unknown" });
+    sec.append(summary);
+    sec.append(routingChart(days, data.complete && dateLabel(data.through) >= today));
     if (!process) sec.append(el("small", !runs.length && data.complete && dateLabel(data.through) >= today ? tr("No main runs", "main 実行なし") :
       tr("No verified process-only runs", "工程のみと確認できた実行なし")));
     if (!data.complete || dateLabel(data.through) < today) sec.append(el("small", tr("Push inventory incomplete", "main 更新の取得不足")));

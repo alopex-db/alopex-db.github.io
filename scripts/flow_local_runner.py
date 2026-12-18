@@ -43,6 +43,9 @@ class Gh:
         if ".." in path.split("/") or "\\" in path:
             raise ValueError("Invalid GitHub endpoint")
         command = [self.executable, "api", "--hostname", "github.com", "--method", method, endpoint]
+        if output is not None and endpoint.endswith("/logs"):
+            # gh otherwise refuses ANSI sequences even with output redirected.
+            command.append("--allow-escape-sequences")
         data = None
         if payload is not None:
             command += ["--input", "-"]
@@ -66,14 +69,22 @@ class Gh:
     def __call__(self, path):
         return self.json("repos/alopex-db/alopex/" + path.lstrip("/"))
 
+    def job_log(self, job_id):
+        if not isinstance(job_id, int) or job_id <= 0:
+            raise ValueError("Invalid job ID")
+        return self._download(f"jobs/{job_id}/logs")
+
     def download_artifact(self, artifact_id):
         if not isinstance(artifact_id, int) or artifact_id <= 0:
             raise ValueError("Invalid artifact ID")
+        return self._download(f"artifacts/{artifact_id}/zip")
+
+    def _download(self, resource):
         with tempfile.TemporaryFile() as out:
-            self.api(f"repos/alopex-db/alopex/actions/artifacts/{artifact_id}/zip", output=out)
+            self.api(f"repos/alopex-db/alopex/actions/{resource}", output=out)
             size = out.tell()
             if size > 16 * 1024 * 1024:
-                raise ValueError("Artifact exceeds size limit")
+                raise ValueError("Actions download exceeds size limit")
             out.seek(0)
             return out.read()
 

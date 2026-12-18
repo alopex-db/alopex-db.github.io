@@ -50,14 +50,62 @@ requests are independent of process outcomes.
 The product PR CI target uses the latest 20 classified product runs. Unknown scope,
 incomplete inventory, retries or missing successful durations prevent verification.
 The paired configuration target requires the same source SHA, workflow set and
-matching validation scope. Each comparison links to its source runs. The routing contract binds
-expected process jobs to a specific workflow blob and validated domain declaration.
-The scope job validates the source commit's Verification-Domains trailer against
-the actual changed paths. The collector checks the successful scope job and pins
-both the workflow and selector blobs before using that declaration. A missing
-public push event leaves the before SHA unknown, while the validated domain can
-still be observed. Unknown workflow or selector versions remain unclassified.
-Update flow-routing-contract.json only after reviewing both source files.
+matching validation scope. Each comparison links to its source runs.
+
+### Main push routing
+
+For each required job name, use the highest attempt containing that job.
+A partial retry preserves earlier results for jobs it did not rerun. All
+records at that attempt must agree on success. Evaluate them before deduplicating
+copies for the started-job count. Change scope also requires consistent push
+inputs across every attempt. A conflicting base leaves the entire route unverified.
+
+#### Before Verification-Domains
+
+The historical contract pins the workflow and shell blobs together. It pins
+the Python classifier, intent check and final gate wherever the workflow calls
+them. Read the base from the successful Change scope job's push log, verify
+the run ID and head, and check the full comparison as below. Historical runs
+have no domain declaration or release reuse step.
+
+| Reviewed heads | Process route and required jobs |
+| --- | --- |
+| 4f839838, 2b03adc9 | Basic shell paths. Only Change scope and CI Success are required. Ambiguous rename handling leaves the run unverified. |
+| 0adfd2f1, 82ae2bab | Scoped shell paths include the HNSW harness. Require Security Audit for workflow changes and HNSW public harness contract for matching changes. |
+| 0011a316, 609f5126, 2659e812 | Python exact path list plus parity runner and HNSW paths. The second revision adds the advisory workflow and the third adds the intent script. Require Process contract, conditional Security Audit and the HNSW contract when selected. |
+
+Every process route includes Change scope and CI Success. Historical production
+routing also covers files outside narrow allowlists, including documentation.
+Keep it separate from product changes and exclude it from both process rates.
+Only process routes are scored for missing required successes.
+
+#### Verification-Domains workflows
+
+Match the exact workflow, selector and final verification script blobs at the run head.
+Review all three before editing flow-routing-contract.json. The two selector families
+agree on a restricted set of process paths, not on product ownership.
+
+| Reviewed main head | Selector and gate behavior |
+| --- | --- |
+| [9cda24e4](https://github.com/alopex-db/alopex/tree/9cda24e4c9cc84e3677adb02ba5ed0d30846d3d0) | Production follows crates or build. Non-production main pushes require Process contract. CI and release tests inherit their parent domain. Only verified process paths qualify. |
+| [859658f7](https://github.com/alopex-db/alopex/tree/859658f79e1e6d16e79fca3fb6abb43a09e9fdb0) | Rust production, component owner and process are separate. CI and release tests also declare test:ci or test:release. These roles do not trigger component ownership. |
+| [f172b390](https://github.com/alopex-db/alopex/tree/f172b390912e8cbd91ea224da5eb1bbddbf0c51a) | Same component selector and gate. Extra unit checks and Linux build evidence leave process routing unchanged. |
+
+Both selectors check ancestry, both sides of renames and exact equality with the
+tip declaration (second parent for a merge). The collector requires a successful
+run-bound Change scope job and its push environment with release reuse disabled.
+The public stream retains the push endpoints and reason codes, never the log.
+Main PushEvents are retained for 41 days even when the run is not yet visible.
+A newly captured base bypasses the six-hour retry delay. Never infer a base
+from the previous run or the first parent.
+
+Check the comparison base, merge base, final commit and file list. Reject a
+possibly truncated list at 300 files. For process runs, independently recompute
+domains for supported paths. Other paths and ambiguous evidence stay unknown.
+Require release-reuse verification, Change scope, Process contract, CI Success
+and Security Audit for security changes. Report missing successes separately.
+For component product runs, rely on the reviewed selector's full path validation.
+Read scope_reasons together since a run can lack multiple pieces of evidence.
 
 Intervention targets are maintained in flow-intervention-targets.json or declared
 with a Flow-Metrics trailer. Path-based suggestions remain candidates until the

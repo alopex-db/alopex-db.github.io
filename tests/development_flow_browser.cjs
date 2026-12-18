@@ -18,7 +18,7 @@ const server = http.createServer((req, res) => {
   });
 });
 async function verify(browser, origin, viewport) {
-  const context = await browser.newContext({ viewport, locale: "en-US" });
+  const context = await browser.newContext({ viewport, hasTouch: viewport.width < 700, locale: "en-US" });
   const today = new Date().toISOString().slice(0, 10);
   const day = n => new Date(Date.parse(today + "T00:00:00Z") + n * 86400000).toISOString().slice(0, 10);
   const prs = {}, runs = {}, reviews = {}, issues = { 1: { number: 1, state: "open", version: "0.8.18", labels: ["bug"] } };
@@ -35,6 +35,8 @@ async function verify(browser, origin, viewport) {
   }
   runs[1].facts.failed_groups = { "CI Success": 1, Clippy: 1 };
   runs[2].facts.gate_failures = 2;
+  runs[5].facts.failed_groups = { unmappedJob: 2 };
+  runs[5].facts.unmapped_failures = { "Custom <check>": 2 };
   runs[3].facts.failed_groups = { Other: 1 };
   runs[4].conclusion = "cancelled";
   const data = {
@@ -42,7 +44,16 @@ async function verify(browser, origin, viewport) {
     prs: { prs, issues, complete: { prs: true, issues: true }, through: new Date().toISOString(), gates: [] },
     reviews: { reviews, complete: true },
     routing: { runs: { 1: { id: 1, created: day(-2) + "T00:00:00Z", scope: "process", complete: true,
-      scope_basis: "validated-workflow-domains", heavy_started: 2, missing_required: [] } }, complete: true,
+      scope_basis: "validated-workflow-domains", heavy_started: 2, missing_required: ["CI Success"] },
+      2: { id: 2, created: day(-3), scope: "process", complete: true,
+        scope_basis: "historical-paths", routing_mode: "shell-basic", heavy_started: 0, missing_required: [],
+        before_source: "scope_log", before: "a".repeat(40), sha: "b".repeat(40), changed_files: 4,
+        shell_blob: "c".repeat(40), workflow_blob: "d".repeat(40), required: ["Change scope", "CI Success"] },
+      4: { id: 4, created: day(-2), scope: "historical", complete: true, scope_basis: "historical-paths",
+        routing_mode: "shell-scoped", before_source: "scope_log", before: "e".repeat(40), sha: "f".repeat(40),
+        shell_blob: "c".repeat(40), workflow_blob: "d".repeat(40), changed_files: 5 },
+      5: { id: 5, created: day(-2), complete: true, scope: "product", scope_basis: "validated-workflow-domains" },
+      3: { id: 3, created: day(-1), complete: false } }, complete: true,
       through: new Date().toISOString() },
     interventions: { events: [4, 3, 2, 1].map((n, i) => ({ number: 900 + i, title: "Change " + i,
       merged: day(-n) + "T00:00:00Z", targets: ["effort", "routing"], target_issues: [900 + i] })) },
@@ -78,7 +89,67 @@ async function verify(browser, origin, viewport) {
       "adjacent intervention markers are grouped");
     assert.equal(await live.locator("details p a").count(), 0, "no inline evidence lists");
     assert.equal(await live.locator("#routing-impact .flow-live-marker").count(), 0);
-    assert.match(await live.locator("#routing-impact").innerText(), /Product checks started.*1\/1/);
+    assert.match(await live.locator("#routing-impact").innerText(), /Product checks started.*1\/2/);
+    const chart = live.locator(".flow-route-days");
+    assert.equal(await live.locator("#routing-impact .flow-live-distribution").count(), 0);
+    const strips = chart.locator(".flow-route-strip");
+    assert.equal(await strips.count(), 2);
+    assert.equal(await chart.locator(".flow-route-strip > span").count(), 60);
+    const legend = chart.locator(".flow-route-legend").first();
+    assert.deepEqual(await legend.locator("span").allTextContents(), [
+      "Process · product jobs started", "Process · no product jobs started", "Product changes",
+      "Legacy production route", "Unverified", "0–3 runs"
+    ]);
+    const colors = await strips.first().locator("span > span").evaluateAll(bars =>
+      bars.map(bar => getComputedStyle(bar).backgroundColor));
+    assert.equal(new Set(colors).size, 5);
+    const stack = strips.first().locator(":scope > span").nth(28);
+    assert.equal(await stack.locator("span").count(), 3);
+    assert.ok(await stack.evaluate(n => Math.abs(n.offsetHeight -
+      Array.from(n.children).reduce((h, bar) => h + bar.getBoundingClientRect().height, 0)) < 1));
+    assert.equal(await strips.last().locator(":scope > span").nth(28).locator(".flow-route-missing").count(), 1);
+    assert.equal(await chart.locator(".flow-route-strip .flow-route-unknown").count(), 1);
+    assert.equal(await chart.locator(".flow-route-strip .flow-route-missing").count(), 1);
+    const status = chart.getByRole("status");
+    assert.equal(await status.getAttribute("aria-atomic"), "true");
+    assert.match(await status.innerText(), /Total 3.*product jobs started 1\/1.*no product jobs started 0.*Product changes 1.*Legacy production route 1.*Unverified 0.*required success unconfirmed 1\/1/);
+    const slider = chart.getByRole("slider");
+    assert.equal(await slider.getAttribute("aria-describedby"), await status.getAttribute("id"));
+    assert.equal(await status.getAttribute("aria-live"), "polite");
+    const prev = chart.getByRole("button", { name: "Previous day" });
+    const next = chart.getByRole("button", { name: "Next day" });
+    for (const control of [prev, slider, next]) {
+      const box = await control.boundingBox();
+      assert.ok(box.width >= 44 && box.height >= 44);
+    }
+    assert.ok(await chart.locator(".flow-route-axis span:visible").evaluateAll(ticks => {
+      const boxes = ticks.map(t => t.getBoundingClientRect());
+      return boxes.length >= 3 && boxes.every((box, i) => !i || boxes[i - 1].right < box.left);
+    }));
+    if (viewport.width < 700) {
+      await prev.tap();
+      assert.equal(await slider.inputValue(), "27");
+      await next.tap();
+      assert.equal(await slider.inputValue(), "28");
+    }
+    await slider.focus();
+    await page.keyboard.press("ArrowLeft");
+    assert.match(await status.innerText(), /product jobs started 0\/1.*no product jobs started 1/);
+    await page.keyboard.press("ArrowRight");
+    await page.keyboard.press("ArrowRight");
+    assert.match(await status.innerText(), /Total 1.*Product changes 0.*Legacy production route 0.*Unverified 1.*No verified process runs/);
+    const cdp = await context.newCDPSession(page);
+    const { nodes } = await cdp.send("Accessibility.getFullAXTree");
+    const accessibleSlider = nodes.find(n => n.role.value === "slider" && n.name.value === "CI date (UTC)");
+    assert.equal(accessibleSlider.description.value, await status.innerText());
+    await cdp.detach();
+    assert.ok(await next.isDisabled());
+    await page.keyboard.press("Home");
+    assert.ok(await prev.isDisabled());
+    assert.doesNotMatch(await chart.locator("[aria-live]").innerText(), /0%/);
+    await page.keyboard.press("End");
+    assert.equal(await slider.inputValue(), "29");
+    assert.ok(await chart.evaluate(n => n.scrollWidth <= n.clientWidth + 1));
     assert.deepEqual(await live.locator(".flow-live-failure-row a").allTextContents(), ["Clippy"]);
     assert.match(await live.locator("#recent-ci-failures").innerText(), /Legacy classification pending/);
     const outcomes = live.locator(".flow-live-card").last();
@@ -88,6 +159,17 @@ async function verify(browser, origin, viewport) {
     assert.doesNotMatch(await outcomes.innerText(), /Cancelled/);
     await live.locator('[data-live-focus="period-rolling"]').click();
     await outcomes.getByText("Cancelled 1", { exact: true }).waitFor();
+    await live.locator("#routing-impact a[href*='state=historical']").click();
+    await page.locator(".flow-details-table tbody tr").first().waitFor();
+    assert.match(await page.locator(".flow-details-table tbody").innerText(), /shell-scoped.*5 files/);
+    await page.getByRole("link", { name: "← Dashboard" }).click();
+    await live.locator("#routing-impact a[href*='condition=process']").click();
+    await page.locator(".flow-details-table tbody tr").first().waitFor();
+    assert.match(await page.locator(".flow-details-table tbody").innerText(), /shell-basic.*Required Change scope, CI Success/);
+    await page.getByRole("link", { name: "← Dashboard" }).click();
+    await live.locator("a[href*='group=unmappedJob']").click();
+    await page.getByText("Custom <check> × 2", { exact: false }).first().waitFor();
+    await page.getByRole("link", { name: "← Dashboard" }).click();
     await live.locator("a[href*='group=gateOnly']").click();
     await page.locator(".flow-details-table tbody tr").first().waitFor();
     assert.equal(await page.locator(".flow-details-table tbody tr").count(), 1);
@@ -116,6 +198,8 @@ async function verify(browser, origin, viewport) {
     await live.locator(".flow-live-card").first().waitFor();
     await page.getByRole("button", { name: "日本語" }).click();
     await live.getByRole("heading", { name: "開発プロセスの改善度" }).waitFor();
+    assert.match(await chart.locator(".flow-route-legend").first().innerText(), /旧版の製品向け検証経路/);
+    assert.match(await status.innerText(), /工程・製品向けジョブ起動あり.*工程・製品向けジョブ起動なし.*製品変更.*旧版の製品向け検証経路.*未検証/);
     await live.locator(".flow-live-filters > summary").click();
     await live.locator("[data-overview-version]").selectOption("0.8.18");
     assert.equal(await live.locator(".flow-overview-filtered .flow-slice-facet").count(), 4);

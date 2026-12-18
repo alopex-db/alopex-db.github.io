@@ -153,3 +153,27 @@ test("composition uses only measured runs and preserves distinct event names", (
   assert.deepEqual(core.failureGroups({ status: "completed", facts: { failed_groups: { Other: 1 } } }),
     { legacyGroup: 1 });
 });
+
+test("daily main runs distinguish missing evidence, observed zero and overlapping required gaps", () => {
+  const row = { complete: true, scope_basis: "validated-workflow-domains", scope: "process",
+    created: "2026-12-15T23:59:59Z", heavy_started: 0, missing_required: [] };
+  const runs = [row, { ...row, created: "2026-12-14", complete: false },
+    { ...row, created: "2026-12-16", heavy_started: 3, missing_required: ["A", "B"] },
+    { ...row, created: "2026-12-16" }, { ...row, created: "2026-12-16", scope: "product" },
+    { ...row, created: "2026-12-16", missing_required: null }, { ...row, created: "2026-12-17" }];
+  const days = core.routingDays(runs, "2026-12-13", "2026-12-16");
+  assert.deepEqual(days.map(d => [d.n, d.startedRate, d.missingRate, d.unknown]), [
+    [0, null, null, 0], [0, null, null, 1], [1, 0, 0, 0], [2, .5, .5, 1]]);
+  assert.equal(days.at(-1).process, 1);
+  assert.equal(days.at(-1).product, 1);
+});
+
+test("verified historical routes keep production separate from product and process", () => {
+  const created = "2026-12-16";
+  const row = { created, scope_basis: "historical-paths", complete: true, scope: "process",
+    before_source: "scope_log", before: "a".repeat(40), sha: "b".repeat(40), shell_blob: "c".repeat(40),
+    changed_files: 8, heavy_started: 0, missing_required: [] };
+  const [d] = core.routingDays([row, { ...row, scope: "historical" }, { ...row, scope: "product" },
+    { ...row, changed_files: 300 }, { ...row, before_source: null }], created, created);
+  assert.deepEqual([d.n, d.historical, d.product, d.unknown], [1, 1, 0, 3]);
+});

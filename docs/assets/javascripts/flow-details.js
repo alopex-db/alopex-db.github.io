@@ -42,6 +42,7 @@
       changes_requested: tr("Changes requested", "変更要求"), unrequested: tr("No request", "依頼なし"),
       draft: tr("Draft", "下書き"), unknown: tr("Unknown", "不明") };
     const scopeNames = { product: tr("Product", "製品変更"), process: tr("Process only", "工程のみ"),
+      historical: tr("Legacy production route", "旧版の製品向け検証経路"),
       heavy: tr("Process · heavy jobs", "工程のみ・重いジョブあり"), unknown: tr("Unknown", "不明"),
       baseline: tr("Baseline", "変更前"), candidate: tr("Candidate", "変更後"),
       added: tr("Added", "追加"), removed: tr("Removed", "削除") };
@@ -64,18 +65,55 @@
         declaration_invalid: tr("Invalid declaration", "変更領域の宣言が不正"),
         unsupported_domains: tr("Unknown domain", "未対応の変更領域"), scope_failed: tr("Scope check did not pass", "変更範囲の検証未成功"),
         jobs_unavailable: tr("Job data missing", "ジョブ未取得"), pending: tr("Pending", "実行中") };
-      const reason = category === "unknown" ? " · " + (reasons[r.scope_reason] || r.scope_reason ||
-        tr("Reason not recorded", "理由未記録")) : "";
-      const title = (r.sha || "").slice(0, 12) + reason + (missing ?
+      Object.assign(reasons, {
+        scope_ambiguous: tr("Scope attempts disagree", "変更範囲の実行記録が不一致"),
+        scope_log_unverified: tr("No push base in scope log", "変更範囲ログの push 前 SHA 未確認"),
+        before_missing: tr("Push base missing", "push 前 SHA なし"),
+        after_missing: tr("Push head missing", "push 後 SHA なし"),
+        before_conflict: tr("Push bases disagree", "push 前 SHA が不一致"),
+        gate_changed: tr("Final gate differs", "最終判定の版が異なる"),
+        declaration_unavailable: tr("Declaration unavailable", "宣言を取得できず"),
+        selector_execution_unverified: tr("Selector execution unverified", "判定スクリプト実行未確認"),
+        range_unavailable: tr("Diff unavailable", "差分未取得"),
+        range_unverified: tr("Diff incomplete or unrelated", "差分範囲未確認"),
+        range_domains_unverified: tr("Changed paths not verified", "変更パスと宣言の一致未確認"),
+        job_mismatch: tr("Unrelated jobs", "ジョブと実行が不一致")
+      });
+      for (const [key, label] of Object.entries({ workflow: "workflow", selector: "selector", shell: "shell",
+          classifier: "classifier", intent: "intent", gate: tr("Gate", "最終判定") })) {
+        reasons[key + "_changed"] = label + tr(" differs", " の版が異なる");
+        reasons[key + "_missing"] = label + tr(" missing", " なし");
+        reasons[key + "_unavailable"] = label + tr(" unavailable", " 未取得");
+      }
+      const codes = r.scope_reasons || [r.scope_reason];
+      const reason = category === "unknown" ? " · " + codes.map(code =>
+        reasons[code] || code || tr("Reason not recorded", "理由未記録")).join(" · ") : "";
+      const evidence = [];
+      if (r.routing_mode) {
+        evidence.push(r.routing_mode);
+        for (const key of ["workflow", "shell", "classifier", "gate", "intent"]) {
+          const blob = r[key + "_blob"];
+          if (blob) evidence.push(key + " " + blob.slice(0, 8));
+        }
+        if (r.before_source === "scope_log" && r.before && r.sha) evidence.push("Change scope · " + r.before.slice(0, 12) + " → " + r.sha.slice(0, 12));
+        if (r.changed_files) evidence.push(r.changed_files + tr(" files", " ファイル"));
+        if (r.required?.length) evidence.push(tr("Required ", "必須 ") + r.required.join(", "));
+      }
+      const title = (evidence.length ? evidence.join(" · ") : (r.sha || "").slice(0, 12)) + reason + (missing ?
         tr(" · No success for ", " · 成功未確認 ") + r.missing_required.join(", ") : "");
       add(r.id, r.created, category, "", title, "actions/runs/" + Number(r.id),
         { domain, group: missing ? "missing" : "" });
     });
     if (view === "failures") Object.values(context.runs).forEach(r => {
-      Object.entries(window.FlowLiveCore.failureGroups(r)).forEach(([g, n]) =>
-        add(r.id, r.created, g, r.version, g === "gateOnly" ?
-          "CI Success × " + n : n + " " + tr("failed jobs", "失敗ジョブ"),
-          "actions/runs/" + Number(r.id), { group: g }));
+      Object.entries(window.FlowLiveCore.failureGroups(r)).forEach(([g, n]) => {
+        let title = g === "gateOnly" ? "CI Success × " + n : n + " " + tr("failed jobs", "失敗ジョブ");
+        if (g === "unmappedJob" || g === "legacyGroup") {
+          const names = g === "unmappedJob" ? Object.entries(r.facts.unmapped_failures || {}) : [];
+          title += " · " + (names.map(([name, count]) => name + " × " + count).join(", ") ||
+            tr("Original names not recorded", "元のジョブ名は未記録"));
+        }
+        add(r.id, r.created, g, r.version, title, "actions/runs/" + Number(r.id), { group: g });
+      });
     });
     if (view === "prs") Object.values(context.prs).forEach(p => {
       if (get("merged") && !p.merged) return;
