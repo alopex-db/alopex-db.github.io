@@ -672,6 +672,7 @@
   }
   function routingChart(days, inventoryComplete) {
     const chart = el("div", undefined, "flow-route-days");
+    const summary = el("div", undefined, "flow-route-day-summary");
     const readout = el("div");
     readout.id = "flow-route-readout";
     readout.setAttribute("role", "status");
@@ -722,9 +723,29 @@
       prev.disabled = i === 0;
       next.disabled = i === days.length - 1;
       chart.style.setProperty("--selected-day", (100 * (i + .5) / days.length) + "%");
-      readout.replaceChildren(description);
-      if (total(d)) readout.append(" · ", detail("routing", { from: d.date, to: d.date },
-        tr("Day’s runs", "この日の実行")));
+      readout.textContent = description;
+      const date = d.date.slice(5).replace("-", "/") + " UTC";
+      if (!total(d)) {
+        summary.textContent = date + " · " + (inventoryComplete ? tr("0 runs", "実行0件") :
+          tr("Run count unavailable", "実行数未確認"));
+        return;
+      }
+      const label = date + " · " + tr("Total " + total(d), "計" + total(d) + "件");
+      const link = detail("routing", { from: d.date, to: d.date }, label);
+      link.setAttribute("aria-label", label + tr(" · View runs", " · 実行一覧"));
+      summary.replaceChildren(link);
+      const add = text => {
+        const item = el("span", text);
+        item.setAttribute("aria-hidden", "true");
+        summary.append(item);
+      };
+      if (d.n) {
+        add(tr("Process " + d.n + " (started " + d.heavy + ", unconfirmed " + d.missing + ")",
+          "工程" + d.n + "（起動" + d.heavy + "・成功未確認" + d.missing + "）"));
+      }
+      for (const key of ["product", "historical", "unknown"]) {
+        if (d[key]) add(labels[key] + " " + d[key]);
+      }
     }
     function band(series, peak, thin = false) {
       const legend = el("div", undefined, "flow-route-legend");
@@ -753,7 +774,7 @@
       tick.style.gridColumn = String(i + 1);
       axis.append(tick);
     }
-    chart.append(axis, controls, readout);
+    chart.append(axis, controls, summary, readout);
     const latest = days.findLast(d => d.n) || days.findLast(d => total(d)) || days.at(-1);
     select(days.indexOf(latest));
     return chart;
