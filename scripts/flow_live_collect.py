@@ -4,6 +4,8 @@ GitHub credentials stay in the collector. Published files contain only the
 fields explicitly constructed below. A failed collection retains its last data.
 """
 import argparse
+import hashlib
+import re
 import http.client
 import json
 from datetime import datetime, timedelta, timezone
@@ -468,93 +470,224 @@ def routing_job_group(name):
     return flow.failed_job_group(name)
 
 
-def routing_evidence(fetch, run, jobs, before, contract):
-    """Verify the workflow contract and the domain declaration validated by Change scope."""
-    sha, rid = run.get("head_sha"), run.get("id")
-    if not measure.valid_sha(sha):
-        return {"scope_reason": "invalid_sha"}
-    if any(j.get("run_id") != rid or j.get("head_sha") != sha for j in jobs):
-        return {"scope_reason": "job_mismatch"}
-    if not any(j.get("name") == "Change scope" and j.get("conclusion") == "success" for j in jobs):
-        return {"scope_reason": "scope_failed"}
-    workflow = fetch(f"contents/.github/workflows/ci.yml?ref={sha}")
-    if workflow.get("sha") != contract["workflow_blob"]:
-        return {"scope_reason": "workflow_changed"}
-    selector = fetch(f"contents/scripts/ci/select_verification_domains.py?ref={sha}")
-    if selector.get("sha") != contract["selector_blob"]:
-        return {"scope_reason": "selector_changed"}
+def push_sha(value):
+    return measure.valid_sha(value) and value != "0" * 40
+
+
+def scope_inputs(fetch, job):
+    """Read only runner-stamped environment fields from the run-bound scope job."""
+    if not hasattr(fetch, "job_log") or not job.get("id"):
+        return None, None
+    try:
+        raw = fetch.job_log(job["id"])
+    except ERRORS:
+        return None, None
+    fields = re.findall(rb"(?m)^\d{4}-\d\d-\d\dT[\d:.]+Z   (EVENT_NAME|PUSH_BEFORE_SHA|RELEASE_REUSE): ([^\r\n]*)\r?$", raw)
+    def unique(key):
+        values = [v for k, v in fields if k == key]
+        return values[0] if len(values) == 1 else None
+    if unique(b"EVENT_NAME") != b"push":
+        return None, None
+    before = (unique(b"PUSH_BEFORE_SHA") or b"").decode("ascii", "replace")
+    return before if push_sha(before) else None, unique(b"RELEASE_REUSE")
+
+
+def declaration(fetch, sha):
     commit = fetch(f"commits/{sha}")
-    if commit.get("sha") != sha:
-        return {"scope_reason": "commit_mismatch"}
-    parents = commit.get("parents") or []
-    if len(parents) == 2:
-        parent = parents[1].get("sha")
-        if not measure.valid_sha(parent):
-            return {"scope_reason": "invalid_parent"}
-        commit = fetch(f"commits/{parent}")
-        if commit.get("sha") != parent:
-            return {"scope_reason": "commit_mismatch"}
-    message = (commit.get("commit") or {}).get("message") or ""
-    import re
-    declarations = re.findall(r"^Verification-Domains: ([a-z0-9:,_-]+)$", message, re.M)
-    if len(declarations) != 1:
-        return {"scope_reason": "declaration_missing"}
-    domains = set(declarations[0].split(","))
-    if "" in domains or len(domains) != len(declarations[0].split(",")):
-        return {"scope_reason": "declaration_invalid"}
-    product = any(d.startswith(("product:", "build:")) for d in domains)
-    process = bool(domains) and domains.issubset(set(contract["process_domains"]))
-    scope = "product" if product else "process" if process else "unknown"
-    if scope == "unknown":
-        return {"scope_reason": "unsupported_domains"}
-    required = contract["process_required"] if scope == "process" else ["Change scope", "CI Success"]
-    successful = {routing_job_group(j.get("name") or "") for j in jobs if j.get("conclusion") == "success"}
-    return {"scope": scope, "scope_basis": "validated-workflow-domains", "required": required,
-            "missing_required": [name for name in required if name not in successful],
-            "heavy_started": sum(1 for j in jobs if j.get("started_at") and j.get("conclusion") != "skipped"
-                                 and routing_job_group(j.get("name") or "") in contract["heavy_jobs"])}
+    if commit.get("sha") != sha or len(commit.get("parents", [])) not in (1, 2):
+        raise ValueError("Unbound commit")
+    if len(commit["parents"]) == 2:
+        tip = commit["parents"][1]["sha"]
+        if not push_sha(tip):
+            raise ValueError("Invalid merge tip")
+        commit = fetch(f"commits/{tip}")
+        if commit.get("sha") != tip:
+            raise ValueError("Unbound merge tip")
+    lines = [line for line in commit["commit"]["message"].splitlines() if line.startswith("Verification-Domains:")]
+    if not lines:
+        return [], "declaration_missing"
+    if len(lines) != 1 or not re.fullmatch(r"Verification-Domains: [a-z0-9:_-]+(,[a-z0-9:_-]+)*", lines[0]):
+        return [], "declaration_invalid"
+    domains = lines[0].split(" ", 1)[1].split(",")
+    return (sorted(domains), None) if len(set(domains)) == len(domains) else ([], "declaration_invalid")
+
+
+def process_paths(files, mode):
+    """Conservative common subset of both selectors. Include both sides of renames."""
+    domains = set()
+    for file in files:
+        status = file.get("status")
+        if status not in ("added", "removed", "modified", "renamed"):
+            return None
+        paths = [file["filename"]]
+        if status == "renamed":
+            paths.append(file["previous_filename"])
+        for path in paths:
+            if path.startswith(".github/workflows/"):
+                name = path.rsplit("/", 1)[-1]
+                if name.startswith("issue681-"):
+                    return None
+                if name in ("ci.yml", "trusted-security-audit.yml"):
+                    domains.update(("ci", "security"))
+                elif name.startswith("release-") or name in (
+                        "release.yml", "alopex-py-release.yml", "published-main-reuse.yml",
+                        "public-release-verification.yml", "public-release-embedded-recheck.yml", "publish-public-report.yml"):
+                    domains.add("release")
+                else:
+                    domains.add("ci")
+            elif path.startswith(("scripts/ci/", ".githooks/")):
+                domains.add("ci")
+                if mode == "component" and path.startswith("scripts/ci/test_"):
+                    domains.add("test:ci")
+            elif path.startswith("scripts/release/") and path != "scripts/release/parser_asset_manifest.py":
+                domains.add("release")
+                if mode == "component" and path.startswith("scripts/release/tests/"):
+                    domains.add("test:release")
+            elif path.startswith(("docs/", "docs-internal/")) or path in ("README.md", "CHANGELOG.md", "RELEASING.md", "LICENSE"):
+                domains.add("docs")
+            elif path == "scripts/verify-development.py":
+                domains.add("harness")
+            else:
+                return None
+    return domains
+
+
+def routing_evidence(fetch, run, jobs, before, contract):
+    sha, rid = run.get("head_sha"), run["id"]
+    if not push_sha(sha):
+        return {"scope_reason": "after_missing", "scope_reasons": ["after_missing"]}
+    issues = []
+    result = {}
+    for key, path in (("workflow", ".github/workflows/ci.yml"),
+                      ("selector", "scripts/ci/select_verification_domains.py"),
+                      ("gate", "scripts/ci/check_verification_stage.py")):
+        try:
+            blob = fetch(f"contents/{path}?ref={sha}").get("sha")
+            if not measure.valid_sha(blob):
+                raise ValueError("Missing blob")
+            result[key + "_blob"] = blob
+        except ERRORS as exc:
+            missing = getattr(exc, "status", None) == 404 or str(exc).startswith("GitHub API 404 ")
+            issues.append(key + ("_missing" if missing else "_unavailable"))
+    version = contract["versions"].get(result.get("workflow_blob"))
+    if not version and result.get("workflow_blob"):
+        issues.append("workflow_changed")
+    for key in ("selector", "gate"):
+        if result.get(key + "_blob") and result[key + "_blob"] not in {
+                v[key] for v in ([version] if version else contract["versions"].values())}:
+            issues.append(key + "_changed")
+    try:
+        domains, error = declaration(fetch, sha)
+        if error:
+            issues.append(error)
+    except ERRORS:
+        domains = []
+        issues.append("declaration_unavailable")
+    scope_jobs = [j for j in jobs if j.get("name") == "Change scope"]
+    if not jobs:
+        issues.append("jobs_unavailable")
+    elif any(j.get("run_id") != rid or j.get("head_sha") != sha for j in jobs):
+        issues.append("job_mismatch")
+    elif len(scope_jobs) != 1:
+        issues.append("scope_failed")
+    else:
+        if scope_jobs[0].get("conclusion") != "success":
+            issues.append("scope_failed")
+        logged, reuse = scope_inputs(fetch, scope_jobs[0])
+        if logged and before and logged != before:
+            issues.append("before_conflict")
+        elif logged:
+            before = logged
+            result["before_source"] = "scope_log"
+        if version and (not logged or reuse != b"false"):
+            issues.append("selector_execution_unverified")
+    if not push_sha(before) or before == sha:
+        issues.append("before_missing")
+        result["before"] = None
+    else:
+        result["before"] = before
+    if not issues:
+        product = any(d.startswith(("product:", "build:")) for d in domains)
+        process = set(domains).issubset(contract["process_domains"])
+        if not process and not (product and version["mode"] == "component"):
+            issues.append("unsupported_domains")
+        try:
+            diff = fetch(f"compare/{before}...{sha}")
+            files = diff["files"]
+            if (diff["base_commit"]["sha"] != before or diff["merge_base_commit"]["sha"] != before
+                    or diff["status"] != "ahead" or diff["commits"][-1]["sha"] != sha
+                    or not 0 < len(files) < 300):
+                issues.append("range_unverified")
+            elif process and process_paths(files, version["mode"]) != set(domains):
+                issues.append("range_domains_unverified")
+            else:
+                result["changed_files"] = len(files)
+        except (IndexError, *ERRORS):
+            issues.append("range_unavailable")
+    if issues:
+        return dict(result, scope_reason=issues[0], scope_reasons=issues)
+    required = list(contract["process_required"]) if process else ["Change scope", "CI Success"]
+    if process and "security" in domains:
+        required.append("Security Audit")
+    successful = {j.get("name") for j in jobs if j.get("conclusion") == "success"}
+    return dict(result, scope="process" if process else "product", scope_basis="validated-workflow-domains",
+                required=required, missing_required=[name for name in required if name not in successful],
+                heavy_started=sum(1 for j in jobs if j.get("started_at") and j.get("conclusion") != "skipped"
+                                  and routing_job_group(j.get("name") or "") in contract["heavy_jobs"]))
 
 
 def collect_routing(fetch, old, now):
     """Classify validated domains; retain actual push endpoints when available."""
     contract = json.loads(Path(__file__).with_name("flow-routing-contract.json").read_text(encoding="utf-8"))
-    if (contract.get("schema") != "flow-routing-contract-v1" or not measure.valid_sha(contract["workflow_blob"]) or
-            not measure.valid_sha(contract["selector_blob"])):
+    if contract.get("schema") != "flow-routing-contract-v2" or not contract.get("versions") or any(
+            not all(map(push_sha, (w, v["selector"], v["gate"]))) or v["mode"] not in ("legacy-process", "component")
+            for w, v in contract["versions"].items()):
         raise ValueError("Invalid routing contract")
-    contract_id = contract["workflow_blob"] + ":" + contract["selector_blob"]
-    events, event_full = inventory(fetch, "events", limit=3)
-    pushes = {}
+    contract_id = hashlib.sha256(json.dumps(contract, sort_keys=True).encode()).hexdigest()
+    try:
+        events, event_full = inventory(fetch, "events", limit=3)
+    except ERRORS:
+        events, event_full = [], False
+    pushes = {head: row for head, row in old.get("pushes", {}).items()
+              if row["seen"] >= stamp(now - timedelta(days=41))}
     for event in events:
         payload = event.get("payload") or {}
         if event.get("type") == "PushEvent" and payload.get("ref") == "refs/heads/main":
             before, after = payload.get("before"), payload.get("head")
-            if measure.valid_sha(before) and measure.valid_sha(after):
-                pushes[after] = before
+            if push_sha(before) and push_sha(after) and before != after:
+                if after in pushes and pushes[after]["before"] != before:
+                    before = None  # repeated head, ambiguous baseline
+                pushes[after] = {"before": before, "seen": stamp(now)}
     cutoff = (now.date() - timedelta(days=40)).isoformat()
     rows, full = inventory(fetch, f"actions/workflows/ci.yml/runs?event=push&branch=main&created=%3E%3D{cutoff}",
                            "workflow_runs", limit=10)
     records = {}
     for run in rows:
-        if run.get("event") != "push" or not measure.valid_sha(run.get("head_sha")):
+        if run.get("event") != "push" or run.get("head_branch", "main") != "main":
             continue
-        sha, rid = run["head_sha"], run["id"]
+        sha, rid = run.get("head_sha"), run["id"]
         cached = old.get("runs", {}).get(str(rid), {})
         same_run = cached.get("sha") == sha and cached.get("attempt") == run.get("run_attempt", 1)
-        same = same_run and cached.get("contract") == contract_id
-        if (same and cached.get("complete") and cached.get("scope_basis") == "validated-workflow-domains"
+        saved = cached.get("before") if cached.get("sha") == sha else None
+        before = pushes.get(sha, {}).get("before") or saved
+        same = (same_run and cached.get("contract") == contract_id and before == saved
+                and run.get("status") == cached.get("status"))
+        if (same and push_sha(before) and cached.get("complete") and cached.get("scope_basis") == "validated-workflow-domains"
                 and "Other" not in cached.get("jobs", {})):
             records[str(rid)] = cached
             continue
         if same and cached.get("scope_reason") and cached.get("checked_at") and (now - flow.instant(cached["checked_at"])).total_seconds() < 21600:
             records[str(rid)] = cached
             continue
-        before, evidence, complete = pushes.get(sha) or (cached.get("before") if same_run else None), {}, False
+        evidence, complete = {}, False
         groups, started = {}, {}
-        if run.get("status") == "completed":
+        if not push_sha(sha):
+            sha = None
+            evidence = {"scope_reason": "after_missing", "scope_reasons": ["after_missing"]}
+        elif run.get("status") == "completed":
+            jobs = []
             try:
                 jobs, complete = inventory(fetch, f"actions/runs/{rid}/jobs?filter=all", "jobs")
-                if complete and jobs:
-                    evidence = routing_evidence(fetch, run, jobs, before, contract)
                 for job in flow._dedup_run_jobs(jobs):
                     name = routing_job_group(job.get("name") or "")
                     state = job.get("conclusion") or "unknown"
@@ -564,18 +697,23 @@ def collect_routing(fetch, old, now):
                         started[name] = started.get(name, 0) + 1
             except ERRORS:
                 complete = False
-        if not evidence:
-            evidence = {"scope_reason": "jobs_unavailable" if run.get("status") == "completed" else "pending"}
-        records[str(rid)] = {"id": rid, "sha": sha, "before": before, "scope": "unknown",
+            evidence = routing_evidence(fetch, run, jobs if complete else [], before, contract)
+        else:
+            evidence = {"scope_reason": "pending"}
+        records[str(rid)] = {"id": rid, "sha": sha, "after": sha, "before": before, "scope": "unknown",
                               "scope_basis": "unknown", "contract": contract_id, "attempt": run.get("run_attempt", 1),
                               "created": run.get("created_at"), "status": run.get("status"),
                               "jobs": groups, "started": started, "complete": complete,
                               "checked_at": stamp(now), **evidence}
     if not full:
-        records = {**old.get("runs", {}), **records}
+        for key, cached in old.get("runs", {}).items():
+            if key not in records:
+                records[key] = cached if cached.get("contract") == contract_id else dict(
+                    cached, scope="unknown", scope_basis="unknown", scope_reason="jobs_unavailable",
+                    scope_reasons=["jobs_unavailable"])
     unknown = sum(r.get("scope") == "unknown" for r in records.values())
     return {"runs": records, "complete": full, "coverage": {"scope": unknown == 0},
-            "unknown_scope": unknown, "push_events_complete": event_full, "through": stamp(now)}
+            "unknown_scope": unknown, "pushes": pushes, "push_events_complete": event_full, "through": stamp(now)}
 
 
 COLLECTORS = {"ci": collect_ci, "prs": collect_prs, "reviews": collect_reviews, "routing": collect_routing,

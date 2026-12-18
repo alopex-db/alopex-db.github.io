@@ -74,26 +74,34 @@ class GitHubClient:
         """Fetch a public archive without forwarding the API token to storage."""
         if not isinstance(artifact_id, int) or artifact_id <= 0:
             raise ValueError("Invalid artifact ID")
+        return self._download(f"artifacts/{artifact_id}/zip")
+
+    def job_log(self, job_id):
+        if not isinstance(job_id, int) or job_id <= 0:
+            raise ValueError("Invalid job ID")
+        return self._download(f"jobs/{job_id}/logs")
+
+    def _download(self, resource):
         conn = http.client.HTTPSConnection("api.github.com", timeout=self.timeout)
         headers = {"Accept": "application/vnd.github+json", "User-Agent": "alopex-development-flow"}
         if self.token:
             headers["Authorization"] = f"Bearer {self.token}"
         try:
-            conn.request("GET", f"/repos/{OWNER}/{REPO}/actions/artifacts/{artifact_id}/zip", headers=headers)
+            conn.request("GET", f"/repos/{OWNER}/{REPO}/actions/{resource}", headers=headers)
             response = conn.getresponse()
             location = response.getheader("Location")
             response.read()
             if response.status != 302 or not location:
-                raise RuntimeError(f"Artifact download returned HTTP {response.status}")
+                raise RuntimeError(f"Actions download returned HTTP {response.status}")
         finally:
             conn.close()
         url = urlsplit(location)
         if url.scheme != "https" or not url.hostname or url.username or url.password:
-            raise ValueError("Invalid artifact redirect")
+            raise ValueError("Invalid Actions redirect")
         with urlopen(location, timeout=self.timeout) as archive:
             data = archive.read(16 * 1024 * 1024 + 1)
         if len(data) > 16 * 1024 * 1024:
-            raise ValueError("Artifact exceeds size limit")
+            raise ValueError("Actions download exceeds size limit")
         return data
 
     def __call__(self, path):

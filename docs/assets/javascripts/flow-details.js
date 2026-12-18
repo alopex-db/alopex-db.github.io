@@ -64,8 +64,25 @@
         declaration_invalid: tr("Invalid declaration", "変更領域の宣言が不正"),
         unsupported_domains: tr("Unknown domain", "未対応の変更領域"), scope_failed: tr("Scope check did not pass", "変更範囲の検証未成功"),
         jobs_unavailable: tr("Job data missing", "ジョブ未取得"), pending: tr("Pending", "実行中") };
-      const reason = category === "unknown" ? " · " + (reasons[r.scope_reason] || r.scope_reason ||
-        tr("Reason not recorded", "理由未記録")) : "";
+      Object.assign(reasons, {
+        before_missing: tr("Push base missing", "push 前 SHA なし"),
+        after_missing: tr("Push head missing", "push 後 SHA なし"),
+        before_conflict: tr("Push bases disagree", "push 前 SHA が不一致"),
+        gate_changed: tr("Final gate differs", "最終判定の版が異なる"),
+        declaration_unavailable: tr("Declaration unavailable", "宣言を取得できず"),
+        selector_execution_unverified: tr("Selector execution unverified", "判定スクリプト実行未確認"),
+        range_unavailable: tr("Diff unavailable", "差分未取得"),
+        range_unverified: tr("Diff incomplete or unrelated", "差分範囲未確認"),
+        range_domains_unverified: tr("Changed paths not verified", "変更パスと宣言の一致未確認"),
+        job_mismatch: tr("Unrelated jobs", "ジョブと実行が不一致")
+      });
+      for (const [key, label] of Object.entries({ workflow: "workflow", selector: "selector", gate: tr("Gate", "最終判定") })) {
+        reasons[key + "_missing"] = label + tr(" missing", " なし");
+        reasons[key + "_unavailable"] = label + tr(" unavailable", " 未取得");
+      }
+      const codes = r.scope_reasons || [r.scope_reason];
+      const reason = category === "unknown" ? " · " + codes.map(code =>
+        reasons[code] || code || tr("Reason not recorded", "理由未記録")).join(" · ") : "";
       const title = (r.sha || "").slice(0, 12) + reason + (missing ?
         tr(" · No success for ", " · 成功未確認 ") + r.missing_required.join(", ") : "");
       add(r.id, r.created, category, "", title, "actions/runs/" + Number(r.id),
