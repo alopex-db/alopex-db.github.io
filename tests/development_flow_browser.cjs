@@ -110,6 +110,10 @@ async function verify(browser, origin, viewport) {
     assert.equal(await strips.last().locator(":scope > span").nth(28).locator(".flow-route-missing").count(), 1);
     assert.equal(await chart.locator(".flow-route-strip .flow-route-unknown").count(), 1);
     assert.equal(await chart.locator(".flow-route-strip .flow-route-missing").count(), 1);
+    const summary = chart.locator(".flow-route-day-summary");
+    assert.deepEqual(await summary.locator("span").allTextContents(),
+      ["Process 1 (started 1, unconfirmed 1)", "Product changes 1", "Legacy production route 1"]);
+    assert.match(await summary.getByRole("link").innerText(), /Total 3/);
     const status = chart.getByRole("status");
     assert.equal(await status.getAttribute("aria-atomic"), "true");
     assert.match(await status.innerText(), /Total 3.*product jobs started 1\/1.*no product jobs started 0.*Product changes 1.*Legacy production route 1.*Unverified 0.*required success unconfirmed 1\/1/);
@@ -134,10 +138,12 @@ async function verify(browser, origin, viewport) {
     }
     await slider.focus();
     await page.keyboard.press("ArrowLeft");
+    assert.deepEqual(await summary.locator("span").allTextContents(), ["Process 1 (started 0, unconfirmed 0)"]);
     assert.match(await status.innerText(), /product jobs started 0\/1.*no product jobs started 1/);
     await page.keyboard.press("ArrowRight");
     await page.keyboard.press("ArrowRight");
     assert.match(await status.innerText(), /Total 1.*Product changes 0.*Legacy production route 0.*Unverified 1.*No verified process runs/);
+    assert.deepEqual(await summary.locator("span").allTextContents(), ["Unverified 1"]);
     const cdp = await context.newCDPSession(page);
     const { nodes } = await cdp.send("Accessibility.getFullAXTree");
     const accessibleSlider = nodes.find(n => n.role.value === "slider" && n.name.value === "CI date (UTC)");
@@ -146,6 +152,9 @@ async function verify(browser, origin, viewport) {
     assert.ok(await next.isDisabled());
     await page.keyboard.press("Home");
     assert.ok(await prev.isDisabled());
+    assert.match(await summary.innerText(), /0 runs/);
+    assert.equal(await summary.locator("a").count(), 0);
+    assert.match(await status.innerText(), /Total 0.*Product changes 0.*Unverified 0/);
     assert.doesNotMatch(await chart.locator("[aria-live]").innerText(), /0%/);
     await page.keyboard.press("End");
     assert.equal(await slider.inputValue(), "29");
@@ -200,6 +209,9 @@ async function verify(browser, origin, viewport) {
     await live.getByRole("heading", { name: "開発プロセスの改善度" }).waitFor();
     assert.match(await chart.locator(".flow-route-legend").first().innerText(), /旧版の製品向け検証経路/);
     assert.match(await status.innerText(), /工程・製品向けジョブ起動あり.*工程・製品向けジョブ起動なし.*製品変更.*旧版の製品向け検証経路.*未検証/);
+    assert.doesNotMatch(await summary.innerText(), /未検証 0/);
+    assert.ok(await summary.evaluate(n => n.offsetHeight <= 2 * parseFloat(getComputedStyle(n).lineHeight) + 4),
+      "selected-day summary fits two lines at 390px and above");
     await live.locator(".flow-live-filters > summary").click();
     await live.locator("[data-overview-version]").selectOption("0.8.18");
     assert.equal(await live.locator(".flow-overview-filtered .flow-slice-facet").count(), 4);
@@ -208,6 +220,26 @@ async function verify(browser, origin, viewport) {
     await owner.getByText("Partial", { exact: true }).waitFor();
     assert.equal(await owner.locator("td").last().innerText(), "—");
     assert.match(await owner.locator("td").first().innerText(), /UTC/);
+    data.routing.complete = false;
+    await page.goto(url);
+    const partial = /3 runs retrieved \(total unknown\)/;
+    assert.match(await summary.innerText(), partial);
+    assert.match(await status.innerText(), partial);
+    assert.match(await summary.getByRole("link").getAttribute("aria-label"), partial);
+    await slider.focus();
+    await page.keyboard.press("End");
+    assert.match(await status.innerText(), /1 run retrieved \(total unknown\)/);
+    await page.keyboard.press("Home");
+    assert.match(await summary.innerText(), /Run count unavailable/);
+    assert.match(await status.innerText(), /Run count unavailable/);
+    assert.equal(await summary.locator("a").count(), 0);
+    await page.goto(url.replace("lang=en", "lang=ja"));
+    assert.match(await summary.innerText(), /取得済み3件（全数未確認）/);
+    assert.match(await status.innerText(), /取得済み3件（全数未確認）/);
+    await slider.focus();
+    await page.keyboard.press("Home");
+    assert.match(await summary.innerText(), /実行数未確認/);
+    assert.match(await status.innerText(), /実行数未確認/);
     unavailable = new Set(Object.keys(data));
     await page.goto(url);
     await live.locator(".flow-live-empty").waitFor();

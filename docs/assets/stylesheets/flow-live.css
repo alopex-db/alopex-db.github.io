@@ -257,7 +257,12 @@
 }
 .flow-route-controls button:disabled { opacity: .4; cursor: default; }
 .flow-route-controls :focus-visible { outline: 2px solid var(--md-typeset-a-color); }
-.flow-route-days [aria-live] { margin-top: .35rem; }
+.flow-route-day-summary {
+  display: flex; flex-wrap: wrap; gap: .1rem .45rem; margin-top: .35rem; font-variant-numeric: tabular-nums;
+}
+#flow-route-readout {
+  position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;
+}
 @container (max-width: 400px) {
   .flow-route-axis span:is(:nth-child(2), :nth-child(4)) { display: none; }
 }

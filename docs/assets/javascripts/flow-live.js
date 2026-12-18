@@ -672,6 +672,7 @@
   }
   function routingChart(days, inventoryComplete) {
     const chart = el("div", undefined, "flow-route-days");
+    const summary = el("div", undefined, "flow-route-day-summary");
     const readout = el("div");
     readout.id = "flow-route-readout";
     readout.setAttribute("role", "status");
@@ -690,8 +691,15 @@
     const total = d => d.n + d.product + d.historical + d.unknown;
     const count = n => n || (inventoryComplete ? "0" : "—");
     const fraction = (n, d, rate) => n + "/" + d + " (" + fmt(rate * 100, "%") + ")";
+    function dayCount(n, compact = false) {
+      if (!inventoryComplete) return n ?
+        tr(n + (n === 1 ? " run retrieved" : " runs retrieved") + " (total unknown)", "取得済み" + n + "件（全数未確認）") :
+        tr("Run count unavailable", "実行数未確認");
+      if (compact && !n) return tr("0 runs", "実行0件");
+      return tr("Total " + n, compact ? "計" + n + "件" : "合計 " + n);
+    }
     function describe(d) {
-      const parts = [d.date + " UTC", tr("Total", "合計") + " " + count(total(d))];
+      const parts = [d.date + " UTC", dayCount(total(d))];
       for (const key of keys) {
         const value = key === "heavy" && d.n ? fraction(d.heavy, d.n, d.startedRate) : count(d[key]);
         parts.push(labels[key] + " " + value);
@@ -722,9 +730,28 @@
       prev.disabled = i === 0;
       next.disabled = i === days.length - 1;
       chart.style.setProperty("--selected-day", (100 * (i + .5) / days.length) + "%");
-      readout.replaceChildren(description);
-      if (total(d)) readout.append(" · ", detail("routing", { from: d.date, to: d.date },
-        tr("Day’s runs", "この日の実行")));
+      readout.textContent = description;
+      const date = d.date.slice(5).replace("-", "/") + " UTC";
+      const label = date + " · " + dayCount(total(d), true);
+      if (!total(d)) {
+        summary.textContent = label;
+        return;
+      }
+      const link = detail("routing", { from: d.date, to: d.date }, label);
+      link.setAttribute("aria-label", label + tr(" · View runs", " · 実行一覧"));
+      summary.replaceChildren(link);
+      const add = text => {
+        const item = el("span", text);
+        item.setAttribute("aria-hidden", "true");
+        summary.append(item);
+      };
+      if (d.n) {
+        add(tr("Process " + d.n + " (started " + d.heavy + ", unconfirmed " + d.missing + ")",
+          "工程" + d.n + "（起動" + d.heavy + "・成功未確認" + d.missing + "）"));
+      }
+      for (const key of ["product", "historical", "unknown"]) {
+        if (d[key]) add(labels[key] + " " + d[key]);
+      }
     }
     function band(series, peak, thin = false) {
       const legend = el("div", undefined, "flow-route-legend");
@@ -753,7 +780,7 @@
       tick.style.gridColumn = String(i + 1);
       axis.append(tick);
     }
-    chart.append(axis, controls, readout);
+    chart.append(axis, controls, summary, readout);
     const latest = days.findLast(d => d.n) || days.findLast(d => total(d)) || days.at(-1);
     select(days.indexOf(latest));
     return chart;
