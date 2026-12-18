@@ -168,6 +168,98 @@ class LiveCollectionTests(unittest.TestCase):
                 return {"sha": SHA, "parents": [{"sha": base}], "commit": {"message": self.message}}
         return Fetch(), run, jobs, contract
 
+    def historical_fixture(self, workflow, classifier=None):
+        fetch, run, jobs, contract = self.routing_fixture()
+        key = next(k for k in contract["historical"] if k.startswith(workflow))
+        rule = contract["historical"][key]
+        fetch.blobs = {"ci.yml": key, "classify-change-scope.sh": rule["shell"],
+                       "check_verification_stage.py": rule.get("gate"), "check_process_intent.py": rule.get("intent")}
+        if classifier:
+            fetch.blobs["classify_change_scope.py"] = next(k for k in rule["classifiers"] if k.startswith(classifier))
+        fetch.message = ""
+        fetch.log = fetch.log.split(b"RELEASE_REUSE")[0]
+        jobs[:] = [j for j in jobs if j["name"] in ("Change scope", "CI Success")]
+        return fetch, run, jobs, contract
+
+    def test_historical_python_path_revisions_and_contract(self):
+        for workflow, classifier, advisory, intent in [
+                ("e83fb558", "02440f3", False, False), ("e83fb558", "d2c1116", True, False),
+                ("656312e2", "bd6a5e8", True, True)]:
+            fetch, run, jobs, contract = self.historical_fixture(workflow, classifier)
+            for path, allowed in [(".github/workflows/ci.yml", True),
+                                  (".github/workflows/alopex-py-advisory.yml", advisory),
+                                  ("scripts/ci/check_process_intent.py", intent)]:
+                fetch.files = [dict(status="modified", filename=path)]
+                row = live.collect_routing(fetch, {}, NOW)["runs"]["7"]
+                self.assertEqual(row["scope"], "process" if allowed else "historical")
+                if allowed:
+                    self.assertEqual(row["missing_required"], ["Process contract", "Security Audit"])
+                    self.assertEqual(row["scope_basis"], "historical-paths")
+            fetch.blobs["classify_change_scope.py"] = "f"*40
+            self.assertIn("classifier_changed", live.routing_evidence(fetch, run, jobs, None, contract)["scope_reasons"])
+
+    def test_historical_shell_security_harness_and_renames(self):
+        for workflow in ("4514d064", "49b30bb9", "576bc3b4", "b8ca719f"):
+            fetch, run, jobs, contract = self.historical_fixture(workflow)
+            scoped = workflow in ("576bc3b4", "b8ca719f")
+            def check():
+                return live.routing_evidence(fetch, run, jobs, None, contract)
+            fetch.files = [dict(status="added", filename=".github/workflows/issue681-check.yml")]
+            self.assertEqual(check()["missing_required"], ["Security Audit", "HNSW public harness contract"] if scoped else [])
+            fetch.files = [dict(status="modified", filename="scripts/release/gate.py")]
+            jobs.append(dict(jobs[0], id=8, name="v0.8 Implementation Surface Contract (ubuntu-latest)",
+                             started_at=live.stamp(NOW), conclusion="cancelled"))
+            row = check()
+            self.assertEqual((row["scope"], row["heavy_started"], row["missing_required"]), ("process", 1, []))
+            fetch.files.append(dict(status="removed", filename="README.md"))
+            self.assertEqual(check()["scope"], "historical")
+            fetch.files = [dict(status="renamed", filename="scripts/release/new.py", previous_filename="crates/a.rs")]
+            if scoped:
+                self.assertEqual(check()["scope"], "historical")
+            else:
+                self.assertIn("range_unverified", check()["scope_reasons"])
+
+    def test_copied_scope_job_requires_matching_timestamps_and_logs(self):
+        fetch, run, jobs, contract = self.historical_fixture("b8ca719f")
+        jobs[0].update(started_at=live.stamp(NOW), run_attempt=1)
+        jobs.append(dict(jobs[0], id=12, run_attempt=2))
+        run["run_attempt"] = 2
+        def check():
+            return live.routing_evidence(fetch, run, jobs, None, contract)
+        surface = dict(jobs[0], name="v0.8 Implementation Surface Contract (ubuntu-latest)", id=13)
+        jobs.extend([surface, dict(surface, id=14, run_attempt=2)])
+        self.assertEqual(check()["scope"], "historical")
+        self.assertEqual(check()["heavy_started"], 1)
+        jobs = jobs[:-2]
+        jobs[-1]["started_at"] = live.stamp(NOW + timedelta(minutes=1))
+        self.assertIn("scope_ambiguous", check()["scope_reasons"])
+        jobs[-1]["started_at"] = jobs[0]["started_at"]
+        fetch.job_log = lambda job_id: fetch.log if job_id == 12 else fetch.log.replace(b"b"*40, b"c"*40)
+        self.assertIn("scope_ambiguous", check()["scope_reasons"])
+
+    def test_historical_requires_log_bound_job_and_complete_comparison(self):
+        fetch, run, jobs, contract = self.historical_fixture("576bc3b4")
+        fetch.files = [dict(status="modified", filename="scripts/release/gate.py")]
+        def reasons():
+            return live.routing_evidence(fetch, run, jobs, "b"*40, contract)["scope_reasons"]
+        fetch.files *= 300
+        self.assertIn("range_unverified", reasons())
+        fetch.files = fetch.files[:1]
+        jobs[0]["conclusion"] = "failure"
+        self.assertIn("scope_failed", reasons())
+        jobs[0]["conclusion"] = "success"
+        jobs[0]["head_sha"] = "e"*40
+        self.assertIn("job_mismatch", reasons())
+        jobs[0]["head_sha"] = SHA
+        fetch.blobs["classify-change-scope.sh"] = "a"*40
+        self.assertIn("shell_changed", reasons())
+        fetch.blobs["classify-change-scope.sh"] = contract["historical"][fetch.blobs["ci.yml"]]["shell"]
+        fetch.log = b""
+        self.assertIn("scope_log_unverified", reasons())
+        fetch.log = ("2026-12-16T00:00:00Z   EVENT_NAME: push\n2026-12-16T00:00:00Z   PUSH_BEFORE_SHA: " + "c"*40).encode()
+        self.assertIn("before_conflict", reasons())
+        self.assertIn("range_unverified", live.routing_evidence(fetch, run, jobs, None, contract)["scope_reasons"])
+
     def test_surface_contract_is_the_only_product_job_started(self):
         label = "v0.8 Implementation Surface Contract"
         started = "2026-12-16T00:00:00Z"

@@ -708,7 +708,7 @@
       next.disabled = i === days.length - 1;
       chart.style.setProperty("--selected-day", (100 * (i + .5) / days.length) + "%");
       readout.replaceChildren(describe(d));
-      if (d.n || d.unknown || d.product) readout.append(" · ", detail("routing", { from: d.date, to: d.date },
+      if (d.n || d.unknown || d.product || d.historical) readout.append(" · ", detail("routing", { from: d.date, to: d.date },
         tr("Day’s runs", "この日の実行")));
     }
     function band(keys, labels, peak) {
@@ -745,7 +745,7 @@
     return chart;
   }
   function routingPanel(today) {
-    const sec = section("routing-impact", tr("Process-only CI on main · 30 days", "main の CI・工程のみの変更（30日）"));
+    const sec = section("routing-impact", tr("Main CI process routing · 30 days", "main の CI・工程経路（30日）"));
     sec.classList.add("flow-live-routing");
     const data = streams.routing?.data;
     if (!data?.runs || !data.through) {
@@ -753,8 +753,8 @@
     }
     const range = { from: core.day(today, -30), to: core.day(today, -1) };
     note(sec.firstElementChild, range.from + " – " + range.to + " UTC. " + tr(
-      "Daily CI runs triggered by main pushes (UTC). Both rates exclude unverified runs. No rates without verified process runs. Small samples cannot establish a trend. Includes formatting, lint, tests, builds, coverage, SQL model checks and the v0.8 implementation surface contract.",
-      "main への push による日別 CI 実行数（UTC）。両方の割合は工程のみと検証できた実行が分母です。該当実行がない日は割合を表示しません。少数の実行から傾向は判断できません。整形、静的解析、テスト、ビルド、カバレッジ、SQL モデル検査、v0.8 実装範囲の契約検証を集計。"));
+      "Daily CI runs triggered by main pushes (UTC). Both rates use verified process routes only. Legacy production routing does not establish a product change. No rates without verified process runs. Small samples cannot establish a trend. Includes formatting, lint, tests, builds, coverage, SQL model checks and the v0.8 implementation surface contract.",
+      "main への push による日別 CI 実行数（UTC）。両方の割合は当時の工程経路を検証できた実行が分母です。旧版の production 経路には製品変更以外も含まれます。該当実行がない日は割合を表示しません。少数の実行から傾向は判断できません。整形、静的解析、テスト、ビルド、カバレッジ、SQL モデル検査、v0.8 実装範囲の契約検証を集計。"));
     const runs = Object.values(data.runs).filter(r => r.created && dateLabel(r.created) >= range.from &&
       dateLabel(r.created) <= range.to);
     const days = core.routingDays(runs, range.from, range.to);
@@ -768,6 +768,8 @@
     metric(tr("Verified process runs", "検証済みの工程実行"), process, { dimension: "domain", condition: "process" });
     metric(tr("Product checks started", "製品向けジョブ起動"), heavy, { state: "heavy" }, true);
     metric(tr("Required success unconfirmed", "必須検証の成功未確認"), count("missing"), { group: "missing" }, true);
+    if (count("historical")) metric(tr("Legacy production route", "旧版の production 経路"),
+      count("historical"), { state: "historical" });
     if (count("product")) metric(tr("Product changes", "製品変更"), count("product"), { state: "product" });
     if (count("unknown")) metric(tr("Unverified", "未検証"), count("unknown"), { state: "unknown" });
     sec.append(summary);

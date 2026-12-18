@@ -54,6 +54,27 @@ matching validation scope. Each comparison links to its source runs.
 
 ### Main push routing
 
+#### Before Verification-Domains
+
+The historical contract pins the workflow and shell blobs together. It pins
+the Python classifier, intent check and final gate wherever the workflow calls
+them. Read the base from the successful Change scope job's push log, verify
+the run ID and head, and check the full comparison as below. Historical runs
+have no domain declaration or release reuse step.
+
+| Reviewed heads | Process route and required jobs |
+| --- | --- |
+| 4f839838, 2b03adc9 | Basic shell paths. Only Change scope and CI Success are required. Ambiguous rename handling leaves the run unverified. |
+| 0adfd2f1, 82ae2bab | Scoped shell paths include the HNSW harness. Require Security Audit for workflow changes and HNSW public harness contract for matching changes. |
+| 0011a316, 609f5126, 2659e812 | Python exact path list plus parity runner and HNSW paths. The second revision adds the advisory workflow and the third adds the intent script. Require Process contract, conditional Security Audit and the HNSW contract when selected. |
+
+Every process route includes Change scope and CI Success. Historical production
+routing also covers files outside narrow allowlists, including documentation.
+Keep it separate from product changes and exclude it from both process rates.
+Only process routes are scored for missing required successes.
+
+#### Verification-Domains workflows
+
 Match the exact workflow, selector and final verification script blobs at the run head.
 Review all three before editing flow-routing-contract.json. The two selector families
 agree on a restricted set of process paths, not on product ownership.

@@ -40,5 +40,70 @@
       "gate": "3ef0ee41721eb461ade28eb79eb2358714a15f31",
       "mode": "legacy-process"
     }
-  }
+  },
+  "historical": {
+    "4514d064930e17d3344f3ff07b5b4030f1588fa2": {
+      "mode": "shell-basic",
+      "shell": "1cf0ed8190c905a9afc570932cfe8f9ea586c9d3"
+    },
+    "49b30bb9073e81d0a72627e54fb6f628af928fa1": {
+      "mode": "shell-basic",
+      "shell": "1cf0ed8190c905a9afc570932cfe8f9ea586c9d3"
+    },
+    "576bc3b405dfba3e6070c54a044abc83c34c22a8": {
+      "mode": "shell-scoped",
+      "shell": "e1e928d24b3c20c06f4fe16b143aeb8c3b817282"
+    },
+    "b8ca719f25d55851993d345a36e49cd43bdb35cd": {
+      "mode": "shell-scoped",
+      "shell": "e1e928d24b3c20c06f4fe16b143aeb8c3b817282",
+      "gate": "c4d2fe1d4471f0b9ae228dd5f049cf36d55220c9"
+    },
+    "e83fb5581f5e8ff7b35d151c5f9568c425fe3486": {
+      "mode": "python",
+      "shell": "ca9f1f200122b47d79364f5f72d373e0fa8b1b8c",
+      "gate": "cea24b93e0222f9e1aa6bc500a2fd9e794cd90a6",
+      "classifiers": {
+        "02440f3fd16252756fce58ffb7ace0237788e09e": [],
+        "d2c111680cf23dcccb5cebe6195356db09205443": [
+          ".github/workflows/alopex-py-advisory.yml"
+        ]
+      }
+    },
+    "656312e28445f6472d884ee857bd5948ea9307da": {
+      "mode": "python",
+      "shell": "ca9f1f200122b47d79364f5f72d373e0fa8b1b8c",
+      "gate": "cea24b93e0222f9e1aa6bc500a2fd9e794cd90a6",
+      "classifiers": {
+        "bd6a5e8727d4298939b9287d3b689ef95c3a5b1a": [
+          ".github/workflows/alopex-py-advisory.yml",
+          "scripts/ci/check_process_intent.py"
+        ]
+      },
+      "intent": "59b40e0b9e76836fdf201400f6d7c082b01e50a2"
+    }
+  },
+  "python_process_files": [
+    ".github/workflows/alopex-cli.yml",
+    ".github/workflows/alopex-py.yml",
+    ".github/workflows/ci.yml",
+    ".github/workflows/compatibility.yml",
+    ".github/workflows/parity-harness.yml",
+    ".github/workflows/trusted-security-audit.yml",
+    "docs/ci-build-responsibility.md",
+    "docs/operations/issue1014-process-routing.md",
+    "docs/reference-compatibility-development-policy.md",
+    "docs/release-pipeline-responsibilities.md",
+    "scripts/ci/check_process_docs.py",
+    "scripts/ci/check_verification_stage.py",
+    "scripts/ci/classify-change-scope.sh",
+    "scripts/ci/classify_change_scope.py",
+    "scripts/ci/test_check_process_docs.py",
+    "scripts/ci/test_classify_change_scope.py",
+    "scripts/ci/test_classify_change_scope.sh",
+    "scripts/ci/test_verification_stages.py",
+    "scripts/parity/test_compat_fixture_contract.py",
+    "scripts/parity/verify.py",
+    "scripts/release/tests/test_ci_workflow_contracts.py"
+  ]
 }

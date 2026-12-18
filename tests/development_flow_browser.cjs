@@ -46,7 +46,12 @@ async function verify(browser, origin, viewport) {
     routing: { runs: { 1: { id: 1, created: day(-2) + "T00:00:00Z", scope: "process", complete: true,
       scope_basis: "validated-workflow-domains", heavy_started: 2, missing_required: ["CI Success"] },
       2: { id: 2, created: day(-3), scope: "process", complete: true,
-        scope_basis: "validated-workflow-domains", heavy_started: 0, missing_required: [] },
+        scope_basis: "historical-paths", routing_mode: "shell-basic", heavy_started: 0, missing_required: [],
+        before_source: "scope_log", before: "a".repeat(40), sha: "b".repeat(40), changed_files: 4,
+        shell_blob: "c".repeat(40), workflow_blob: "d".repeat(40), required: ["Change scope", "CI Success"] },
+      4: { id: 4, created: day(-4), scope: "historical", complete: true, scope_basis: "historical-paths",
+        routing_mode: "shell-scoped", before_source: "scope_log", before: "e".repeat(40), sha: "f".repeat(40),
+        shell_blob: "c".repeat(40), workflow_blob: "d".repeat(40), changed_files: 5 },
       3: { id: 3, created: day(-1), complete: false } }, complete: true,
       through: new Date().toISOString() },
     interventions: { events: [4, 3, 2, 1].map((n, i) => ({ number: 900 + i, title: "Change " + i,
@@ -129,6 +134,14 @@ async function verify(browser, origin, viewport) {
     assert.doesNotMatch(await outcomes.innerText(), /Cancelled/);
     await live.locator('[data-live-focus="period-rolling"]').click();
     await outcomes.getByText("Cancelled 1", { exact: true }).waitFor();
+    await live.locator("#routing-impact a[href*='state=historical']").click();
+    await page.locator(".flow-details-table tbody tr").first().waitFor();
+    assert.match(await page.locator(".flow-details-table tbody").innerText(), /shell-scoped.*5 files/);
+    await page.getByRole("link", { name: "← Dashboard" }).click();
+    await live.locator("#routing-impact a[href*='condition=process']").click();
+    await page.locator(".flow-details-table tbody tr").first().waitFor();
+    assert.match(await page.locator(".flow-details-table tbody").innerText(), /shell-basic.*Required Change scope, CI Success/);
+    await page.getByRole("link", { name: "← Dashboard" }).click();
     await live.locator("a[href*='group=unmappedJob']").click();
     await page.getByText("Custom <check> × 2", { exact: false }).first().waitFor();
     await page.getByRole("link", { name: "← Dashboard" }).click();

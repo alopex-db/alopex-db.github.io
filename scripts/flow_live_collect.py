@@ -552,15 +552,54 @@ def process_paths(files, mode):
     return domains
 
 
+def historical_route(files, version, contract, classifier):
+    """Replay only reviewed path rules. Never execute code from the compared commit."""
+    mode = version["mode"]
+    paths = set()
+    for file in files:
+        status = file.get("status")
+        if status not in ("added", "removed", "modified", "renamed"):
+            return None
+        if status == "renamed":
+            # The earliest shell used name-only with Git's default rename detection.
+            # A GitHub rename cannot prove which names Git emitted in that checkout.
+            if mode == "shell-basic":
+                return None
+            paths.add(file["previous_filename"])
+        paths.add(file["filename"])
+    if not paths or not all(isinstance(path, str) and path for path in paths):
+        return None
+    harness = {p for p in paths if p.startswith(("scripts/performance/issue681_",
+               "scripts/performance/tests/test_issue681_")) or p in {
+                   "scripts/performance/phase_rss.py", "scripts/performance/tests/test_phase_rss.py"}}
+    required = ["Change scope", "CI Success"]
+    if mode == "python":
+        allowed = set(contract["python_process_files"]) | set(version["classifiers"][classifier])
+        process = all(p in allowed or p in harness or p.startswith("scripts/parity/runner/") for p in paths)
+        if process:
+            required.append("Process contract")
+    else:
+        process = all(p.startswith((".github/workflows/", "scripts/release/", "scripts/parity/",
+                                    "formal/release-report/")) or (mode == "shell-scoped" and p in harness)
+                      for p in paths)
+    if not process:
+        # production=true is a routing decision, not a statement about product files.
+        return "historical", []
+    if mode != "shell-basic":
+        if any(p.startswith((".github/workflows/", ".github/actions/", "scripts/ci/")) for p in paths):
+            required.append("Security Audit")
+        if harness or any(p.startswith(".github/workflows/issue681-") for p in paths):
+            required.append("HNSW public harness contract")
+    return "process", required
+
+
 def routing_evidence(fetch, run, jobs, before, contract):
     sha, rid = run.get("head_sha"), run["id"]
     if not push_sha(sha):
         return {"scope_reason": "after_missing", "scope_reasons": ["after_missing"]}
     issues = []
     result = {}
-    for key, path in (("workflow", ".github/workflows/ci.yml"),
-                      ("selector", "scripts/ci/select_verification_domains.py"),
-                      ("gate", "scripts/ci/check_verification_stage.py")):
+    def read_blob(key, path):
         try:
             blob = fetch(f"contents/{path}?ref={sha}").get("sha")
             if not measure.valid_sha(blob):
@@ -569,36 +608,61 @@ def routing_evidence(fetch, run, jobs, before, contract):
         except ERRORS as exc:
             missing = getattr(exc, "status", None) == 404 or str(exc).startswith("GitHub API 404 ")
             issues.append(key + ("_missing" if missing else "_unavailable"))
-    version = contract["versions"].get(result.get("workflow_blob"))
-    if not version and result.get("workflow_blob"):
-        issues.append("workflow_changed")
-    for key in ("selector", "gate"):
-        if result.get(key + "_blob") and result[key + "_blob"] not in {
-                v[key] for v in ([version] if version else contract["versions"].values())}:
-            issues.append(key + "_changed")
-    try:
-        domains, error = declaration(fetch, sha)
-        if error:
-            issues.append(error)
-    except ERRORS:
-        domains = []
-        issues.append("declaration_unavailable")
+
+    read_blob("workflow", ".github/workflows/ci.yml")
+    workflow = result.get("workflow_blob")
+    version = contract["versions"].get(workflow)
+    historical = contract["historical"].get(workflow)
+    domains = []
+    if historical:
+        result["routing_mode"] = historical["mode"]
+        for key, path in (("shell", "classify-change-scope.sh"), ("classifier", "classify_change_scope.py"),
+                          ("gate", "check_verification_stage.py"), ("intent", "check_process_intent.py")):
+            if key not in historical and not (key == "classifier" and historical["mode"] == "python"):
+                continue
+            read_blob(key, "scripts/ci/" + path)
+            blob = result.get(key + "_blob")
+            expected = historical["classifiers"] if key == "classifier" else [historical[key]]
+            if blob and blob not in expected:
+                issues.append(key + "_changed")
+    else:
+        if not version and workflow:
+            issues.append("workflow_changed")
+        for key, path in (("selector", "select_verification_domains.py"), ("gate", "check_verification_stage.py")):
+            read_blob(key, "scripts/ci/" + path)
+            blob = result.get(key + "_blob")
+            if blob and blob not in {v[key] for v in ([version] if version else contract["versions"].values())}:
+                issues.append(key + "_changed")
+        try:
+            domains, error = declaration(fetch, sha)
+            if error:
+                issues.append(error)
+        except ERRORS:
+            issues.append("declaration_unavailable")
     scope_jobs = [j for j in jobs if j.get("name") == "Change scope"]
     if not jobs:
         issues.append("jobs_unavailable")
     elif any(j.get("run_id") != rid or j.get("head_sha") != sha for j in jobs):
         issues.append("job_mismatch")
-    elif len(scope_jobs) != 1:
+    elif not scope_jobs:
         issues.append("scope_failed")
     else:
-        if scope_jobs[0].get("conclusion") != "success":
+        if any(j.get("conclusion") != "success" for j in scope_jobs):
             issues.append("scope_failed")
-        logged, reuse = scope_inputs(fetch, scope_jobs[0])
+        # GitHub copies completed jobs into partial reruns under new IDs.
+        # Require matching executions and matching logs before accepting copies.
+        inputs = {scope_inputs(fetch, job) for job in scope_jobs}
+        if len(scope_jobs) > 1 and (not scope_jobs[0].get("started_at") or len(inputs) != 1
+                                    or len(flow._dedup_run_jobs(scope_jobs)) != 1):
+            issues.append("scope_ambiguous")
+        logged, reuse = next(iter(inputs)) if len(inputs) == 1 else (None, None)
         if logged and before and logged != before:
             issues.append("before_conflict")
         elif logged:
             before = logged
             result["before_source"] = "scope_log"
+        if historical and not logged:
+            issues.append("scope_log_unverified")
         if version and (not logged or reuse != b"false"):
             issues.append("selector_execution_unverified")
     if not push_sha(before) or before == sha:
@@ -608,16 +672,24 @@ def routing_evidence(fetch, run, jobs, before, contract):
         result["before"] = before
     if not issues:
         product = any(d.startswith(("product:", "build:")) for d in domains)
-        process = set(domains).issubset(contract["process_domains"])
-        if not process and not (product and version["mode"] == "component"):
+        process = bool(domains) and set(domains).issubset(contract["process_domains"])
+        if not historical and not process and not (product and version["mode"] == "component"):
             issues.append("unsupported_domains")
         try:
             diff = fetch(f"compare/{before}...{sha}")
             files = diff["files"]
             if (diff["base_commit"]["sha"] != before or diff["merge_base_commit"]["sha"] != before
                     or diff["status"] != "ahead" or diff["commits"][-1]["sha"] != sha
-                    or not 0 < len(files) < 300):
+                    or not isinstance(files, list) or not 0 < len(files) < 300
+                    or any(not isinstance(file, dict) for file in files)):
                 issues.append("range_unverified")
+            elif historical:
+                route = historical_route(files, historical, contract, result.get("classifier_blob"))
+                if route is None:
+                    issues.append("range_unverified")
+                else:
+                    scope, required = route
+                    result["changed_files"] = len(files)
             elif process and process_paths(files, version["mode"]) != set(domains):
                 issues.append("range_domains_unverified")
             else:
@@ -626,13 +698,16 @@ def routing_evidence(fetch, run, jobs, before, contract):
             issues.append("range_unavailable")
     if issues:
         return dict(result, scope_reason=issues[0], scope_reasons=issues)
-    required = list(contract["process_required"]) if process else ["Change scope", "CI Success"]
-    if process and "security" in domains:
-        required.append("Security Audit")
+    if not historical:
+        scope = "process" if process else "product"
+        required = list(contract["process_required"]) if process else ["Change scope", "CI Success"]
+        if process and "security" in domains:
+            required.append("Security Audit")
     successful = {j.get("name") for j in jobs if j.get("conclusion") == "success"}
-    return dict(result, scope="process" if process else "product", scope_basis="validated-workflow-domains",
+    return dict(result, scope=scope,
+                scope_basis="historical-paths" if historical else "validated-workflow-domains",
                 required=required, missing_required=[name for name in required if name not in successful],
-                heavy_started=sum(1 for j in jobs if j.get("started_at") and j.get("conclusion") != "skipped"
+                heavy_started=sum(1 for j in flow._dedup_run_jobs(jobs) if j.get("started_at") and j.get("conclusion") != "skipped"
                                   and routing_job_group(j.get("name") or "") in contract["heavy_jobs"]))
 
 
@@ -643,6 +718,14 @@ def collect_routing(fetch, old, now):
             not all(map(push_sha, (w, v["selector"], v["gate"]))) or v["mode"] not in ("legacy-process", "component")
             for w, v in contract["versions"].items()):
         raise ValueError("Invalid routing contract")
+    for workflow, rule in contract["historical"].items():
+        classifiers = rule.get("classifiers", {})
+        if (rule["mode"] not in ("shell-basic", "shell-scoped", "python")
+                or (rule["mode"] == "python") != bool(classifiers)
+                or workflow in contract["versions"]
+                or not all(push_sha(v) for v in [workflow, rule["shell"], *classifiers,
+                                                 *(rule[k] for k in ("gate", "intent") if k in rule)])):
+            raise ValueError("Invalid historical routing contract")
     contract_id = hashlib.sha256(json.dumps(contract, sort_keys=True).encode()).hexdigest()
     try:
         events, event_full = inventory(fetch, "events", limit=3)
@@ -672,7 +755,7 @@ def collect_routing(fetch, old, now):
         before = pushes.get(sha, {}).get("before") or saved
         same = (same_run and cached.get("contract") == contract_id and before == saved
                 and run.get("status") == cached.get("status"))
-        if (same and push_sha(before) and cached.get("complete") and cached.get("scope_basis") == "validated-workflow-domains"
+        if (same and push_sha(before) and cached.get("complete") and cached.get("scope_basis") in ("validated-workflow-domains", "historical-paths")
                 and "Other" not in cached.get("jobs", {})):
             records[str(rid)] = cached
             continue

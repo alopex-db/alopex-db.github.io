@@ -167,3 +167,13 @@ test("daily main runs distinguish missing evidence, observed zero and overlappin
   assert.equal(days.at(-1).process, 1);
   assert.equal(days.at(-1).product, 1);
 });
+
+test("verified historical routes keep production separate from product and process", () => {
+  const created = "2026-12-16";
+  const row = { created, scope_basis: "historical-paths", complete: true, scope: "process",
+    before_source: "scope_log", before: "a".repeat(40), sha: "b".repeat(40), shell_blob: "c".repeat(40),
+    changed_files: 8, heavy_started: 0, missing_required: [] };
+  const [d] = core.routingDays([row, { ...row, scope: "historical" }, { ...row, scope: "product" },
+    { ...row, changed_files: 300 }, { ...row, before_source: null }], created, created);
+  assert.deepEqual([d.n, d.historical, d.product, d.unknown], [1, 1, 0, 3]);
+});
