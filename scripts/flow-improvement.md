@@ -14,6 +14,20 @@ Select a point to inspect the sample count, daily change and acceleration.
 Missing inventories create gaps. The median and nearest-rank P90 share a
 chart for merge time and runner wait.
 
+### Dashboard and detail views
+
+Keep the overview focused on charts. Use one shared legend for repeated
+series and combine category counts with their color keys. Keep the full
+selected-day breakdown available to assistive technology. Use the info
+controls for sample sizes and definitions. Date controls support touch and
+keyboard input.
+
+Follow the [detail-view decision](https://github.com/alopex-db/alopex-db.github.io/issues/23#issuecomment-7825208188).
+A plotted value opens its filtered records. A heading arrow opens the broader
+period. Lists, retry breakdowns, search and pagination belong in those views.
+Keep the intervention dialog tied to its selected marker. The Chrome test
+checks the rendered dashboard for tables, lists and inline disclosures.
+
 ### Preview acceptance record for [#23](https://github.com/alopex-db/alopex-db.github.io/issues/23)
 
 Chrome on 2026-12-18 used the public v1 fallback. The final PR, CI and routing
@@ -29,7 +43,7 @@ covered widths of 1280, 390 and 320 CSS pixels.
 | Which work changed? | The version breakdown showed 115 PRs without a version or linked issue and 3 with unversioned linked issues out of 123. The intervention marker for #966 showed 55 product PR runs and 29 candidate integration runs before the change group. The follow-up window starts December 18 and had no complete day. |
 | Were required checks maintained? | The live inventory matched [archived evidence](https://github.com/alopex-db/alopex-db.github.io/tree/84e4e4a9deaa6522c31851abf343043118f77305/live/v1) by run, attempt, creation time and push SHAs. Among 24 runs, 9 followed the process route and 14 the historical production route. Run 49018540976 has an unverified diff. No process run started product checks or lacked a required success. |
 | Where should CI investigation start? | The two windows have 8/43 and 29/213 final failures. The latest 19/29 have only final-check failures recorded. Select that group for the 19 run links. The other 10 split across Change scope (3), Test Suite (3), v0.8 Implementation Surface Contract (3) and coverage (1). Six previous failures span multiple groups without a recorded classification version. The final-check-only share rose by 4.3 percentage points using unrounded rates. This measures recorded outcomes and does not identify the underlying fault. |
-| Did retries or cancellations affect the counts? | Expand the job records. The 52 final-check failures across 42 gate-only runs ended in 22 successes, 19 failures and 1 cancellation. All nine runs with a Clippy failure ended in cancellation. Job counts cannot rank causes. |
+| Did retries or cancellations affect the counts? | Use the arrow beside the CI breakdown title to open the seven-day job records. The 52 final-check failures across 42 gate-only runs ended in 22 successes, 19 failures and 1 cancellation. All nine runs with a Clippy failure ended in cancellation. Job counts cannot rank causes. |
 | Is review or release blocked? | Review requests, drafts and #915 release evidence have separate states. Neither an unrequested review nor a missing gate record establishes a delay. |
 | Can the product and resource targets be judged? | The latest 20 product PR runs had 10 first successes with timing evidence. #232 remains pending. Cache and owner capacity are separate from execution time. The #236 counts measure packages, exceptions and duplicate-version families separately. No result was inferred for #233–235. |
 

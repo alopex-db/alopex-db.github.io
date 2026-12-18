@@ -50,6 +50,13 @@
   }
   function note(heading, text, label) { window.FlowNotes.add(heading, text, label || tr("Details", "補足")); }
   function detail(view, params, label) { return window.FlowDetails.action(view, params, label); }
+  function drill(heading, view, params, label) {
+    const link = detail(view, params, "↗");
+    link.classList.add("flow-drill");
+    link.title = label;
+    link.setAttribute("aria-label", label);
+    heading.append(link);
+  }
   function events() { return streams.interventions?.data?.events || []; }
   const metrics = {
     merge: () => tr("PR creation to merge", "PR 作成からマージまで"),
@@ -227,13 +234,10 @@
       tr("No eligible samples", "対象なし")));
     if (!last.complete && last.value !== null) head.append(el("small", tr("Partial", "一部観測"), "flow-live-partial-label"));
     if (last.upper !== null) head.append(el("span", "P90 " + fmt(last.upper, units[kind]), "flow-outcome-p90"));
-    if (last.n !== null) head.append(el("small", "n=" + (result.prior.n !== null ?
-      result.prior.n + " → " : "") + last.n));
-    if (!last.complete && last.eligible !== null) head.append(el("small", (last.covered ?? "—") + "/" + last.eligible +
-      " " + tr("runs", kind === "merge" ? "PR" : "実行")));
-    if (change !== null && result.prior.value !== null) {
-      head.append(el("small", fmt(result.prior.value, units[kind]) + " → " + fmt(last.value, units[kind]), "flow-live-baseline"));
-    }
+    const stats = [result.prior, last].map(x =>
+      fmt(x.value, units[kind]) + " · n=" + (x.n ?? "—") +
+      (x.eligible == null || x.complete ? "" : " · " + x.covered + "/" + x.eligible + tr(" covered", " 取得")));
+    note(card.firstElementChild, stats.join(" → "), tr("Values and sample sizes", "比較値と標本数"));
     card.append(head);
     if (!rows.some(r => r.value !== null)) {
       if (kind === "wait" && waitOS !== "all") {
@@ -373,21 +377,6 @@
       if (e.key === "Escape") { crosshair.setAttribute("d", ""); inspect.hidden = true; return; }
       inspectAt(e.key === "Home" ? 0 : e.key === "End" ? rows.length - 1 : selected + (e.key === "ArrowLeft" ? -1 : 1));
     });
-    const legend = el("div", undefined, "flow-live-legend");
-    const pooled = kind === "merge" || kind === "wait";
-    legend.append(el("span", pooled ?
-      (period === "daily" ? tr("Daily median", "日次中央値") : tr("7-day median", "7日中央値")) :
-      (period === "daily" ? tr("Daily value", "日次値") : tr("7-day value", "7日集計")), "flow-live-key-main"));
-    if (pooled) legend.append(el("span", "P90", "flow-live-key-upper"));
-    if (hasDelta) legend.append(el("span", period === "daily" ? tr("Daily change", "日次改善幅") :
-      tr("Daily change of 7-day value", "7日値の日次改善幅"), "flow-live-key-delta"));
-    if (hasAccel) legend.append(el("span", tr("Change in daily improvement", "改善幅の前日差"), "flow-live-key-accel"));
-    if (rows.some(r => !r.complete && r.value !== null)) legend.append(el("span", tr("Partial", "一部観測"), "flow-live-key-partial"));
-    card.append(legend);
-    if (markers.size) {
-      const markerKey = el("span", tr("PR count · select to compare", "丸数字は施策 PR 数・選択して比較"));
-      markerKey.className = "flow-live-key-marker"; legend.append(markerKey);
-    }
     if (kind === "effort" && effortScope === "all") card.append(effortComposition(today));
     if (kind === "failure") {
       const counts = core.outcomeCounts(context.runs, core.day(today, period === "daily" ? -1 : -7), core.day(today, -1));
@@ -557,7 +546,12 @@
     const spread = Math.max(1, ...["total", ...keys].map(k => Math.abs(delta(k))));
     const grid = el("div", undefined, "flow-failure-grid");
     const dates = w => w.start.slice(5).replace("-", "/") + "–" + w.end.slice(5).replace("-", "/");
-    grid.append(el("span", tr("Failed jobs", "失敗の記録")), ...weeks.map(w => el("span", dates(w))));
+    const toggle = button(tr("Counts", "件数"), () => {
+      const showing = grid.classList.toggle("show-counts");
+      toggle.textContent = showing ? tr("Rates", "割合") : tr("Counts", "件数");
+    });
+    toggle.dataset.liveFocus = "failure-unit";
+    grid.append(toggle, ...weeks.map(w => el("span", dates(w))));
     if (comparable) {
       grid.classList.add("with-change"); grid.append(el("span", tr("Δ pp", "差 pt")));
     }
@@ -571,7 +565,7 @@
         const cell = n ? detail("failures", { bucket: key, from: w.start, to: w.end }, label) : el("span", label);
         cell.className = "flow-failure-cell";
         const fraction = w.n == null ? tr("Partial", "取得不足") : n + "/" + w.n;
-        cell.append(el("small", fraction));
+        cell.replaceChildren(el("span", label), el("small", fraction));
         cell.setAttribute("aria-label", [name, dates(w), label, fraction].join(" · "));
         const bar = el("i"); bar.style.width = (100 * (pct || 0) / max) + "%";
         cell.append(bar); grid.append(cell);
@@ -585,44 +579,8 @@
       }
     }
     sec.append(grid);
-    // Keep retry evidence separate from the mutually exclusive final failures above.
-    const runs = Object.values(context.runs).filter(r => r.status === "completed" &&
-      r.created && dateLabel(r.created) >= current.start && dateLabel(r.created) <= current.end);
-    const covered = runs.filter(r => r.facts?.failed_groups).length;
-    const evidence = new Map();
-    for (const r of runs) {
-      const failed = core.finalFailureBucket(r);
-      for (const [group, n] of Object.entries(core.failureGroups(r))) {
-        if (!evidence.has(group)) evidence.set(group, { jobs: 0, outcomes: new Map() });
-        const row = evidence.get(group), state = failed ? "failure" : r.conclusion || "unknown";
-        row.jobs += n;
-        row.outcomes.set(state, (row.outcomes.get(state) || 0) + 1);
-      }
-    }
-    const extra = el("details", undefined, "flow-failure-evidence");
-    extra.dataset.liveKey = "failed-jobs";
-    extra.append(el("summary", tr("Job failures · last 7 days", "再試行を含む失敗記録（7日）")));
-    extra.append(el("p", tr("Including retries. A run can appear in several groups. Runs with job data ",
-      "再試行を含む。複数の分類に同じ実行が含まれる場合があります。ジョブ取得済み ") +
-      covered + "/" + (context.complete.runs && context.through.runs?.slice(0, 10) >= today ? runs.length : "—")));
-    const states = { success: [tr("Final success", "最終成功"), "#309878"],
-      failure: [tr("Final failure", "最終失敗"), "#d06b77"], cancelled: [tr("Cancelled", "取消"), "#c78135"] };
-    for (const [group, row] of [...evidence].sort((a, b) => b[1].jobs - a[1].jobs)) {
-      if (!named(group)) continue;
-      const line = el("div", undefined, "flow-live-failure-row");
-      const link = detail("failures", { group, from: current.start, to: current.end }, window.FlowDetails.failureLabel(group));
-      const total = [...row.outcomes.values()].reduce((sum, n) => sum + n, 0);
-      const order = [...new Set([...Object.keys(states), ...row.outcomes.keys()])];
-      line.append(link, el("small", row.jobs + tr(" failed jobs · ", " ジョブ失敗 · ") + total + tr(" runs", " 実行")),
-        distribution(order.map(state =>
-          [states[state]?.[0] || state, row.outcomes.get(state) || 0, states[state]?.[1] || "#78929c"]), total));
-      extra.append(line);
-    }
-    if (evidence.size) {
-      extra.append(detail("failures", { from: current.start, to: current.end }, tr("All job records", "全ジョブの失敗記録")));
-      sec.append(extra);
-    }
-    else if (covered < runs.length) sec.append(el("small", tr("Job records incomplete", "ジョブ記録の取得不足")));
+    drill(sec.firstElementChild, "failures", { from: current.start, to: current.end },
+      tr("Job failures including retries", "再試行を含む失敗記録"));
     return sec;
   }
   function quality(today) {
@@ -632,7 +590,7 @@
     const card = el("article", undefined, "flow-live-mini");
     card.append(el("h3", tr("Latest 20 product PR runs · first-attempt success time", "製品 PR 直近20実行・初回成功までの時間")),
       el("strong", fmt(target.median, "min") + " · P90 " + fmt(target.p90, "min")),
-      el("small", " / 25, 35 min · " + (target.verified ?
+      el("small", " · " + (target.verified ?
         (target.median <= 25 && target.p90 <= 35 ? tr("Within target", "目標内") : tr("Above target", "目標超過")) :
         tr("Unverified", "判定保留")) + " · " + target.success + "/" + target.n));
     const days = Array.from({ length: 30 }, (_, i) => core.day(today, i - 30));
@@ -743,7 +701,7 @@
       missing: process.filter(r => (r.missing_required || []).length > 0).length,
       unknown: rows.filter(r => core.routeCategory(r) === "unknown").length };
   }
-  function routingChart(days, inventoryComplete) {
+  function routingChart(days, inventoryComplete, range) {
     const chart = el("div", undefined, "flow-route-days");
     const markers = new Map();
     markerGroups("routing").forEach(group => {
@@ -846,8 +804,28 @@
     }
     function band(series, peak, thin = false) {
       const legend = el("div", undefined, "flow-route-legend");
-      series.forEach(key => legend.append(el("span", thin ? missing : labels[key], "flow-route-" + key)));
-      legend.append(el("span", "0–" + peak + tr(" runs", " 実行")));
+      const process = days.reduce((sum, d) => sum + d.n, 0);
+      for (const key of series) {
+        const n = days.reduce((sum, d) => sum + d[key], 0);
+        const params = thin ? { group: "missing" } : key === "process" && !active.includes("heavy") ?
+          { dimension: "domain", condition: "process" } : { state: key };
+        const name = thin ? tr("Required success unconfirmed", "必須成功未確認") :
+          key === "process" ? tr("Process · no product checks", "工程・製品検証なし") :
+          key === "heavy" ? tr("Process · product checks", "工程・製品検証あり") : labels[key];
+        const value = thin || key === "heavy" ? (process ? n + "/" + process : "—") : n;
+        const item = n ? detail("routing", { ...range, ...params }, name + " " + value) :
+          el("span", name + " " + value);
+        item.classList.add("flow-route-" + key);
+        legend.append(item);
+      }
+      if (!thin && active.includes("heavy") && active.includes("process"))
+        legend.append(detail("routing", { ...range, dimension: "domain", condition: "process" },
+          tr("All process runs", "工程計") + " " + process));
+      if (thin && !days.some(d => d.missing)) {
+        chart.append(legend);
+        return;
+      }
+      legend.append(el("span", "0–" + peak, "flow-route-scale"));
       const strip = el("div", undefined, "flow-route-strip");
       if (thin) strip.classList.add("flow-route-thin");
       strip.setAttribute("aria-hidden", "true");
@@ -890,7 +868,7 @@
     return chart;
   }
   function routingPanel(today) {
-    const sec = section("routing-impact", tr("Main push CI runs · 30 days", "main の CI（30日）"));
+    const sec = section("routing-impact", tr("Main CI · 30 days", "main CI · 30日"));
     sec.classList.add("flow-live-routing");
     const data = streams.routing?.data;
     if (!data?.runs || !data.through) {
@@ -905,24 +883,9 @@
     const runs = Object.values(data.runs).filter(r => r.created && dateLabel(r.created) >= range.from &&
       dateLabel(r.created) <= range.to);
     const days = core.routingDays(runs, range.from, range.to);
-    const count = key => days.reduce((sum, d) => sum + d[key], 0);
-    const heavy = count("heavy"), process = count("n");
-    const summary = el("div", undefined, "flow-route-summary");
-    function metric(label, n, params, ratio = false) {
-      const text = label + " " + (ratio ? (process ? n + "/" + process : "—") : n);
-      summary.append(n ? detail("routing", { ...range, ...params }, text) : el("span", text));
-    }
-    metric(tr("Verified process runs", "検証済みの工程実行"), process, { dimension: "domain", condition: "process" });
-    metric(tr("Product checks started", "製品向けジョブ起動"), heavy, { state: "heavy" }, true);
-    metric(tr("Required success unconfirmed", "必須検証の成功未確認"), count("missing"), { group: "missing" }, true);
-    if (count("historical")) metric(tr("Legacy production route", "旧版の製品向け検証経路"),
-      count("historical"), { state: "historical" });
-    if (count("product")) metric(tr("Product changes", "製品変更"), count("product"), { state: "product" });
-    if (count("unknown")) metric(tr("Unverified", "未検証"), count("unknown"), { state: "unknown" });
-    sec.append(summary);
-    sec.append(routingChart(days, data.complete && dateLabel(data.through) >= today));
+    sec.append(routingChart(days, data.complete && dateLabel(data.through) >= today, range));
     if (!data.complete || dateLabel(data.through) < today) sec.append(el("small", tr("Push inventory incomplete", "main 更新の取得不足")));
-    sec.append(detail("routing", { ...range, to: today }, tr("CI runs including today", "本日を含む CI 実行一覧")));
+    drill(sec.firstElementChild, "routing", { ...range, to: today }, tr("All runs", "実行一覧"));
     return sec;
   }
   function additional(today) {
@@ -955,7 +918,7 @@
       if (daily.some(r => core.valid(r.review)))
         stages.append(spark(daily, "review", "h", tr("Daily median · ready to first human review", "ready から初回の人手レビューの日別中央値")));
       stage.append(stages);
-      stage.append(detail("prs", { stage: "ready", from: core.day(today, -30), to: core.day(today, -1) }, tr("PR details", "PR の詳細")));
+      drill(stage.firstElementChild, "prs", { stage: "ready", from: core.day(today, -30), to: core.day(today, -1) }, tr("PR details", "PR の詳細"));
       sec.append(stage);
     } else pending.push(tr("Ready events", "ready イベント"));
     const deps = streams.dependencies?.data?.history || [];
@@ -1083,7 +1046,7 @@
     const view = window.FlowDetails.selected();
     if (view) {
       status.hidden = true; host.insertBefore(status, empty);
-      body.append(window.FlowDetails.render(view, context, streams, failures, intervals));
+      body.append(window.FlowDetails.render(view, context, streams, failures, intervals, distribution));
       active = true; fallback.hidden = true; host.hidden = false; updateStatus(); return;
     }
     status.hidden = false;
@@ -1119,7 +1082,14 @@
       const card = drawMetric(kind, today);
       if (card) grid.append(card); else missing.push(metrics[kind]());
     });
-    top.append(grid);
+    const key = el("div", undefined, "flow-live-legend flow-shared-key");
+    if (grid.querySelector(".flow-live-positive, .flow-live-negative"))
+      key.append(el("span", tr("Δ daily change", "Δ 日次改善幅"), "flow-live-key-delta"));
+    if (grid.querySelector(".flow-live-accel"))
+      key.append(el("span", tr("Δ² change in Δ", "Δ² 改善幅の変化"), "flow-live-key-accel"));
+    if (grid.querySelector(".flow-live-marker"))
+      key.append(el("span", tr("Change PRs", "施策 PR"), "flow-live-key-marker"));
+    top.append(key, grid);
     if (missing.length) top.append(el("small", tr("No observations", "未計測") + " · " + missing.join(" / ")));
     body.append(top);
     const filtered = templates.filtered.cloneNode(true); body.append(filtered);

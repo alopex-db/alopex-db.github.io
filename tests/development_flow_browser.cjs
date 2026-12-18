@@ -102,19 +102,26 @@ async function verify(browser, origin, viewport) {
     assert.equal(await page.locator("#cohort-comparison").count(), 1);
     assert.equal(await live.locator(".flow-live-card").nth(1).locator(".flow-live-marker").count(), 2,
       "adjacent intervention markers are grouped");
-    assert.equal(await live.locator("details p a").count(), 0, "no inline evidence lists");
+    assert.equal(await live.locator(".flow-live-body :is(table, ul, ol, .flow-live-failure-row, .flow-failure-evidence, details:not(.flow-live-filters, .flow-live-status))").count(),
+      0, "keep record lists and disclosures off the dashboard");
     assert.equal(await live.locator("#routing-impact .flow-live-marker").count(), 0);
-    assert.match(await live.locator("#routing-impact").innerText(), /Product checks started.*1\/2/);
+    assert.match(await live.locator("#routing-impact").innerText(), /Process · product checks 1\/2/);
     const chart = live.locator(".flow-route-days");
     assert.equal(await live.locator("#routing-impact .flow-live-distribution").count(), 0);
     const strips = chart.locator(".flow-route-strip");
     assert.equal(await strips.count(), 2);
     assert.equal(await chart.locator(".flow-route-strip > span").count(), 60);
     const legend = chart.locator(".flow-route-legend").first();
-    assert.deepEqual(await legend.locator("span").allTextContents(), [
-      "Process · product jobs started", "Process · no product jobs started", "Product changes",
-      "Legacy production route", "Unverified", "0–3 runs"
+    assert.deepEqual(await legend.locator("a").allTextContents(), [
+      "Process · product checks 1/2", "Process · no product checks 1", "Product changes 1",
+      "Legacy production route 1", "Unverified 1", "All process runs 2"
     ]);
+    assert.equal(await live.locator(".flow-route-summary").count(), 0);
+    assert.equal(await live.locator(".flow-shared-key").count(), 1);
+    const stats = live.locator(".flow-live-card .flow-note-button").first();
+    await stats.focus();
+    assert.match(await live.locator(".flow-live-card [role=tooltip]:visible").innerText(), /n=7.*n=7/);
+    await page.keyboard.press("Escape");
     const colors = await strips.first().locator("span > span").evaluateAll(bars =>
       bars.map(bar => getComputedStyle(bar).backgroundColor));
     assert.equal(new Set(colors).size, 5);
@@ -177,14 +184,18 @@ async function verify(browser, origin, viewport) {
     const failurePanel = live.locator("#recent-ci-failures");
     assert.match(await failurePanel.innerText(), /All failures/);
     assert.equal(await failurePanel.locator(".flow-failure-delta.up").last().innerText(), "+16.7");
-    assert.match(await failurePanel.locator(".flow-failure-grid").innerText(), /1\/6/);
+    const cells = failurePanel.locator(".flow-failure-grid");
+    assert.doesNotMatch(await cells.innerText(), /1\/6/);
+    const units = cells.getByRole("button");
+    if (viewport.width < 700) await units.tap(); else await units.press("Enter");
+    assert.match(await cells.innerText(), /1\/6/);
+    await units.click();
     await failurePanel.locator("a[href*='bucket=gateOnly']").click();
     await page.locator(".flow-details-table tbody tr").first().waitFor();
     assert.equal(await page.locator(".flow-details-table tbody tr").count(), 1);
     assert.match(await page.locator(".flow-details-table tbody").innerText(), /run 2.*failure.*× 2/);
     await page.getByRole("link", { name: "← Dashboard" }).click();
-    await failurePanel.locator("summary").click();
-    assert.match(await failurePanel.innerText(), /Clippy/);
+    assert.equal(await failurePanel.locator("details, .flow-live-failure-row").count(), 0);
     assert.doesNotMatch(await failurePanel.innerText(), /Legacy classification pending|Unmapped job|Other/);
     const outcomes = live.locator(".flow-live-card").last();
     assert.match(await outcomes.innerText(), /Cancelled 1/);
@@ -201,11 +212,12 @@ async function verify(browser, origin, viewport) {
     await page.locator(".flow-details-table tbody tr").first().waitFor();
     assert.match(await page.locator(".flow-details-table tbody").innerText(), /shell-basic.*Required Change scope, CI Success/);
     await page.getByRole("link", { name: "← Dashboard" }).click();
-    await live.locator(".flow-failure-evidence summary").click();
-    await live.getByText("All job records").click();
+    await failurePanel.locator(".flow-drill").click();
+    await live.locator(".flow-details-view .flow-failure-evidence").waitFor();
+    assert.match(await live.locator(".flow-failure-evidence").innerText(), /Clippy/);
     await page.getByText("Custom <check> × 2", { exact: false }).first().waitFor();
     await page.getByRole("link", { name: "← Dashboard" }).click();
-    await live.locator(".flow-failure-evidence summary").click();
+    await failurePanel.locator(".flow-drill").click();
     await live.locator("a[href*='group=gateOnly']").click();
     await page.locator(".flow-details-table tbody tr").first().waitFor();
     assert.equal(await page.locator(".flow-details-table tbody tr").count(), 1);
@@ -219,7 +231,7 @@ async function verify(browser, origin, viewport) {
     assert.equal(await live.locator("#routing-impact [role=tooltip]:visible").count(), 1);
     await page.keyboard.press("Escape");
     assert.equal(await live.locator("#routing-impact [role=tooltip]:visible").count(), 0);
-    const plot = live.locator(".flow-live-card svg").first();
+    const plot = live.locator(".flow-live-card svg[data-live-focus]").first();
     await plot.focus(); await page.keyboard.press("ArrowLeft");
     assert.equal(await live.locator(".flow-live-inspect:visible").count(), 1);
     const review = live.locator("#next-release-work a[href*='view=reviews'][href*='state=unrequested']").first();

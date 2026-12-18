@@ -34,7 +34,32 @@
   function selected() {
     const v = new URL(location.href).searchParams.get("view"); return views.includes(v) ? v : null;
   }
-  function render(view, context, streams, failures = {}, intervals = {}) {
+  function jobSummary(rows, from, to, distribution) {
+    const evidence = new Map();
+    for (const r of rows) {
+      const { group, jobs: n, outcome: state } = r;
+      if (!evidence.has(group)) evidence.set(group, { jobs: 0, outcomes: new Map() });
+      const row = evidence.get(group);
+      row.jobs += n;
+      row.outcomes.set(state, (row.outcomes.get(state) || 0) + 1);
+    }
+    const extra = el("div", undefined, "flow-failure-evidence");
+    const states = { success: [tr("Final success", "最終成功"), "#309878"],
+      failure: [tr("Final failure", "最終失敗"), "#d06b77"], cancelled: [tr("Cancelled", "取消"), "#c78135"] };
+    for (const [group, row] of [...evidence].sort((a, b) => b[1].jobs - a[1].jobs)) {
+      if (["legacyGroup", "missingName", "unmappedJob", "Other"].includes(group)) continue;
+      const line = el("div", undefined, "flow-live-failure-row");
+      const link = action("failures", { group, from, to }, failureLabel(group));
+      const total = [...row.outcomes.values()].reduce((sum, n) => sum + n, 0);
+      const order = [...new Set([...Object.keys(states), ...row.outcomes.keys()])];
+      line.append(link, el("small", row.jobs + tr(" failed jobs · ", " ジョブ失敗 · ") + total + tr(" runs", " 実行")),
+        distribution(order.map(state =>
+          [states[state]?.[0] || state, row.outcomes.get(state) || 0, states[state]?.[1] || "#78929c"]), total));
+      extra.append(line);
+    }
+    return extra;
+  }
+  function render(view, context, streams, failures = {}, intervals = {}, distribution) {
     const params = new URL(location.href).searchParams, get = k => params.get(k) || "";
     const titles = { reviews: tr("PR review states", "PR レビュー状態"), routing: tr("Main CI runs", "main の CI 実行"),
       failures: tr("Failed CI jobs", "CI 失敗ジョブ"), prs: tr("Pull requests", "プルリクエスト"),
@@ -125,7 +150,9 @@
             tr("Original names not recorded", "元のジョブ名は未記録"));
         }
         title += " · " + tr("Final result", "最終結果") + " " + (r.conclusion || "—");
-        add(r.id, r.created, g, r.version, title, "actions/runs/" + Number(r.id), { group: g });
+        add(r.id, r.created, g, r.version, title, "actions/runs/" + Number(r.id), {
+          group: g, jobs: n, outcome: window.FlowLiveCore.finalFailureBucket(r) ? "failure" : r.conclusion || "unknown"
+        });
       });
     });
     if (view === "prs") Object.values(context.prs).forEach(p => {
@@ -226,6 +253,8 @@
     ["", ...values].forEach(v => { const o = el("option", v ? display(v) : tr("All", "すべて")); o.value = v; filter.append(o); });
     filter.value = values.includes(get("state")) ? get("state") : "";
     search.value = get("q"); controls.append(search, filter); root.append(controls);
+    const summary = view === "failures" && !get("bucket") && !get("group") && distribution ? el("div") : null;
+    if (summary) root.append(summary);
     const table = el("table", undefined, "flow-details-table"), head = el("thead"), hr = el("tr");
     const columns = view === "sources" ?
       [tr("Last attempt", "最終試行"), tr("Source", "取得元"), tr("Result", "結果"), tr("Last complete", "最終全件取得")] :
@@ -246,6 +275,7 @@
       const q = search.value.trim().toLowerCase(), matches = rows.filter(r =>
         (!filter.value || r.state === filter.value) && (!q || [r.id, r.date, r.state, r.version, r.title].join(" ").toLowerCase().includes(q)));
       const pages = Math.max(1, Math.ceil(matches.length / 25)); page = Math.min(page, pages - 1);
+      if (summary) summary.replaceChildren(jobSummary(matches, from, to, distribution));
       body.replaceChildren();
       matches.slice(page * 25, page * 25 + 25).forEach(r => {
         const row = el("tr"), item = el("td"), a = el("a", (view === "dependencies" || view === "sources" ? "" :
