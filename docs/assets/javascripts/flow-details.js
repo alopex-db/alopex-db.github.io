@@ -162,7 +162,8 @@
           view === "prs" || view === "reviews" || view === "issues" ? "#" : "run ") + r.id);
         a.href = view === "sources" ? "https://github.com/" + r.path : repo + r.path;
         item.append(a); if (r.title) item.append(" · " + r.title);
-        row.append(el("td", r.date || "—"), item, el("td", display(r.state) || "—"), el("td", r.version || "—")); body.append(row);
+        const version = r.version === "unknown" ? "—" : r.version === "conflict" ? tr("Conflicting versions", "版競合") : r.version;
+        row.append(el("td", r.date || "—"), item, el("td", display(r.state) || "—"), el("td", version || "—")); body.append(row);
       });
       count.textContent = matches.length ? (page + 1) + " / " + pages + " · " + matches.length : "0";
       prev.disabled = page === 0; next.disabled = page >= pages - 1;

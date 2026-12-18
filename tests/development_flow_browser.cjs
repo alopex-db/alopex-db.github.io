@@ -40,7 +40,9 @@ async function verify(browser, origin, viewport) {
     routing: { runs: { 1: { id: 1, created: day(-2) + "T00:00:00Z", scope: "process", complete: true,
       scope_basis: "validated-workflow-domains", heavy_started: 2, missing_required: [] } }, complete: true,
       through: new Date().toISOString() },
-    interventions: { events: [] }, dependencies: { history: [] }, resources: { history: [], artifact_complete: true, by_run: {} },
+    interventions: { events: [4, 3, 2, 1].map((n, i) => ({ number: 900 + i, title: "Change " + i,
+      merged: day(-n) + "T00:00:00Z", targets: ["effort"], target_issues: [900 + i] })) },
+    dependencies: { history: [] }, resources: { history: [], artifact_complete: true, by_run: {} },
     local: { records: [] }, owners: { runs: {} }, lifecycle: { prs: {}, issues: {}, complete: true }
   };
   let unavailable = new Set();
@@ -66,6 +68,9 @@ async function verify(browser, origin, viewport) {
     fs.mkdirSync("flow-preview", { recursive: true });
     await page.screenshot({ path: "flow-preview/" + (viewport.width > 700 ? "desktop" : "mobile") + ".png", fullPage: true });
     assert.equal(await page.locator("#flow-static:visible, .flow-live-archive, .flow-history").count(), 0);
+    assert.equal(await page.locator("#cohort-comparison").count(), 1);
+    assert.equal(await live.locator(".flow-live-card").nth(1).locator(".flow-live-marker").count(), 2,
+      "adjacent intervention markers are grouped");
     assert.equal(await live.locator("details p a").count(), 0, "no inline evidence lists");
     const note = live.locator("#routing-impact .flow-note-button");
     await note.focus();

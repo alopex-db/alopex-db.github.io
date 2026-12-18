@@ -62,6 +62,16 @@
     return core.interventionGroups(events()).map(g => ({ ...g,
       events: g.events.filter(e => (e.targets || []).includes(kind)) })).filter(g => g.events.length);
   }
+  function markerClusters(markers, position) {
+    const clusters = [];
+    [...markers.entries()].sort((a, b) => a[0] - b[0]).forEach(([i, groups]) => {
+      const last = clusters.at(-1);
+      if (last && position(i) - position(last.first) < 20) {
+        last.indices.push(i); last.groups.push(...groups);
+      } else clusters.push({ first: i, indices: [i], groups: [...groups] });
+    });
+    return clusters;
+  }
   function openGroups(groups, kind, date) {
     const open = g => showDialog(g.events[0], kind, g.events);
     if (groups.length === 1) { open(groups[0]); return; }
@@ -284,16 +294,17 @@
       const i = rows.findIndex(row => row.date === dateLabel(g.last));
       if (i >= 0) { if (!markers.has(i)) markers.set(i, []); markers.get(i).push(g); }
     });
-    markers.forEach((groups, i) => {
+    markerClusters(markers, x).forEach(({ first: i, indices, groups }) => {
       const items = groups.flatMap(g => g.events);
       const g = svg("g", { role: "button", tabindex: "0", class: "flow-live-marker" +
         (items.every(e => e.target_basis === "candidate") ? " flow-live-candidate" : ""),
         "data-live-focus": "marker-" + kind + "-" + items.map(e => e.number).join("-"),
         "aria-label": items.map(e => "#" + e.number + " " + e.title).join(", ") });
-      g.append(svg("path", { d: "M" + x(i) + " 25 V124", class: "flow-event-line" }),
-        svg("circle", { cx: x(i), cy: 15, r: 8 }),
+      indices.forEach(j => g.append(svg("path", { d: "M" + x(j) + " 25 V124", class: "flow-event-line" })));
+      g.append(svg("circle", { cx: x(i), cy: 15, r: 8 }),
         svg("text", { x: x(i), y: 18, "text-anchor": "middle" }, String(items.length)));
-      const open = () => openGroups(groups, kind, rows[i].date);
+      const open = () => openGroups(groups, kind, rows[i].date +
+        (indices.length > 1 ? " – " + rows[indices.at(-1)].date : ""));
       g.addEventListener("click", open);
       g.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); open(); } });
       s.append(g);
@@ -451,7 +462,10 @@
     (context.gates || []).forEach(g => {
       const b = el("article", undefined, "flow-live-mini"), h = el("h3", "v" + g.version + " · ");
       h.append(link("issues/" + Number(g.tracker), "#" + g.tracker)); b.append(h);
-      if (!g.verified) b.append(el("p", tr("Gate evidence requires review", "公開条件の根拠を再確認")));
+      if (!g.verified) {
+        note(h, tr("Gate evidence requires review", "公開条件の根拠を再確認"));
+        b.append(el("span", "—", "flow-live-inline-stat"));
+      }
       else {
         const groups = { open: [], closed: [], unknown: [] };
         (g.required || []).forEach(n => (groups[context.issues[n]?.state] || groups.unknown).push(n));
@@ -549,7 +563,7 @@
       el("span", tr("Partial", "一部観測"), "flow-live-key-partial"));
     card.append(key);
     card.append(el("p", tr("Job time / run", "実行あたりのジョブ時間") + " · " + fmt(target.cost, "min") +
-      " · n=" + target.cost_n), link("issues/232", "#232"));
+      " · n=" + target.cost_n));
     const local = streams.local?.data?.records || [];
     const pairs = local.filter(r => r.kind === "ci-pair").sort((a, b) => b.recorded_at.localeCompare(a.recorded_at));
     const pair = pairs.find(p => {
@@ -572,13 +586,14 @@
           svg("text", { x: 329, y: y + 15, "text-anchor": "end" }, fmt(v, "min")));
       });
       if (a > 0) plot.append(svg("path", { d: "M" + x(a * .7) + " 8 V60", class: "flow-live-target" }));
-      card.append(plot, el("strong", signed(a > 0 ? 100 * (a - b) / a : null, "%")),
+      const pairHeading = el("h3", tr("Matched CI runs", "対応する CI 実行") + " · ");
+      pairHeading.append(link("issues/232", "#232"));
+      card.append(pairHeading, plot, el("strong", signed(a > 0 ? 100 * (a - b) / a : null, "%")),
         el("small", tr(" reduction · target ≥30%", " 削減 · 目標 30% 以上")));
       card.append(detail("pair", {}, tr("Run details", "実行の詳細")));
     } else {
       note(card.querySelector("h3"), tr("Matched configuration runs pending · target ≥30% reduction",
         "構成を対応させた実行は未計測 · 削減目標 30% 以上"));
-      card.append(" ", el("span", "—", "flow-live-inline-stat"));
     }
     if (target.median !== null) sec.append(card);
     else note(sec.firstElementChild, tr("Product PR CI timings are unavailable.", "製品 PR の CI 時間は未計測です。"));
@@ -673,7 +688,7 @@
       const i = days.indexOf(dateLabel(g.last));
       if (i >= 0) { if (!markers.has(i)) markers.set(i, []); markers.get(i).push(g); }
     });
-    markers.forEach((groups, i) => {
+    markerClusters(markers, i => 39 + i * 14).forEach(({ first: i, indices, groups }) => {
       const items = groups.flatMap(g => g.events);
       const g = svg("g", { class: "flow-live-marker" +
         (items.every(e => e.target_basis === "candidate") ? " flow-live-candidate" : ""), role: "button", tabindex: "0",
@@ -681,7 +696,8 @@
         "aria-label": items.map(e => "#" + e.number + " " + e.title).join(", ") });
       g.append(svg("circle", { cx: 39 + i * 14, cy: 10, r: 7 }),
         svg("text", { x: 39 + i * 14, y: 13, "text-anchor": "middle" }, String(items.length)));
-      const open = () => openGroups(groups, "routing", days[i]);
+      const open = () => openGroups(groups, "routing", days[i] +
+        (indices.length > 1 ? " – " + days[indices.at(-1)] : ""));
       g.addEventListener("click", open);
       g.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); open(); } });
       chart.append(g);
@@ -734,8 +750,9 @@
           review: core.median(rows.map(r => r.review).filter(core.valid)) };
       });
       const stages = el("div", undefined, "flow-live-mini-grid");
-      stages.append(spark(daily, "merge", "h", tr("Ready to merge", "ready からマージ")),
-        spark(daily, "review", "h", tr("Ready to first human review", "ready から初回の人手レビュー")));
+      stages.append(spark(daily, "merge", "h", tr("Ready to merge", "ready からマージ")));
+      if (daily.some(r => core.valid(r.review)))
+        stages.append(spark(daily, "review", "h", tr("Ready to first human review", "ready から初回の人手レビュー")));
       stage.append(stages);
       stage.append(detail("prs", { stage: "ready", from: core.day(today, -30) }, tr("PR details", "PR の詳細")));
       sec.append(stage);
@@ -753,10 +770,11 @@
     if (named.length >= 2) {
       const a = new Set(named.at(-2).duplicate_names), b = new Set(named.at(-1).duplicate_names);
       const added = [...b].filter(n => !a.has(n)), removed = [...a].filter(n => !b.has(n));
-      depBox.append(el("p", "+" + added.length + " / −" + removed.length + " · "),
-        link("commit/" + named.at(-2).sha, dateLabel(named.at(-2).at)), " → ",
+      const changes = el("p", "+" + added.length + " / −" + removed.length + " · ");
+      changes.append(link("commit/" + named.at(-2).sha, dateLabel(named.at(-2).at)), " → ",
         link("commit/" + named.at(-1).sha, dateLabel(named.at(-1).at)));
-      depBox.append(detail("dependencies", {}, tr("Changed families", "変化した family")));
+      if (added.length || removed.length) changes.append(" · ", detail("dependencies", {}, tr("Changed families", "変化した family")));
+      depBox.append(changes);
     }
     if (dep.length) sec.append(depBox);
     else pending.push(tr("Dependency history", "依存関係の履歴"));
@@ -860,10 +878,11 @@
     body.replaceChildren();
     const view = window.FlowDetails.selected();
     if (view) {
-      host.insertBefore(status, empty);
+      status.hidden = true; host.insertBefore(status, empty);
       body.append(window.FlowDetails.render(view, context, streams, failures, intervals));
       active = true; fallback.hidden = true; host.hidden = false; updateStatus(); return;
     }
+    status.hidden = false;
     const top = section("process-outcomes", tr("Development process improvement", "開発プロセスの改善度"));
     top.firstElementChild.replaceWith(el("h1", top.firstElementChild.textContent));
     note(top.firstElementChild, period === "daily" ?
@@ -959,6 +978,7 @@
     const filters = fallback.querySelector(".flow-overview-filters"), filtered = fallback.querySelector(".flow-overview-filtered");
     if (!slicesRoot || !filters || !filtered || !slicesRoot.querySelector(".flow-slice-data")) return;
     templates = { slices: slicesRoot.cloneNode(true), filters: filters.cloneNode(true), filtered: filtered.cloneNode(true) };
+    fallback.replaceChildren();
     status = el("details", undefined, "flow-live-status");
     status.append(el("summary", tr("Data freshness", "データ更新状況")), button(tr("Refresh", "再取得"), refresh));
     host.hidden = false;

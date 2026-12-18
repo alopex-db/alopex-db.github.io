@@ -172,6 +172,7 @@
   font: 400 .75rem/1.5 var(--md-text-font-family, sans-serif); white-space: normal; text-align: left;
 }
 .flow-note-text[hidden], .flow-slice-stamp[hidden] { display: none !important; }
+.flow-live-status[hidden] { display: none !important; }
 .flow-live-toolbar { display: flex; align-items: flex-start; gap: .4rem; position: relative; }
 .flow-live-toolbar .flow-live-filters, .flow-live-toolbar .flow-live-status {
   flex: 0 0 1.8rem; width: 1.8rem; min-width: 1.8rem; margin: 0 !important;
