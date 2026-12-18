@@ -206,3 +206,10 @@
 @media (max-width: 600px) {
   .flow-details-table th, .flow-details-table td { padding: .25rem; overflow-wrap: anywhere; }
 }
+
+.flow-live-section > .flow-detail-link { display: inline-block; margin: .35rem .85rem .15rem 0; }
+.flow-live-routing > button { color: var(--md-typeset-a-color); font-size: .75rem; cursor: pointer; }
+.flow-live-routing > small { font-size: .8rem; }
+.flow-live-legend .flow-live-key-marker::before {
+  width: .52rem; height: .52rem; border-radius: 50%; border: 1px solid currentColor; background: transparent;
+}

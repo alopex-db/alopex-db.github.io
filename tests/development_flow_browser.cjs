@@ -35,6 +35,8 @@ async function verify(browser, origin, viewport) {
   }
   runs[1].facts.failed_groups = { "CI Success": 1, Clippy: 1 };
   runs[2].facts.gate_failures = 2;
+  runs[3].facts.failed_groups = { Other: 1 };
+  runs[4].conclusion = "cancelled";
   const data = {
     ci: { runs, complete: true, through: new Date().toISOString() },
     prs: { prs, issues, complete: { prs: true, issues: true }, through: new Date().toISOString(), gates: [] },
@@ -77,6 +79,14 @@ async function verify(browser, origin, viewport) {
     assert.equal(await live.locator("#routing-impact .flow-live-marker").count(), 0);
     assert.match(await live.locator("#routing-impact").innerText(), /Product checks started.*1\/1/);
     assert.deepEqual(await live.locator(".flow-live-failure-row a").allTextContents(), ["Clippy"]);
+    assert.match(await live.locator("#recent-ci-failures").innerText(), /Legacy classification pending/);
+    const outcomes = live.locator(".flow-live-card").last();
+    assert.match(await outcomes.innerText(), /Cancelled 1/);
+    await live.locator('[data-live-focus="period-daily"]').click();
+    await outcomes.getByText("Success 1", { exact: true }).waitFor();
+    assert.doesNotMatch(await outcomes.innerText(), /Cancelled/);
+    await live.locator('[data-live-focus="period-rolling"]').click();
+    await outcomes.getByText("Cancelled 1", { exact: true }).waitFor();
     await live.locator("a[href*='group=gateOnly']").click();
     await page.locator(".flow-details-table tbody tr").first().waitFor();
     assert.equal(await page.locator(".flow-details-table tbody tr").count(), 1);

@@ -22,6 +22,12 @@
     const a = el("a", label || tr("Details", "詳細"), "flow-detail-link");
     a.href = url(view, params); return a;
   }
+  function failureLabel(key) {
+    return ({ "v0.8 Implementation Surface Contract": tr("v0.8 release gate", "v0.8 公開検証"),
+      legacyGroup: tr("Legacy classification pending", "旧分類・再取得待ち"),
+      unmappedJob: tr("Unmapped job name", "分類未登録のジョブ"),
+      missingName: tr("Missing job name", "ジョブ名未取得") })[key] || key;
+  }
   function selected() {
     const v = new URL(location.href).searchParams.get("view"); return views.includes(v) ? v : null;
   }
@@ -52,7 +58,15 @@
       const category = window.FlowLiveCore.routeCategory(r);
       const domain = category === "heavy" ? "process" : category;
       const missing = domain === "process" && r.missing_required.length;
-      const title = (r.sha || "").slice(0, 12) + (missing ?
+      const reasons = {
+        workflow_changed: tr("Workflow differs", "workflow の版が異なる"), selector_changed: tr("Selector differs", "判定スクリプトの版が異なる"),
+        declaration_missing: tr("No unique declaration", "変更領域の宣言を特定できず"),
+        declaration_invalid: tr("Invalid declaration", "変更領域の宣言が不正"),
+        unsupported_domains: tr("Unknown domain", "未対応の変更領域"), scope_failed: tr("Scope check did not pass", "変更範囲の検証未成功"),
+        jobs_unavailable: tr("Job data missing", "ジョブ未取得"), pending: tr("Pending", "実行中") };
+      const reason = category === "unknown" ? " · " + (reasons[r.scope_reason] || r.scope_reason ||
+        tr("Reason not recorded", "理由未記録")) : "";
+      const title = (r.sha || "").slice(0, 12) + reason + (missing ?
         tr(" · No success for ", " · 成功未確認 ") + r.missing_required.join(", ") : "");
       add(r.id, r.created, category, "", title, "actions/runs/" + Number(r.id),
         { domain, group: missing ? "missing" : "" });
@@ -74,17 +88,29 @@
           Date.parse(e.at) > Date.parse(ready.at) && Date.parse(e.at) <= merge)) return;
       }
       add(p.number, p.merged || p.updated, p.state, versionOf(p), p.title, "pull/" + Number(p.number),
-        { labels: p.issue_labels || [], linkStatus: p.link_status });
+        { labels: p.issue_labels || [], linkStatus: p.link_status, base: p.base });
     });
-    if (view === "ci") Object.values(context.runs).forEach(r =>
-      add(r.id, r.created, r.scope || "unknown", versionOf(r), r.conclusion, "actions/runs/" + Number(r.id),
-        { labels: r.issue_labels || [], linkStatus: r.link_status, event: r.event, base: r.base, scope: r.scope }));
+    if (view === "ci") {
+      const reasons = { no_base: tr("No PR base", "PR 比較元なし"), ambiguous_pr: tr("Multiple PRs", "PR 候補複数"),
+        head_changed: tr("Head changed", "PR 更新後"), partial_diff: tr("Incomplete diff", "差分取得不足"),
+        empty_diff: tr("No diff", "差分なし"), unclassified_diff: tr("Unclassified diff", "分類対象外の差分"),
+        lookup_failed: tr("Lookup failed", "取得失敗") };
+      Object.values(context.runs).forEach(r => {
+        const pr = r.event === "pull_request";
+        const reason = pr && r.scope === "unknown" ? reasons[r.scope_reason] ||
+          (r.scope_checked_at ? tr("Reason not recorded", "理由未記録") : tr("Not checked", "未調査")) : null;
+        add(r.id, r.created, pr ? r.scope || "unknown" : r.event, versionOf(r),
+          [r.conclusion || r.status, reason].filter(Boolean).join(" · "), "actions/runs/" + Number(r.id),
+          { labels: r.issue_labels || [], linkStatus: r.link_status, event: r.event,
+            base: pr ? r.base : "notApplicable", scope: pr ? r.scope : "notApplicable" });
+      });
+    }
     if (view === "issues") {
       const gate = (context.gates || []).find(g => String(g.tracker) === get("gate"));
       Object.entries(context.issues).forEach(([id, r]) => {
         if (get("gate") && !gate) return;
         if (gate ? !(gate.required || []).includes(Number(id)) : r.state !== "open") return;
-        add(id, r.updated, r.state, r.version, r.title, "issues/" + Number(id), { labels: r.labels || [] });
+        add(id, r.updated, r.state, versionOf(r), r.title, "issues/" + Number(id), { labels: r.labels || [] });
       });
     }
     if (view === "pair") {
@@ -93,7 +119,7 @@
         const a = r.baseline || {}, b = r.candidate || {}, paths = Object.keys(a);
         return paths.length && paths.length === Object.keys(b).length && paths.every(path =>
           b[path] && a[path].validation_scope && a[path].validation_scope === b[path].validation_scope &&
-          Number.isFinite(a[path].job_minutes) && Number.isFinite(b[path].job_minutes));
+          window.FlowLiveCore.valid(a[path].job_minutes) && window.FlowLiveCore.valid(b[path].job_minutes));
       }).sort((a, b) => b.recorded_at.localeCompare(a.recorded_at))[0];
       if (pair) ["baseline", "candidate"].forEach(side => Object.entries(pair[side] || {}).forEach(([path, r]) =>
         add(r.run_id, pair.recorded_at, side, "", path + " · " + r.job_minutes + " min", "actions/runs/" + Number(r.run_id))));
@@ -123,7 +149,7 @@
     rows = rows.filter(r => (!from || r.date >= from) && (!to || r.date <= to) &&
       (!version || r.version === version || (version === "unknown" && !r.version)) &&
       (!label || (label === "none" ? !(r.labels || []).length && (view === "issues" || r.linkStatus === "linked") :
-        label === "unlinked" || label === "partialLink" ? r.linkStatus === (label === "partialLink" ? "partial" : "unlinked") :
+        ["unlinked", "partialLink", "missingPR", "ambiguousPR"].includes(label) ? r.linkStatus === (label === "partialLink" ? "partial" : "unlinked") :
           (r.labels || []).includes(label))) &&
       (!get("dimension") || get("condition") === "all" || (r[get("dimension")] || "unknown") === get("condition")) &&
       (!get("age") || (["requested_first", "requested_again"].includes(r.state) && (() => {
@@ -141,7 +167,7 @@
     search.type = "search"; search.placeholder = tr("Search", "検索"); search.setAttribute("aria-label", search.placeholder);
     filter.setAttribute("aria-label", tr("State", "状態"));
     const values = [...new Set(rows.map(r => r.state).filter(Boolean))].sort();
-    const display = v => states[v] || scopeNames[v] || v;
+    const display = v => states[v] || scopeNames[v] || failureLabel(v);
     ["", ...values].forEach(v => { const o = el("option", v ? display(v) : tr("All", "すべて")); o.value = v; filter.append(o); });
     filter.value = values.includes(get("state")) ? get("state") : "";
     search.value = get("q"); controls.append(search, filter); root.append(controls);
@@ -180,5 +206,5 @@
     next.addEventListener("click", () => { page++; draw(); save(); });
     draw(); return root;
   }
-  window.FlowDetails = { url, action, selected, render };
+  window.FlowDetails = { failureLabel, url, action, selected, render };
 }());
