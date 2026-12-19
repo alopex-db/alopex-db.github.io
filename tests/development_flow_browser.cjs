@@ -379,6 +379,12 @@ async function verify(browser, origin, viewport) {
     assert.equal(await live.locator('[data-slice-mode="label"]').getAttribute("aria-checked"), "true");
     assert.match(await live.locator("[data-slice-mode-help]").innerText(), /per issue label/);
     await live.locator('[data-slice-mode="version"]').click();
+    const overlay = live.locator(".flow-slice-overlay");
+    assert.equal(await overlay.count(), 1);
+    assert.ok(await overlay.locator(".slice-overlay-line").count() >= 2, "thin version series share one chart");
+    assert.match(await overlay.locator(".flow-slice-overlay-legend").innerText(), /Overall[\s\S]*0\.8\.18/);
+    assert.equal(await live.locator("#cohort-comparison .flow-slice-facet").count(), 1,
+      "overlaid groups no longer need one thin card each");
     assert.doesNotMatch(await live.locator("#routing-impact").innerText(), /Legacy routing contract/);
     assert.equal(await plot.getAttribute("viewBox"), "0 0 440 237");
     if (viewport.width < 700) {

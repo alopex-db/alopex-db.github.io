@@ -17,6 +17,12 @@
 .flow-slices .flow-slice-tabs button[aria-checked="true"] { background: color-mix(in srgb, var(--flow-series-1) 22%, var(--flow-bg)); color: var(--flow-text); font-weight: 700; }
 .flow-slice-tabs button[aria-checked="true"]::before { content: "\2713  "; }
 .flow-slice-mode-help, .flow-slice-summary { color: var(--flow-muted); font-size: .8rem; margin: .15rem 0; }
+.flow-slice-overlay { grid-column: 1 / -1; }
+.flow-slice-overlay .slice-overlay-line { fill: none; stroke-width: 2.3; }
+.flow-slice-overlay-legend { display: flex; flex-wrap: wrap; gap: .35rem 1rem; margin: .2rem 0 .4rem; font-size: .8rem; }
+.flow-slice-overlay-item { display: inline-flex; align-items: center; gap: .45rem; }
+.flow-slice-overlay-item::before { content: ""; width: .7em; height: .7em; background: var(--slice-color); }
+.flow-slice-overlay-item strong { font-variant-numeric: tabular-nums; }
 @media (max-width: 700px) { .flow-slice-tabs { display: grid; grid-template-columns: 1fr 1fr; width: 100%; } .flow-slice-tabs button { border-bottom: 1px solid var(--flow-border); } }
 .flow-slices button:focus-visible, .flow-slices select:focus-visible { outline: 2px solid var(--flow-series-1); outline-offset: 2px; }
 .flow-slice-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(22rem, 100%), 1fr)); gap: .65rem; }

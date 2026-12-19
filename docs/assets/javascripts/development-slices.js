@@ -223,6 +223,64 @@
       else card.append(el("span", "—"));
       return card;
     }
+    const slicePalette = ["#3085bc", "#d08a32", "#659a75", "#aa70b6", "#bd6671", "#778899"];
+    function overlayPlot(list, unit, maximum, label) {
+      const rows = list[0][2], w = 420, h = 150, left = 48, right = 408, top = 14, bottom = 120;
+      const s = svg("svg", { viewBox: "0 0 " + w + " " + h, role: "img", "aria-label": label });
+      const x = i => left + (right - left) * i / Math.max(1, rows.length - 1);
+      const y = v => bottom - (bottom - top) * v / Math.max(1, maximum);
+      [0, maximum / 2, maximum].forEach(v => {
+        s.append(svg("path", { d: "M" + left + " " + y(v) + " H" + right, class: "slice-gridline" }));
+        s.append(svg("text", { x: left - 5, y: y(v) + 4, "text-anchor": "end" }, Number(v.toFixed(1))));
+      });
+      [0, Math.floor(rows.length / 2), rows.length - 1].forEach(i => {
+        if (rows[i]) s.append(svg("text", { x: x(i), y: 144, "text-anchor": i === 0 ? "start" : i === rows.length - 1 ? "end" : "middle" }, rows[i].date.slice(5)));
+      });
+      list.forEach(([name, , series], index) => {
+        const color = slicePalette[index % slicePalette.length], shown = words[name] ? t(name) : name;
+        ["upper", "value"].forEach(field => {
+          let points = [];
+          function flush() {
+            if (points.length > 1) s.append(svg("polyline", { points: points.join(" "),
+              class: "slice-overlay-line", stroke: color, "stroke-dasharray": field === "upper" ? "4 3" : "none", opacity: field === "upper" ? ".55" : "1" }));
+            points = [];
+          }
+          series.forEach((r, i) => {
+            if (r[field] === null) { flush(); return; }
+            points.push(x(i) + "," + y(r[field]));
+            if (field === "value") {
+              const p = svg("circle", { cx: x(i), cy: y(r[field]), r: 2.3, fill: color });
+              p.append(svg("title", {}, shown + " · " + r.date + " · " + fmt(r[field], unit) + " · n=" + r.n));
+              s.append(p);
+            }
+          });
+          flush();
+        });
+      });
+      return s;
+    }
+    function overlayCard(list, unit, kind) {
+      const card = el("article", undefined, "flow-slice-facet flow-slice-overlay");
+      card.append(el("h3", t(kind) + " · " + t(modeWord[mode])));
+      const legend = el("div", undefined, "flow-slice-overlay-legend");
+      list.forEach(([name, , series], index) => {
+        const latest = series.slice().reverse().find(r => r.value !== null);
+        const item = el("span", undefined, "flow-slice-overlay-item");
+        item.style.setProperty("--slice-color", slicePalette[index % slicePalette.length]);
+        item.append(el("span", words[name] ? t(name) : name),
+          el("strong", latest ? fmt(latest.value, unit) + " · n=" + latest.n +
+            (latest.upper !== null ? " · " + t("p90") + " " + fmt(latest.upper, unit) : "") : "—"));
+        legend.append(item);
+      });
+      card.append(legend);
+      const maximum = Math.max(1, ...list.flatMap(([, , r]) => r.flatMap(p => [p.value || 0, p.upper || 0])));
+      card.append(overlayPlot(list, unit, maximum, t(kind) + " · " + t(modeWord[mode])));
+      if (list.some(([, , r]) => r.some(p => p.upper !== null))) {
+        const key = el("div", undefined, "flow-slice-plot-key");
+        key.append(el("span", t("median")), el("span", t("p90"))); card.append(key);
+      }
+      return card;
+    }
     function overview() {
       const controls = container.querySelector(".flow-overview-filters");
       const filtered = container.querySelector(".flow-overview-filtered");
@@ -389,7 +447,10 @@
         }
       }
       const grid = el("div", undefined, "flow-slice-grid");
-      (mode === "label" && !focus ? [] : seriesList).forEach(([name, group, rows]) => {
+      const drawn = seriesList.filter(([, , r]) => r.some(p => p.value !== null));
+      const overlay = (mode === "version" && selected === "all" || mode === "condition" && !focus) && drawn.length > 1;
+      if (overlay) grid.append(overlayCard(drawn, unit, kind));
+      (overlay || mode === "label" && !focus ? [] : seriesList).forEach(([name, group, rows]) => {
         const card = facet(words[name] ? t(name) : name, group, rows, max, unit, kind);
         if (mode === "label" && !focus) {
           const b = el("button", t("labels") + " · " + (words[name] ? t(name) : name)); b.type = "button";
