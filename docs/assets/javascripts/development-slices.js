@@ -14,6 +14,9 @@
     open: ["Open issues", "未完了 Issue"],
     labels: ["Issue labels", "Issue ラベル"], version: ["Target version", "対象版"],
     event: ["CI event", "CI イベント"], scope: ["Change scope", "変更範囲"], base: ["PR base", "PR の対象ブランチ"],
+    size: ["PR size", "PR の大きさ"], xs: ["XS · <10 lines", "XS · 10行未満"], s: ["S · 10-99 lines", "S · 10-99行"],
+    m: ["M · 100-399 lines", "M · 100-399行"], l: ["L · 400-999 lines", "L · 400-999行"],
+    xl: ["XL · 1000+ lines", "XL · 1000行以上"],
     conclusion: ["CI conclusion", "CI 終了状態"],
     noneFilter: ["All", "すべて"], measured: ["Measured / eligible", "計測 / 対象"],
     days: ["7-day pooled values · UTC", "7日プール集計 · UTC"], daily: ["Daily · UTC", "日次 · UTC"],
@@ -149,6 +152,7 @@
       condition = saved?.condition || "event", focus = saved?.focus || null;
     options(metric, ["merge", "effort", "wait", "failure"], saved?.metric || "merge");
     function dimensionValue(r, key) {
+      if (key === "size") return window.FlowLiveCore.sizeBand(r.size_lines);
       if (key === "version") return version(r);
       if ((key === "scope" || key === "base") && r.event && r.event !== "pull_request") return "notApplicable";
       if (key === "conclusion" && r.status !== "completed") return r.status || "unknown";
@@ -396,7 +400,7 @@
         options(filter, ["all"].concat(available), selected);
       }
       if (mode === "condition") {
-        const dimensions = metric.value === "merge" ? ["base"] : ["event", "scope", "base"];
+        const dimensions = metric.value === "merge" ? ["base", "size"] : ["event", "scope", "base"];
         if (!dimensions.includes(condition)) condition = dimensions[0];
         options(filter, dimensions, condition);
       }

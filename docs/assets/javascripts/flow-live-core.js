@@ -68,11 +68,35 @@
     return { ...e, schema: "flow-live-v2", definition: definitions[name],
       retained, legacy: true, last_success_at: null, data };
   }
+  function sizeBand(lines) {
+    if (!valid(lines)) return "unknown";
+    return lines < 10 ? "xs" : lines < 100 ? "s" : lines < 400 ? "m" : lines < 1000 ? "l" : "xl";
+  }
   function join(streams, now) {
     const p = streams.prs?.data || {}, c = streams.ci?.data || {}, r = streams.reviews?.data || {};
+    const l = streams.lifecycle?.data || {};
     const prs = {}, runs = {};
     Object.entries(p.prs || {}).forEach(([id, pr]) => {
-      prs[id] = { ...pr, review: r.reviews?.[id] || null };
+      const joined = { ...pr, review: r.reviews?.[id] || null };
+      const entry = l.prs?.[id];
+      if (entry?.complete && entry.updated === pr.updated && pr.merged) {
+        const merge = Date.parse(pr.merged), events = entry.events || [];
+        const ready = events.filter(e => e.kind === "ready_for_review" && Date.parse(e.at) <= merge).at(-1);
+        if (ready && !events.some(e => e.kind === "converted_to_draft" &&
+            Date.parse(e.at) > Date.parse(ready.at) && Date.parse(e.at) <= merge)) {
+          joined.ready_at = ready.at;
+          const reviewed = events.filter(e => e.kind === "reviewed" && Date.parse(e.at) >= Date.parse(ready.at) &&
+            Date.parse(e.at) <= merge);
+          if (reviewed.length) joined.first_review_at = reviewed[0].at;
+          const approved = reviewed.find(e => e.value === "APPROVED");
+          if (approved) joined.approved_at = approved.at;
+        }
+      }
+      if (entry?.complete && entry.updated === pr.updated && valid(entry.size?.lines) && valid(entry.size?.files)) {
+        joined.size_lines = entry.size.lines;
+        joined.size_files = entry.size.files;
+      }
+      prs[id] = joined;
     });
     const bySha = new Map();
     Object.values(prs).forEach(pr => {
@@ -298,5 +322,38 @@
       return { ...row, n, startedRate: n ? row.heavy / n : null, missingRate: n ? row.missing / n : null };
     });
   }
-  return { restoreEvidence, finalFailureBucket, failureBreakdown, definitions, filename, legacyEnvelope, routingDays, versionReason, outcomeCounts, artifactBytes, failureGroups, routeCategory, day, valid, median, p90, envelope, join, windowValue, series, ciTarget, effortMix, interventionGroups };
+  function stageSummary(context, end, days = 28) {
+    const start = day(end, -days), stats = a => ({ value: median(a), upper: p90(a), n: a.length });
+    const samples = { ready: [], pickup: [], review: [], merge: [], residence: [] };
+    const byBand = new Map(), mix = new Map(), points = [];
+    let eligible = 0, covered = 0;
+    Object.values(context.prs || {}).forEach(pr => {
+      const d = pr.merged?.slice(0, 10);
+      if (!d || d < start || d >= end) return;
+      eligible++;
+      const band = sizeBand(pr.size_lines);
+      mix.set(band, (mix.get(band) || 0) + 1);
+      const residence = (Date.parse(pr.merged) - Date.parse(pr.created)) / 3600000;
+      if (valid(residence)) samples.residence.push(residence);
+      if (!pr.ready_at) return;
+      const ready = (Date.parse(pr.merged) - Date.parse(pr.ready_at)) / 3600000;
+      if (!valid(ready)) return;
+      covered++;
+      samples.ready.push(ready);
+      points.push({ number: pr.number, at: d, hours: ready, lines: valid(pr.size_lines) ? pr.size_lines : null, band });
+      if (!byBand.has(band)) byBand.set(band, []);
+      byBand.get(band).push(ready);
+      if (pr.first_review_at) samples.pickup.push((Date.parse(pr.first_review_at) - Date.parse(pr.ready_at)) / 3600000);
+      if (pr.first_review_at && pr.approved_at)
+        samples.review.push((Date.parse(pr.approved_at) - Date.parse(pr.first_review_at)) / 3600000);
+      if (pr.approved_at) samples.merge.push((Date.parse(pr.merged) - Date.parse(pr.approved_at)) / 3600000);
+    });
+    const bands = ["xs", "s", "m", "l", "xl", "unknown"].map(band => ({ band, ...stats(byBand.get(band) || []),
+      mix: mix.get(band) || 0 })).filter(row => row.mix || row.n);
+    return { start, end: day(end, -1), days, eligible, covered,
+      stages: { ready: stats(samples.ready), pickup: stats(samples.pickup),
+        review: stats(samples.review), merge: stats(samples.merge) },
+      residence: stats(samples.residence), bands, points: points.sort((a, b) => a.at.localeCompare(b.at)) };
+  }
+  return { restoreEvidence, finalFailureBucket, failureBreakdown, definitions, filename, legacyEnvelope, routingDays, versionReason, outcomeCounts, artifactBytes, failureGroups, routeCategory, day, valid, median, p90, envelope, join, windowValue, series, ciTarget, effortMix, interventionGroups, sizeBand, stageSummary };
 });

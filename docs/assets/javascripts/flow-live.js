@@ -59,7 +59,7 @@
   }
   function events() { return streams.interventions?.data?.events || []; }
   const metrics = {
-    merge: () => tr("PR creation to merge", "PR 作成からマージまで"),
+    merge: () => tr("PR creation to merge · total residence", "PR 作成からマージまで（総滞留）"),
     effort: () => tr("CI · mean job-hours per run", "CI・ジョブ合計時間の実行平均"),
     wait: () => tr("Build job start delay · estimate", "Build ジョブ開始遅延（推計）"),
     failure: () => tr("CI run failure rate", "CI 実行失敗率")
@@ -1011,36 +1011,62 @@
     drill(sec.firstElementChild, "routing", { ...range, to: today }, tr("All runs", "実行一覧"));
     return sec;
   }
+  function bandLabel(band) {
+    return ({ xs: "XS · <10", s: "S · 10-99", m: "M · 100-399", l: "L · 400-999", xl: "XL · 1000+",
+      unknown: tr("Size unknown", "大きさ不明") })[band] || band;
+  }
+  function stageScatter(summary) {
+    const s = svg("svg", { viewBox: "0 0 340 110", role: "img", "aria-label": tr("Ready to merge per PR", "PR ごとの ready からマージ"),
+      class: "flow-stage-scatter" });
+    const first = Date.parse(summary.start), last = Date.parse(summary.end);
+    const max = Math.max(1, ...summary.points.map(p => p.hours));
+    const x = at => 42 + 288 * (Date.parse(at) - first) / Math.max(1, last - first);
+    const y = v => 88 - 68 * v / max;
+    [0, max].forEach(v => s.append(svg("path", { d: "M42 " + y(v) + " H330", class: "flow-grid-line" }),
+      svg("text", { x: 38, y: y(v) + 3, "text-anchor": "end" }, fmt(v, "h"))));
+    summary.points.forEach(p => {
+      const dot = svg("circle", { cx: x(p.at), cy: y(p.hours), r: 2.6, class: "flow-outcome-point" });
+      dot.append(svg("title", {}, "#" + p.number + " · " + p.at + " · " + fmt(p.hours, "h") +
+        (p.lines === null ? "" : " · " + p.lines + " lines")));
+      s.append(dot);
+    });
+    s.append(svg("text", { x: 42, y: 104 }, summary.start.slice(5)),
+      svg("text", { x: 330, y: 104, "text-anchor": "end" }, summary.end.slice(5)));
+    return s;
+  }
   function additional(today) {
     const sec = section("measurement-context", tr("Measurement context", "計測の内訳"));
-    const lifecycle = streams.lifecycle?.data?.prs || {};
-    const stageRows = [];
-    Object.values(context.prs).filter(p => p.merged && dateLabel(p.merged) < today && dateLabel(p.merged) >= core.day(today, -30)).forEach(p => {
-      const entry = lifecycle[p.number];
-      if (!entry?.complete || entry.updated !== p.updated) return;
-      const events = entry.events || [], merge = Date.parse(p.merged);
-      const ready = events.filter(e => e.kind === "ready_for_review" && Date.parse(e.at) <= merge).at(-1);
-      if (!ready) return;
-      const start = Date.parse(ready.at);
-      if (events.some(e => e.kind === "converted_to_draft" && Date.parse(e.at) > start && Date.parse(e.at) <= merge)) return;
-      const review = events.find(e => e.kind === "reviewed" && Date.parse(e.at) >= start && Date.parse(e.at) <= merge);
-      stageRows.push({ at: dateLabel(p.merged), number: p.number, merge: (merge - start) / 3600000,
-        review: review ? (Date.parse(review.at) - start) / 3600000 : null });
-    });
-    const stage = el("article", undefined, "flow-live-mini");
-    stage.append(el("h3", tr("Explicit ready events", "明示された ready 以降")));
-    if (stageRows.length) {
-      const daily = [...new Set(stageRows.map(r => r.at))].sort().map(at => {
-        const rows = stageRows.filter(r => r.at === at);
-        return { at, merge: core.median(rows.map(r => r.merge)),
-          review: core.median(rows.map(r => r.review).filter(core.valid)) };
+    const summary = core.stageSummary(context, today, 28);
+    if (summary.eligible) {
+      const stage = el("article", undefined, "flow-live-mini flow-stage-card");
+      stage.append(el("h3", tr("Ready to merge · last 28 days", "ready からマージ · 直近28日")));
+      const show = stat => stat.n >= 5 ? fmt(stat.value, "h") + " · P90 " + fmt(stat.upper, "h") + " · n=" + stat.n :
+        "— · n=" + stat.n;
+      const rows = el("div", undefined, "flow-stage-rows");
+      [[tr("Pickup · ready to first review", "pickup · ready から初回レビュー"), summary.stages.pickup],
+       [tr("Review · first review to approval", "review · 初回レビューから承認"), summary.stages.review],
+       [tr("Merge · approval to merge", "merge · 承認からマージ"), summary.stages.merge],
+       [tr("Ready to merge · total", "ready からマージ · 合計"), summary.stages.ready]].forEach(([label, stat]) => {
+        const row = el("p", undefined, "flow-stage-row");
+        row.append(el("span", label), el("strong", show(stat))); rows.append(row);
       });
-      const stages = el("div", undefined, "flow-live-mini-grid");
-      stages.append(spark(daily, "merge", "h", tr("Daily median · ready to merge", "ready からマージの日別中央値")));
-      if (daily.some(r => core.valid(r.review)))
-        stages.append(spark(daily, "review", "h", tr("Daily median · ready to first human review", "ready から初回の人手レビューの日別中央値")));
-      stage.append(stages);
-      drill(stage.firstElementChild, "prs", { stage: "ready", from: core.day(today, -30), to: core.day(today, -1) }, tr("PR details", "PR の詳細"));
+      stage.append(rows);
+      stage.append(el("p", tr("Creation to merge · total residence (reference)", "作成からマージ · 総滞留（参考）") +
+        " · " + show(summary.residence) + " · " + tr("Ready evidence", "ready 根拠") + " " +
+        summary.covered + "/" + summary.eligible, "flow-stage-note"));
+      if (summary.bands.length) {
+        stage.append(el("h4", tr("Ready to merge by PR size (merged count)", "PR の大きさ別の ready からマージ（件数）")));
+        const bands = el("div", undefined, "flow-stage-bands");
+        summary.bands.forEach(b => {
+          const row = el("p", undefined, "flow-stage-row");
+          row.append(el("span", bandLabel(b.band) + " · " + b.mix),
+            el("strong", b.n >= 5 ? fmt(b.value, "h") + " · P90 " + fmt(b.upper, "h") + " · n=" + b.n : "— · n=" + b.n));
+          bands.append(row);
+        });
+        stage.append(bands);
+      }
+      if (summary.points.length > 1) stage.append(stageScatter(summary));
+      drill(stage.firstElementChild, "prs", { stage: "ready", from: summary.start, to: summary.end }, tr("PR details", "PR の詳細"));
       sec.append(stage);
     }
     const deps = streams.dependencies?.data?.history || [];

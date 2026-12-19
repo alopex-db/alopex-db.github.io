@@ -50,6 +50,37 @@ test("final failure shares partition decisive runs independently of retries and 
   assert.equal(week().complete, false);
 });
 
+test("lifecycle stages and PR size drive a 28-day ready-to-merge summary", () => {
+  const prs = { 9: { number: 9, created: "2026-12-14T00:00:00Z", merged: "2026-12-16T00:00:00Z", updated: "u1" } };
+  const lifecycle = { prs: { 9: { updated: "u1", complete: true, size: { lines: 40, files: 3 }, events: [
+    { at: "2026-12-15T14:00:00Z", kind: "ready_for_review" },
+    { at: "2026-12-15T16:00:00Z", kind: "reviewed", value: "COMMENTED" },
+    { at: "2026-12-15T20:00:00Z", kind: "reviewed", value: "APPROVED" } ] } } };
+  const ctx = core.join({ prs: { data: { prs, issues: {}, complete: { prs: true }, through: today } },
+    lifecycle: { data: lifecycle } }, today + "T01:00:00Z");
+  assert.equal(ctx.prs[9].ready_at, "2026-12-15T14:00:00Z");
+  assert.equal(ctx.prs[9].first_review_at, "2026-12-15T16:00:00Z");
+  assert.equal(ctx.prs[9].approved_at, "2026-12-15T20:00:00Z");
+  assert.equal(ctx.prs[9].size_lines, 40);
+  assert.equal(core.sizeBand(9), "xs");
+  assert.equal(core.sizeBand(40), "s");
+  assert.equal(core.sizeBand(400), "l");
+  assert.equal(core.sizeBand(null), "unknown");
+  const summary = core.stageSummary(ctx, today);
+  assert.equal(summary.eligible, 1);
+  assert.equal(summary.covered, 1);
+  assert.deepEqual(summary.stages.ready, { value: 10, upper: 10, n: 1 });
+  assert.deepEqual(summary.stages.pickup, { value: 2, upper: 2, n: 1 });
+  assert.deepEqual(summary.stages.review, { value: 4, upper: 4, n: 1 });
+  assert.deepEqual(summary.stages.merge, { value: 4, upper: 4, n: 1 });
+  assert.deepEqual(summary.residence, { value: 48, upper: 48, n: 1 });
+  assert.equal(summary.bands.find(b => b.band === "s").mix, 1);
+  assert.equal(summary.points[0].band, "s");
+  const stale = core.join({ prs: { data: { prs, issues: {}, complete: { prs: true }, through: today } },
+    lifecycle: { data: { prs: { 9: { ...lifecycle.prs[9], updated: "other" } } } } }, today + "T01:00:00Z");
+  assert.equal(stale.prs[9].ready_at, undefined, "stale lifecycle evidence is not attached");
+});
+
 test("historical job evidence is scoped to the exact completed run and push", () => {
   const base = { id: 7, status: "completed", created: today, sha: "head", attempt: 1, before: "base" };
   const snapshot = (stream, row) => ({ schema: "flow-live-v1", stream, status: "ok", data: { runs: { 7: row } } });
