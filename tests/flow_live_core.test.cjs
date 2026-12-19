@@ -15,11 +15,106 @@ function sample() {
     ci: { data: { runs, complete: true, through: today } } }, today + "T01:00:00Z");
 }
 
+test("final failure shares partition decisive runs independently of retries and cancellations", () => {
+  const ctx = sample(), runs = ctx.runs;
+  function record(i, conclusion, groups, version = 4) {
+    Object.assign(runs[i], { conclusion, facts: { failed_groups: groups, failed_groups_version: version } });
+  }
+  record(1, "failure", { Clippy: 3, "CI Success": 2 });
+  record(2, "timed_out", { Build: 1, Clippy: 2 });
+  record(3, "cancelled", { Clippy: 1 });
+  record(4, "success", { Build: 2 });
+  record(5, "startup_failure", { "CI Success": 2 });
+  record(6, "failure", {});
+  runs[6].facts = null;
+  const week = () => core.failureBreakdown(ctx, core.day(today, -7), core.day(today, -1));
+  assert.deepEqual([...week().counts], [["Clippy", 1], ["multipleGroups", 1], ["gateOnly", 1], ["unidentified", 1]]);
+  assert.equal(week().failed, 4);
+  assert.equal(week().n, 6);
+  runs[6].conclusion = "success";
+  assert.equal(week().failed, 3);
+  runs[2].facts.failed_groups_version = 2;
+  const raw = { schema: "flow-live-v1", stream: "ci", status: "partial", data: { runs, through: today, complete: true } };
+  const snapshot = () => core.join({ ci: core.legacyEnvelope(raw, "ci") }, today);
+  const observed = () => core.failureBreakdown(snapshot(), core.day(today, -7), core.day(today, -1));
+  assert.equal(observed().complete, true);
+  assert.equal(observed().n, 6);
+  assert.equal(observed().failed, 3);
+  raw.status = "error";
+  assert.equal(observed().complete, false);
+  raw.status = "ok";
+  raw.retained = true;
+  assert.equal(observed().complete, false);
+  ctx.complete.runs = false;
+  assert.equal(week().n, null);
+  assert.equal(week().complete, false);
+});
+
+test("historical job evidence is scoped to the exact completed run and push", () => {
+  const base = { id: 7, status: "completed", created: today, sha: "head", attempt: 1, before: "base" };
+  const snapshot = (stream, row) => ({ schema: "flow-live-v1", stream, status: "ok", data: { runs: { 7: row } } });
+  const archive = snapshot("routing", { ...base, after: "head", complete: true, contract: core.definitions.routing.split("-")[1] });
+  for (const mismatch of [{ attempt: 2 }, { before: "other" }, { sha: "other" }, { after: "other" }, { id: 8 }]) {
+    const live = snapshot("routing", { ...base, ...mismatch });
+    core.restoreEvidence(live, archive);
+    assert.equal(live.data.runs[7].complete, undefined);
+  }
+  const live = snapshot("routing", base);
+  core.restoreEvidence(live, archive);
+  assert.equal(live.data.runs[7].complete, true);
+  const ci = snapshot("ci", { ...base, conclusion: "failure", facts: { job_minutes: 17, failed_groups: { Other: 1 } } });
+  const jobs = snapshot("ci", { ...base, conclusion: "failure", facts: { failed_groups_version: 3,
+    failed_groups: { "v0.8 Implementation Surface Contract": 1 }, gate_failures: 1 } });
+  core.restoreEvidence(ci, jobs);
+  assert.equal(core.finalFailureBucket(ci.data.runs[7]), "v0.8 Implementation Surface Contract");
+  assert.equal(ci.data.runs[7].facts.job_minutes, 17);
+});
+
 test("validates envelopes and UTC boundaries", () => {
   assert.equal(core.day("2026-12-01", -1), "2026-11-30");
   assert.equal(core.day("2024-03-01", -1), "2024-02-29");
-  assert.equal(core.envelope({ schema: "flow-live-v1", stream: "ci", status: "ok", data: {} }, "ci"), true);
-  assert.equal(core.envelope({ schema: "flow-live-v1", stream: "prs", status: "ok", data: {} }, "ci"), false);
+  assert.equal(core.envelope({ schema: "flow-live-v2", stream: "ci", definition: core.definitions.ci, status: "ok", data: {} }, "ci"), true);
+  assert.equal(core.envelope({ schema: "flow-live-v1", stream: "ci", status: "ok", data: {} }, "ci"), false);
+  assert.equal(core.envelope({ schema: "flow-live-v2", stream: "ci", definition: "old", status: "ok", data: {} }, "ci"), false);
+  assert.equal(core.envelope({ schema: "flow-live-v2", stream: "prs", definition: core.definitions.prs, status: "ok", data: {} }, "ci"), false);
+  assert.equal(core.filename("ci"), "ci-1.json");
+});
+
+test("legacy routing is visible only as retained evidence and rejects old contracts", () => {
+  const hash = core.definitions.routing.split("-")[1];
+  const old = { schema: "flow-live-v1", stream: "routing", status: "ok", data: { runs: {
+    1: { contract: hash, complete: true, scope: "process", scope_basis: "validated-workflow-domains", heavy_started: 0, missing_required: [] },
+    2: { contract: "old", complete: true, scope: "process", scope_basis: "validated-workflow-domains", heavy_started: 0, missing_required: [] }
+  } } };
+  const snapshot = core.legacyEnvelope(old, "routing");
+  assert.equal(snapshot.retained, true);
+  assert.equal(core.routeCategory(snapshot.data.runs[1]), "process");
+  assert.equal(core.routeCategory(snapshot.data.runs[2]), "unknown");
+  assert.deepEqual(snapshot.data.runs[2].scope_reasons, ["legacy_contract"]);
+  assert.equal(snapshot.data.runs[1].scope_reasons, undefined);
+  assert.equal(core.legacyEnvelope(old, "ci"), null);
+});
+
+test("routing keeps the 9 process, 14 legacy-route and 1 unverified split across a downgrade", () => {
+  const contract = core.definitions.routing.split("-")[1], runs = {};
+  for (let i = 1; i <= 24; i++) {
+    const base = { id: i, created: "2026-12-16T12:00:00Z", contract, complete: true };
+    runs[i] = i <= 9 ? { ...base, scope: "process", scope_basis: "validated-workflow-domains",
+      heavy_started: 0, missing_required: [] } : i <= 23 ? { ...base, scope: "historical",
+      scope_basis: "historical-paths", before_source: "scope_log", before: "a".repeat(40),
+      sha: "b".repeat(40), shell_blob: "c".repeat(40), changed_files: 4 } :
+      { ...base, contract: "old", scope: "process", scope_basis: "validated-workflow-domains",
+        heavy_started: 0, missing_required: [] };
+  }
+  const current = { schema: "flow-live-v2", stream: "routing", definition: core.definitions.routing,
+    status: "ok", data: { runs } };
+  assert.equal(core.envelope(current, "routing"), true);
+  assert.equal(core.envelope({ ...current, definition: "old" }, "routing"), false);
+  const legacy = core.legacyEnvelope({ schema: "flow-live-v1", stream: "routing", status: "ok",
+    data: { runs } }, "routing");
+  const [day] = core.routingDays(Object.values(legacy.data.runs), "2026-12-16", "2026-12-16");
+  assert.deepEqual([day.process, day.historical, day.unknown], [9, 14, 1]);
+  assert.equal(legacy.retained, true);
 });
 test("pools samples, keeps adjacent windows and excludes today", () => {
   const ctx = sample();
@@ -42,6 +137,20 @@ test("gaps, missing facts and stale data never become zero", () => {
   assert.equal(core.windowValue("failure", ctx, "2026-12-10", "2026-12-16").complete, false);
   ctx.through.prs = "2026-12-15T00:00:00Z";
   assert.equal(core.windowValue("merge", ctx, "2026-12-10", "2026-12-16").value, null);
+});
+
+test("CI cost cohorts exclude other events and withhold comparisons for unknown scope", () => {
+  const ctx = sample();
+  ctx.runs[1].scope = "process";
+  ctx.runs[2].event = "push";
+  const start = "2026-12-10", end = "2026-12-16";
+  assert.equal(core.windowValue("effort", { ...ctx, effortScope: "product" }, start, end).n, 5);
+  assert.equal(core.windowValue("effort", { ...ctx, effortScope: "process" }, start, end).n, 1);
+  assert.equal(core.windowValue("effort", { ...ctx, effortScope: "push" }, start, end).n, 1);
+  ctx.runs[3].scope = "unknown";
+  assert.equal(core.windowValue("effort", { ...ctx, effortScope: "product" }, start, end).complete, false);
+  ctx.sourceFailed = { runs: true };
+  assert.equal(core.series("effort", ctx, today).improvement, null);
 });
 test("daily change and acceleration use consecutive rolling values", () => {
   const ctx = sample();

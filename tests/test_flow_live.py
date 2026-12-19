@@ -57,7 +57,7 @@ class LiveCollectionTests(unittest.TestCase):
         self.assertEqual(live.slices.run_scope_evidence(lambda _: [pr, pr], run), ("unknown", "ambiguous_pr"))
 
     def test_failed_update_keeps_last_data_and_timestamp(self):
-        previous = {"schema": live.SCHEMA, "stream": "ci", "status": "ok",
+        previous = {"schema": live.contracts.SCHEMA, "stream": "ci", "definition": live.contracts.definition("ci"), "status": "ok",
                     "last_success_at": "2026-12-16T00:00:00Z", "data": {"runs": {"1": {}}}}
         def fail(*_):
             raise RuntimeError("unavailable")

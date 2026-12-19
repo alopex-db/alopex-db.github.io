@@ -15,14 +15,18 @@ on:
       - tests/test_flow_linux_install.py
       - scripts/flow_live_collect.py
       - scripts/flow_live_plan.py
+      - scripts/flow_stream_contracts.py
       - scripts/flow-intervention-targets.json
       - scripts/flow-routing-contract.json
       - scripts/flow-live-data.md
       - tests/test_flow_live.py
+      - tests/test_flow_stream_contracts.py
       - tests/flow_live_core.test.cjs
       - tests/flow_live_browser.cjs
       - docs/assets/javascripts/flow-live-core.js
       - docs/assets/javascripts/flow-live.js
+      - docs/assets/javascripts/flow-details.js
+      - docs/assets/javascripts/development-slices.js
       - docs/assets/stylesheets/flow-live.css
       - .github/workflows/flow-live-data.yml
       - .github/workflows/flow-history-backfill.yml

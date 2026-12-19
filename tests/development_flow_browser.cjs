@@ -33,8 +33,16 @@ async function verify(browser, origin, viewport) {
     prs[i] = { number: i, title: "Review " + i, state: "open", updated: day(-2) + "T00:00:00Z", version: "0.9.0" };
     reviews[i] = { updated: prs[i].updated, state: "unrequested" };
   }
+  // One PR in each neutral/ambiguous review state so the queue bar must keep them visually distinct.
+  prs[132] = { number: 132, title: "Review 132", state: "open", draft: true, updated: day(-2) + "T00:00:00Z", version: "0.9.0" };
+  reviews[132] = { updated: prs[132].updated, state: "unrequested" };
+  prs[133] = { number: 133, title: "Review 133", state: "open", updated: day(-2) + "T00:00:00Z", version: "0.9.0" };
+  reviews[133] = { updated: prs[133].updated, state: "requested_first", requested_at: day(-1) + "T00:00:00Z" };
+  prs[134] = { number: 134, title: "Review 134", state: "open", updated: day(-2) + "T00:00:00Z", version: "0.9.0" };
   runs[1].facts.failed_groups = { "CI Success": 1, Clippy: 1 };
   runs[2].facts.gate_failures = 2;
+  runs[2].facts.failed_groups_version = 4;
+  runs[2].conclusion = "failure";
   runs[5].facts.failed_groups = { unmappedJob: 2 };
   runs[5].facts.unmapped_failures = { "Custom <check>": 2 };
   runs[3].facts.failed_groups = { Other: 1 };
@@ -56,58 +64,86 @@ async function verify(browser, origin, viewport) {
       3: { id: 3, created: day(-1), complete: false } }, complete: true,
       through: new Date().toISOString() },
     interventions: { events: [4, 3, 2, 1].map((n, i) => ({ number: 900 + i, title: "Change " + i,
-      merged: day(-n) + "T00:00:00Z", targets: ["effort", "routing"], target_issues: [900 + i] })) },
+      merged: day(-n) + "T00:00:00Z", targets: ["effort", "routing"], target_basis: "declared", target_issues: [900 + i] })) },
     dependencies: { history: [] }, resources: { history: [], artifact_complete: true, by_run: {} },
     local: { records: [] }, owners: { runs: {} }, lifecycle: { prs: {}, issues: {}, complete: true }
   };
-  let unavailable = new Set();
+  let unavailable = new Set(), legacyStreams = new Set();
   await context.route("**/*", async route => {
     const u = new URL(route.request().url());
     if (u.origin === origin) return route.continue();
-    if (u.hostname === "raw.githubusercontent.com" && u.pathname.includes("/live/v1/")) {
-      const name = u.pathname.split("/").pop().replace(".json", "");
+    if (u.hostname === "raw.githubusercontent.com" && u.pathname.includes("/live/v2/")) {
+      const name = u.pathname.split("/").pop().split("-")[0];
       if (unavailable.has(name)) return route.abort();
+      if (legacyStreams.has(name)) return route.fulfill({ status: 404, headers: { "access-control-allow-origin": "*" } });
       return route.fulfill({ status: 200, contentType: "application/json", headers: { "access-control-allow-origin": "*" },
-        body: JSON.stringify({ schema: "flow-live-v1", stream: name, status: name === "owners" ? "partial" : "ok",
+        body: JSON.stringify({ schema: "flow-live-v2", stream: name, definition: require("../docs/assets/javascripts/flow-live-core.js").definitions[name],
+          status: name === "owners" ? "partial" : "ok",
           attempted_at: new Date().toISOString(), last_success_at: name === "owners" ? null : new Date().toISOString(),
           data: data[name] }) });
+    }
+    if (u.hostname === "raw.githubusercontent.com" && u.pathname.includes("/live/v1/")) {
+      const name = u.pathname.split("/").pop().replace(".json", "");
+      return route.fulfill({ status: 200, contentType: "application/json", headers: { "access-control-allow-origin": "*" },
+        body: JSON.stringify({ schema: "flow-live-v1", stream: name, status: "ok",
+          attempted_at: new Date().toISOString(), data: data[name] }) });
     }
     return route.abort();
   });
   const page = await context.newPage(), errors = [];
+  page.setDefaultTimeout(60000);
+  page.setDefaultNavigationTimeout(60000);
   page.on("pageerror", e => errors.push(e.message));
   const url = origin + "/development/flow/?lang=en";
   try {
-    await page.goto(url);
+    await page.goto(url, { waitUntil: "domcontentloaded" });
     const live = page.locator("#flow-live");
     await live.locator(".flow-live-card").nth(3).waitFor();
-    fs.mkdirSync("flow-preview", { recursive: true });
-    await page.screenshot({ path: "flow-preview/" + (viewport.width > 700 ? "desktop" : "mobile") + ".png", fullPage: true });
+    const previewDir = process.env.FLOW_PREVIEW_DIR || "flow-preview";
+    fs.mkdirSync(previewDir, { recursive: true });
+    if (viewport.width < 700) {
+      await page.setViewportSize({ ...viewport, width: 320 });
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 320);
+      await page.setViewportSize(viewport);
+    }
+    await page.screenshot({ path: path.join(previewDir, (viewport.width > 700 ? "desktop" : "mobile") + ".png"), fullPage: true });
     assert.equal(await page.locator("#flow-static:visible, .flow-live-archive, .flow-history").count(), 0);
     assert.equal(await page.locator("#cohort-comparison").count(), 1);
     assert.equal(await live.locator(".flow-live-card").nth(1).locator(".flow-live-marker").count(), 2,
       "adjacent intervention markers are grouped");
-    assert.equal(await live.locator("details p a").count(), 0, "no inline evidence lists");
+    assert.equal(await live.locator(".flow-live-body :is(table, ul, ol, .flow-live-failure-row, .flow-failure-evidence, details:not(.flow-live-filters, .flow-live-status))").count(),
+      0, "keep record lists and disclosures off the dashboard");
     assert.equal(await live.locator("#routing-impact .flow-live-marker").count(), 0);
-    assert.match(await live.locator("#routing-impact").innerText(), /Product checks started.*1\/2/);
+    assert.match(await live.locator("#routing-impact > h2").innerText(), /Process-only main pushes/);
+    const judgments = live.locator(".flow-route-judgment");
+    assert.equal(await judgments.count(), 3);
+    assert.match(await judgments.nth(0).innerText(), /1\/2[\s\S]*Product checks started · 30 days/);
+    assert.match(await judgments.nth(1).innerText(), /1\/2[\s\S]*Required success unconfirmed · 30 days[\s\S]*CI Success/);
+    assert.match(await judgments.nth(2).innerText(), /2[\s\S]*Verified process/);
     const chart = live.locator(".flow-route-days");
     assert.equal(await live.locator("#routing-impact .flow-live-distribution").count(), 0);
     const strips = chart.locator(".flow-route-strip");
-    assert.equal(await strips.count(), 2);
-    assert.equal(await chart.locator(".flow-route-strip > span").count(), 60);
+    assert.equal(await strips.count(), 3);
+    assert.equal(await chart.locator(".flow-route-strip > span").count(), 90);
     const legend = chart.locator(".flow-route-legend").first();
-    assert.deepEqual(await legend.locator("span").allTextContents(), [
-      "Process · product jobs started", "Process · no product jobs started", "Product changes",
-      "Legacy production route", "Unverified", "0–3 runs"
+    assert.deepEqual(await legend.locator("a").allTextContents(), [
+      "Process · product checks 1", "Process · no product checks 1", "Product changes 1",
+      "Legacy production route 1", "Unverified 1"
     ]);
-    const colors = await strips.first().locator("span > span").evaluateAll(bars =>
+    assert.equal(await live.locator(".flow-route-summary").count(), 0);
+    assert.equal(await live.locator(".flow-shared-key").count(), 1);
+    const stats = live.locator(".flow-live-card .flow-note-button").first();
+    await stats.focus();
+    assert.match(await live.locator(".flow-live-card [role=tooltip]:visible").innerText(), /n=7.*n=7/);
+    await page.keyboard.press("Escape");
+    const colors = await chart.locator(".flow-route-mix > span").evaluateAll(bars =>
       bars.map(bar => getComputedStyle(bar).backgroundColor));
     assert.equal(new Set(colors).size, 5);
     const stack = strips.first().locator(":scope > span").nth(28);
-    assert.equal(await stack.locator("span").count(), 3);
+    assert.equal(await stack.locator("span").count(), 1);
     assert.ok(await stack.evaluate(n => Math.abs(n.offsetHeight -
       Array.from(n.children).reduce((h, bar) => h + bar.getBoundingClientRect().height, 0)) < 1));
-    assert.equal(await strips.last().locator(":scope > span").nth(28).locator(".flow-route-missing").count(), 1);
+    assert.equal(await chart.locator(".flow-route-thin").locator(":scope > span").nth(28).locator(".flow-route-missing").count(), 1);
     assert.equal(await chart.locator(".flow-route-strip .flow-route-unknown").count(), 1);
     assert.equal(await chart.locator(".flow-route-strip .flow-route-missing").count(), 1);
     const summary = chart.locator(".flow-route-day-summary");
@@ -159,8 +195,22 @@ async function verify(browser, origin, viewport) {
     await page.keyboard.press("End");
     assert.equal(await slider.inputValue(), "29");
     assert.ok(await chart.evaluate(n => n.scrollWidth <= n.clientWidth + 1));
-    assert.deepEqual(await live.locator(".flow-live-failure-row a").allTextContents(), ["Clippy"]);
-    assert.match(await live.locator("#recent-ci-failures").innerText(), /Legacy classification pending/);
+    const failurePanel = live.locator("#recent-ci-failures");
+    assert.match(await failurePanel.innerText(), /All failures/);
+    assert.equal(await failurePanel.locator(".flow-failure-delta.up").last().innerText(), "+16.7");
+    const cells = failurePanel.locator(".flow-failure-grid");
+    assert.doesNotMatch(await cells.innerText(), /1\/6/);
+    const units = cells.getByRole("button");
+    if (viewport.width < 700) await units.tap(); else await units.press("Enter");
+    assert.match(await cells.innerText(), /1\/6/);
+    await units.click();
+    await failurePanel.locator("a[href*='bucket=gateOnly']").click();
+    await page.locator(".flow-details-table tbody tr").first().waitFor();
+    assert.equal(await page.locator(".flow-details-table tbody tr").count(), 1);
+    assert.match(await page.locator(".flow-details-table tbody").innerText(), /run 2.*failure.*× 2/);
+    await page.getByRole("link", { name: "← Dashboard" }).click();
+    assert.equal(await failurePanel.locator("details, .flow-live-failure-row").count(), 0);
+    assert.doesNotMatch(await failurePanel.innerText(), /Legacy classification pending|Unmapped job|Other/);
     const outcomes = live.locator(".flow-live-card").last();
     assert.match(await outcomes.innerText(), /Cancelled 1/);
     await live.locator('[data-live-focus="period-daily"]').click();
@@ -176,24 +226,82 @@ async function verify(browser, origin, viewport) {
     await page.locator(".flow-details-table tbody tr").first().waitFor();
     assert.match(await page.locator(".flow-details-table tbody").innerText(), /shell-basic.*Required Change scope, CI Success/);
     await page.getByRole("link", { name: "← Dashboard" }).click();
-    await live.locator("a[href*='group=unmappedJob']").click();
+    await failurePanel.locator(".flow-drill").click();
+    await live.locator(".flow-details-view .flow-failure-evidence").waitFor();
+    assert.match(await live.locator(".flow-failure-evidence").innerText(), /Clippy/);
     await page.getByText("Custom <check> × 2", { exact: false }).first().waitFor();
     await page.getByRole("link", { name: "← Dashboard" }).click();
+    await failurePanel.locator(".flow-drill").click();
     await live.locator("a[href*='group=gateOnly']").click();
     await page.locator(".flow-details-table tbody tr").first().waitFor();
     assert.equal(await page.locator(".flow-details-table tbody tr").count(), 1);
     await page.getByRole("link", { name: "← Dashboard" }).click();
-    await live.locator("#routing-impact").getByRole("button", { name: "Related changes (4)" }).click();
+    await live.locator("#routing-impact .flow-route-markers button").first().click();
+    await live.locator("#routing-impact").getByRole("button", { name: /^Changes / }).click();
     assert.equal(await page.locator("dialog[open]").count(), 1);
     await page.keyboard.press("Escape");
-    const note = live.locator("#routing-impact .flow-note-button");
-    await note.focus();
-    assert.equal(await live.locator("#routing-impact [role=tooltip]:visible").count(), 1);
-    await page.keyboard.press("Escape");
-    assert.equal(await live.locator("#routing-impact [role=tooltip]:visible").count(), 0);
-    const plot = live.locator(".flow-live-card svg").first();
+    assert.equal(await live.locator("#routing-impact .flow-note-button").count(), 0);
+    assert.equal(await live.locator(".flow-slice-note").count(), 0);
+    assert.doesNotMatch(await live.locator("#cohort-comparison").innerText(),
+      /No version or linked issue|Linked issue without a version|incomplete observations are withheld|Cells cannot be summed|Push inventory incomplete|Showing a previous observation/);
+    const plot = live.locator(".flow-live-card svg[data-live-focus]").first();
     await plot.focus(); await page.keyboard.press("ArrowLeft");
     assert.equal(await live.locator(".flow-live-inspect:visible").count(), 1);
+    const queue = live.locator("#next-release-work");
+    const savedScheme = await page.evaluate(() => document.body.getAttribute("data-md-color-scheme"));
+    for (const scheme of ["slate", "default"]) {
+      const paint = await queue.locator(".flow-live-distribution").first().evaluate((bar, scheme) => {
+        document.documentElement.setAttribute("data-md-color-scheme", scheme);
+        document.body.setAttribute("data-md-color-scheme", scheme);
+        const saturation = ([r, g, b]) => {
+          r /= 255; g /= 255; b /= 255;
+          const max = Math.max(r, g, b), min = Math.min(r, g, b), light = (max + min) / 2, d = max - min;
+          return d === 0 ? 0 : (light > .5 ? d / (2 - max - min) : d / (max + min));
+        };
+        const opaque = css => [...String(css).matchAll(/rgba?\(([^)]+)\)/g)].map(m =>
+          m[1].split(/[,\s/]+/).filter(Boolean).map(Number)).filter(c => c.length < 4 || c[3] > .2);
+        const described = style => {
+          const colors = opaque(style.backgroundColor + " " + style.backgroundImage);
+          return { image: style.backgroundImage, sat: colors.map(saturation),
+            gray: colors.length > 0 && colors.every(c => saturation(c) < .35) };
+        };
+        const luminance = ([r, g, b]) => {
+          const lin = v => { v /= 255; return v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4; };
+          return .2126 * lin(r) + .7152 * lin(g) + .0722 * lin(b);
+        };
+        const contrast = (a, b) => (Math.max(a, b) + .05) / (Math.min(a, b) + .05);
+        let surface = document.body;
+        while (surface && !opaque(getComputedStyle(surface).backgroundColor).length) surface = surface.parentElement;
+        const pageL = luminance(opaque(getComputedStyle(surface || document.body).backgroundColor)[0]);
+        const segments = [...bar.children];
+        const fills = segments.map(n => described(getComputedStyle(n)));
+        const rgb = n => opaque(getComputedStyle(n).backgroundColor)[0];
+        const neighbours = segments.slice(1).map((n, i) => [segments[i], n]).filter(pair =>
+          pair.every(s => getComputedStyle(s).backgroundImage === "none"))
+          .map(([a, b]) => Math.hypot(...rgb(a).map((v, i) => v - rgb(b)[i])));
+        const keys = [...bar.nextElementSibling.children].map(i => described(getComputedStyle(i, "::before")));
+        return { neighbours, grays: fills.filter(f => f.gray).length, keyGrays: keys.filter(k => k.gray).length,
+          patterned: fills.filter(f => f.image.includes("gradient")).length, count: segments.length,
+          distinct: new Set(fills.map(f => f.image + "|" + f.sat.map(s => s.toFixed(2)).join(","))).size,
+          keyDistinct: new Set(keys.map(k => k.image + "|" + k.sat.map(s => s.toFixed(2)).join(","))).size,
+          solid: fills.map((_, i) => getComputedStyle(segments[i])).filter(s => s.backgroundImage === "none")
+            .map(s => contrast(luminance(opaque(s.backgroundColor)[0]), pageL)) };
+      }, scheme);
+      assert.equal(paint.count, 4, scheme + ": review queue shows every populated state");
+      assert.equal(paint.distinct, paint.count, scheme + ": no two review states share one fill");
+      assert.equal(paint.keyDistinct, paint.count, scheme + ": legend swatches stay distinct");
+      assert.equal(paint.patterned, 2, scheme + ": draft and unknown keep colored patterns");
+      assert.equal(paint.grays, 0, scheme + ": no gray review segment, including patterned grays");
+      assert.equal(paint.keyGrays, 0, scheme + ": legend swatches are not gray");
+      assert.ok(paint.neighbours.every(d => d >= 60), scheme + ": adjacent solid fills differ: " + paint.neighbours);
+      assert.ok(paint.solid.every(c => c >= 3), scheme + ": solid fills keep 3:1 against the page: " + paint.solid);
+    }
+    await page.evaluate(scheme => {
+      if (scheme) {
+        document.documentElement.setAttribute("data-md-color-scheme", scheme);
+        document.body.setAttribute("data-md-color-scheme", scheme);
+      }
+    }, savedScheme);
     const review = live.locator("#next-release-work a[href*='view=reviews'][href*='state=unrequested']").first();
     await review.click();
     await page.getByRole("heading", { name: "PR review states" }).waitFor();
@@ -207,6 +315,9 @@ async function verify(browser, origin, viewport) {
     await live.locator(".flow-live-card").first().waitFor();
     await page.getByRole("button", { name: "日本語" }).click();
     await live.getByRole("heading", { name: "開発プロセスの改善度" }).waitFor();
+    assert.match(await live.locator("#routing-impact > h2").innerText(), /工程の main 更新/);
+    assert.match(await judgments.nth(0).innerText(), /1\/2[\s\S]*製品検証を起動 · 30日/);
+    assert.match(await judgments.nth(1).innerText(), /1\/2[\s\S]*必須成功未確認 · 30日[\s\S]*CI Success/);
     assert.match(await chart.locator(".flow-route-legend").first().innerText(), /旧版の製品向け検証経路/);
     assert.match(await status.innerText(), /工程・製品向けジョブ起動あり.*工程・製品向けジョブ起動なし.*製品変更.*旧版の製品向け検証経路.*未検証/);
     assert.doesNotMatch(await summary.innerText(), /未検証 0/);
@@ -240,6 +351,29 @@ async function verify(browser, origin, viewport) {
     await page.keyboard.press("Home");
     assert.match(await summary.innerText(), /実行数未確認/);
     assert.match(await status.innerText(), /実行数未確認/);
+    legacyStreams = new Set(Object.keys(data));
+    await live.locator(".flow-outcome-change").first().waitFor();
+    await live.locator(".flow-live-status summary").click();
+    await live.getByRole("button", { name: "再取得" }).first().click();
+    await live.locator(".flow-outcome-change").first().waitFor({ state: "detached" });
+    assert.equal(await live.locator(".flow-outcome-change").count(), 0);
+    assert.doesNotMatch(await live.innerText(), /版・関連 Issue なし|関連 Issue に版なし|取得不足の期間は比較を保留|PR または CI の取得に失敗|main 更新の取得不足/);
+    assert.doesNotMatch(await live.innerText(), /旧形式の分類契約/);
+    data.routing.complete = true;
+    await page.goto(url);
+    await live.locator(".flow-live-card").first().waitFor();
+    assert.ok(await live.locator(".flow-outcome-change").count() > 0);
+    await live.locator("#routing-impact").getByText("Unverified 5").waitFor();
+    assert.equal(await live.locator(".flow-failure-grid.with-change").count(), 1);
+    assert.equal(await failurePanel.locator(".flow-failure-delta.up").last().innerText(), "+16.7");
+    assert.match(await live.locator(".flow-slices").innerText(), /n=7/);
+    assert.doesNotMatch(await live.locator("#routing-impact").innerText(), /Legacy routing contract/);
+    assert.equal(await plot.getAttribute("viewBox"), "0 0 440 237");
+    if (viewport.width < 700) {
+      await plot.tap();
+      await live.locator(".flow-live-inspect").first().waitFor();
+    }
+    legacyStreams = new Set();
     unavailable = new Set(Object.keys(data));
     await page.goto(url);
     await live.locator(".flow-live-empty").waitFor();

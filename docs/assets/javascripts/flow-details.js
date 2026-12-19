@@ -23,7 +23,10 @@
     a.href = url(view, params); return a;
   }
   function failureLabel(key) {
-    return ({ "v0.8 Implementation Surface Contract": tr("v0.8 release gate", "v0.8 公開検証"),
+    return ({ "v0.8 Implementation Surface Contract": tr("v0.8 Surface Contract", "v0.8 実装範囲"),
+      gateOnly: tr("Final check only", "最終判定のみ"),
+      multipleGroups: tr("Multiple job groups", "複数のジョブ分類"),
+      unidentified: tr("No job evidence", "失敗ジョブ不明"),
       legacyGroup: tr("Legacy classification pending", "旧分類・再取得待ち"),
       unmappedJob: tr("Unmapped job name", "分類未登録のジョブ"),
       missingName: tr("Missing job name", "ジョブ名未取得") })[key] || key;
@@ -31,7 +34,32 @@
   function selected() {
     const v = new URL(location.href).searchParams.get("view"); return views.includes(v) ? v : null;
   }
-  function render(view, context, streams, failures = {}, intervals = {}) {
+  function jobSummary(rows, from, to, distribution) {
+    const evidence = new Map();
+    for (const r of rows) {
+      const { group, jobs: n, outcome: state } = r;
+      if (!evidence.has(group)) evidence.set(group, { jobs: 0, outcomes: new Map() });
+      const row = evidence.get(group);
+      row.jobs += n;
+      row.outcomes.set(state, (row.outcomes.get(state) || 0) + 1);
+    }
+    const extra = el("div", undefined, "flow-failure-evidence");
+    const states = { success: [tr("Final success", "最終成功"), "#309878"],
+      failure: [tr("Final failure", "最終失敗"), "#d06b77"], cancelled: [tr("Cancelled", "取消"), "#c78135"] };
+    for (const [group, row] of [...evidence].sort((a, b) => b[1].jobs - a[1].jobs)) {
+      if (["legacyGroup", "missingName", "unmappedJob", "Other"].includes(group)) continue;
+      const line = el("div", undefined, "flow-live-failure-row");
+      const link = action("failures", { group, from, to }, failureLabel(group));
+      const total = [...row.outcomes.values()].reduce((sum, n) => sum + n, 0);
+      const order = [...new Set([...Object.keys(states), ...row.outcomes.keys()])];
+      line.append(link, el("small", row.jobs + tr(" failed jobs · ", " ジョブ失敗 · ") + total + tr(" runs", " 実行")),
+        distribution(order.map(state =>
+          [states[state]?.[0] || state, row.outcomes.get(state) || 0, states[state]?.[1] || "#78929c"]), total));
+      extra.append(line);
+    }
+    return extra;
+  }
+  function render(view, context, streams, failures = {}, intervals = {}, distribution) {
     const params = new URL(location.href).searchParams, get = k => params.get(k) || "";
     const titles = { reviews: tr("PR review states", "PR レビュー状態"), routing: tr("Main CI runs", "main の CI 実行"),
       failures: tr("Failed CI jobs", "CI 失敗ジョブ"), prs: tr("Pull requests", "プルリクエスト"),
@@ -66,6 +94,7 @@
         unsupported_domains: tr("Unknown domain", "未対応の変更領域"), scope_failed: tr("Scope check did not pass", "変更範囲の検証未成功"),
         jobs_unavailable: tr("Job data missing", "ジョブ未取得"), pending: tr("Pending", "実行中") };
       Object.assign(reasons, {
+        legacy_contract: tr("Legacy routing contract cannot verify this run", "旧形式の分類契約では経路を確認できません"),
         scope_ambiguous: tr("Scope attempts disagree", "変更範囲の実行記録が不一致"),
         scope_log_unverified: tr("No push base in scope log", "変更範囲ログの push 前 SHA 未確認"),
         before_missing: tr("Push base missing", "push 前 SHA なし"),
@@ -105,14 +134,25 @@
         { domain, group: missing ? "missing" : "" });
     });
     if (view === "failures") Object.values(context.runs).forEach(r => {
-      Object.entries(window.FlowLiveCore.failureGroups(r)).forEach(([g, n]) => {
+      const groups = window.FlowLiveCore.failureGroups(r);
+      if (get("bucket")) {
+        const bucket = window.FlowLiveCore.finalFailureBucket(r);
+        if (!bucket || (get("bucket") !== "total" && bucket !== get("bucket"))) return;
+        const jobs = Object.entries(groups).map(([g, n]) => failureLabel(g) + " × " + n);
+        add(r.id, r.created, bucket, r.version, [r.conclusion, ...jobs].join(" · "), "actions/runs/" + Number(r.id));
+        return;
+      }
+      Object.entries(groups).forEach(([g, n]) => {
         let title = g === "gateOnly" ? "CI Success × " + n : n + " " + tr("failed jobs", "失敗ジョブ");
         if (g === "unmappedJob" || g === "legacyGroup") {
           const names = g === "unmappedJob" ? Object.entries(r.facts.unmapped_failures || {}) : [];
           title += " · " + (names.map(([name, count]) => name + " × " + count).join(", ") ||
             tr("Original names not recorded", "元のジョブ名は未記録"));
         }
-        add(r.id, r.created, g, r.version, title, "actions/runs/" + Number(r.id), { group: g });
+        title += " · " + tr("Final result", "最終結果") + " " + (r.conclusion || "—");
+        add(r.id, r.created, g, r.version, title, "actions/runs/" + Number(r.id), {
+          group: g, jobs: n, outcome: window.FlowLiveCore.finalFailureBucket(r) ? "failure" : r.conclusion || "unknown"
+        });
       });
     });
     if (view === "prs") Object.values(context.prs).forEach(p => {
@@ -179,10 +219,12 @@
           const result = failures[name] ? tr("Fetch failed", "通信失敗") :
             !entry ? tr("Waiting", "待機中") : entry.status === "error" ? tr("Collector failed", "収集失敗") :
             entry.status === "partial" ? tr("Partial", "一部取得") : tr("Complete", "取得完了");
-          const state = result + (stale ? tr(" · stale", " · 更新遅延") : "");
+          const state = (entry?.legacy ? tr("Legacy snapshot", "旧形式の取得結果") : result) +
+            (stale ? tr(" · stale", " · 更新遅延") : "");
           const utc = at => at ? at.replace("T", " ").slice(0, 16) + " UTC" : "—";
           add(name, attempted, state, "", "",
-            "alopex-db/alopex-db.github.io/blob/development-flow-data/live/v1/" + name + ".json", { attemptTime: utc(attempted), completeTime: utc(entry?.last_success_at) });
+            "alopex-db/alopex-db.github.io/blob/development-flow-data/live/" +
+            (entry?.legacy ? "v1/" + name + ".json" : "v2/" + window.FlowLiveCore.filename(name)), { attemptTime: utc(attempted), completeTime: utc(entry?.last_success_at) });
         });
     }
     const from = get("from"), to = get("to"), version = get("version"), label = get("label");
@@ -211,6 +253,8 @@
     ["", ...values].forEach(v => { const o = el("option", v ? display(v) : tr("All", "すべて")); o.value = v; filter.append(o); });
     filter.value = values.includes(get("state")) ? get("state") : "";
     search.value = get("q"); controls.append(search, filter); root.append(controls);
+    const summary = view === "failures" && !get("bucket") && !get("group") && distribution ? el("div") : null;
+    if (summary) root.append(summary);
     const table = el("table", undefined, "flow-details-table"), head = el("thead"), hr = el("tr");
     const columns = view === "sources" ?
       [tr("Last attempt", "最終試行"), tr("Source", "取得元"), tr("Result", "結果"), tr("Last complete", "最終全件取得")] :
@@ -231,6 +275,7 @@
       const q = search.value.trim().toLowerCase(), matches = rows.filter(r =>
         (!filter.value || r.state === filter.value) && (!q || [r.id, r.date, r.state, r.version, r.title].join(" ").toLowerCase().includes(q)));
       const pages = Math.max(1, Math.ceil(matches.length / 25)); page = Math.min(page, pages - 1);
+      if (summary) summary.replaceChildren(jobSummary(matches, from, to, distribution));
       body.replaceChildren();
       matches.slice(page * 25, page * 25 + 25).forEach(r => {
         const row = el("tr"), item = el("td"), a = el("a", (view === "dependencies" || view === "sources" ? "" :

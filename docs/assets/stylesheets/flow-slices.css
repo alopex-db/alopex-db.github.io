@@ -11,7 +11,7 @@
 }
 .flow-slices button[aria-pressed="true"] { border-color: var(--flow-series-1); color: var(--flow-series-1); }
 .flow-slices button:focus-visible, .flow-slices select:focus-visible { outline: 2px solid var(--flow-series-1); outline-offset: 2px; }
-.flow-slice-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .65rem; }
+.flow-slice-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(22rem, 100%), 1fr)); gap: .65rem; }
 .flow-slice-facet { min-width: 0; padding: .6rem .75rem; background: var(--flow-bg); border: 1px solid var(--flow-border); border-radius: .45rem; }
 .flow-slice-facet h3 { font-size: .93rem; }
 .flow-slice-value { font-size: .9rem; font-weight: 600; margin: .15rem 0; font-variant-numeric: tabular-nums; }
@@ -66,7 +66,11 @@
 .flow-gate, .flow-review-slice { border: 1px solid var(--flow-border); border-radius: .4rem; padding: .5rem .7rem; margin: .4rem 0; }
 .flow-slice-work details { margin: .25rem 0; }
 .flow-slice-work summary { cursor: pointer; }
-.flow-slice-composition { max-width: 44rem; margin: .8rem 0; }
+.flow-slice-composition { margin: .8rem 0; }
+.flow-slice-grid > .flow-slice-composition {
+  max-width: none; margin: 0; padding: .6rem .75rem;
+  background: var(--flow-bg); border: 1px solid var(--flow-border); border-radius: .45rem;
+}
 .flow-slice-composition svg { width: 100%; }
 .flow-slice-composition svg text { fill: var(--flow-muted); font-size: 11px; }
 .flow-slice-composition-legend { display: flex; flex-wrap: wrap; gap: .3rem .7rem; font-size: .75rem; }

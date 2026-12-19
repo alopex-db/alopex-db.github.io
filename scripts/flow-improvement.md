@@ -6,13 +6,62 @@ storage and dependency goals in [#196](https://github.com/alopex-db/alopex/issue
 The page is refreshed by the existing daily Pages workflow. All times are UTC.
 
 The page opens with four calendar-aligned cards for merge time, core CI effort,
-runner wait and core CI failures. Each point pools seven complete UTC days.
-The first seven displayed days form the comparison baseline; it rolls with
-the displayed period. Positive changes mean a decrease. Failure changes use
-percentage points. Large relative changes use the original unit for readability.
+estimated Build start delay and CI failures. The default compares the last
+seven complete UTC days with the preceding seven. Daily mode compares the
+last two complete days. A decrease has a positive improvement value. Failure
+changes use percentage points. PR and CI windows use observed event times and field coverage.
 Select a point to inspect the sample count, daily change and acceleration.
 Missing inventories create gaps. The median and nearest-rank P90 share a
 chart for merge time and runner wait.
+
+### Dashboard and detail views
+
+Keep the overview focused on charts. Use one shared legend for repeated
+series and combine category counts with their color keys. Keep the full
+selected-day breakdown available to assistive technology. Use the info
+controls for sample sizes and definitions. Date controls support touch and
+keyboard input.
+
+Never separate two categories in a stacked bar by two similar grays. A gray
+stripe on a gray base is still a second gray. Draft and unknown use a colored
+pattern (stripes, dots), every other state uses its own hue, segments have a
+gap, and solid fills stay at 3:1 against the page in both themes. The Chrome
+test fails when a segment is gray, a pattern is missing, or adjacent solid
+fills are close.
+
+Follow the [detail-view decision](https://github.com/alopex-db/alopex-db.github.io/issues/23#issuecomment-7825208188).
+A plotted value opens its filtered records. A heading arrow opens the broader
+period. Lists, retry breakdowns, search and pagination belong in those views.
+Keep the intervention dialog tied to its selected marker. The Chrome test
+checks the rendered dashboard for tables, lists and inline disclosures.
+
+### Preview acceptance record for [#23](https://github.com/alopex-db/alopex-db.github.io/issues/23)
+
+Chrome on 2026-12-18 used the public v1 fallback. The final PR, CI and routing
+snapshots covered through 09:02, 08:56 and 08:42 UTC respectively. The windows
+below are December 4–10 and 11–17 UTC. The dashboard was checked in Japanese
+and English, in light and dark themes, with keyboard and touch. The last pass
+covered widths of 1280, 390 and 320 CSS pixels.
+
+| Question | Observations and evidence path |
+| --- | --- |
+| How quickly did changes merge? | The merge card uses merged PRs (12 → 75). The later median was 10.5 h. The ready chart uses only explicit ready events. Follow PR details for individual records. |
+| Did verification become more expensive? | Job hours per run increased from 3.4 to 6.3 across 53 → 299 runs. Cancellations changed from 10 to 86. Inspect the workload mix and PR/push selector before attributing a change. Build start delay had 618 samples and full observations for 286/299 runs. |
+| Which work changed? | The version breakdown showed 115 PRs without a version or linked issue and 3 with unversioned linked issues out of 123. The intervention marker for #966 showed 55 product PR runs and 29 candidate integration runs before the change group. The follow-up window starts December 18 and had no complete day. |
+| Were required checks maintained? | The live inventory matched [archived evidence](https://github.com/alopex-db/alopex-db.github.io/tree/84e4e4a9deaa6522c31851abf343043118f77305/live/v1) by run, attempt, creation time and push SHAs. Among 24 runs, 9 followed the process route and 14 the historical production route. Run 49018540976 has an unverified diff. No process run started product checks or lacked a required success. |
+| Where should CI investigation start? | The two windows have 8/43 and 29/213 final failures. The latest 19/29 have only final-check failures recorded. Select that group for the 19 run links. The other 10 split across Change scope (3), Test Suite (3), v0.8 Implementation Surface Contract (3) and coverage (1). Six previous failures span multiple groups without a recorded classification version. The final-check-only share rose by 4.3 percentage points using unrounded rates. This measures recorded outcomes and does not identify the underlying fault. |
+| Did retries or cancellations affect the counts? | Use the arrow beside the CI breakdown title to open the seven-day job records. The 52 final-check failures across 42 gate-only runs ended in 22 successes, 19 failures and 1 cancellation. All nine runs with a Clippy failure ended in cancellation. Job counts cannot rank causes. |
+| Is review or release blocked? | Review requests, drafts and #915 release evidence have separate states. Neither an unrequested review nor a missing gate record establishes a delay. |
+| Can the product and resource targets be judged? | The latest 20 product PR runs had 10 first successes with timing evidence. #232 remains pending. Cache and owner capacity are separate from execution time. The #236 counts measure packages, exceptions and duplicate-version families separately. No result was inferred for #233–235. |
+
+The [GitLab merge request view](https://docs.gitlab.com/user/analytics/merge_request_analytics/)
+uses a mean for creation to merge. This page uses the median and P90.
+[Stage analytics](https://docs.gitlab.com/user/group/value_stream_analytics/)
+informed the check for start and end events. [GitLab pipeline analytics](https://docs.gitlab.com/user/analytics/ci_cd_analytics/)
+and [GitHub Actions metrics](https://docs.github.com/en/actions/how-tos/administer/view-metrics)
+provided comparisons for period filters, outcomes and execution time.
+
+### Review and release context
 
 The review queue measures submitted external human reviews. Creation age is
 context, not a lateness criterion. Release groups use an explicit milestone,
@@ -107,5 +156,6 @@ projected to allowlisted owner values after source and digest verification.
 Archive access can require an Actions-read token for the product repository.
 Missing or expired evidence stays unknown. Source files are read at exact
 commits. The data branch retains the collected history, and failed sources
-retain their last successful records with a visible incomplete indicator.
+retain their last successful records. A chart leaves out a point it cannot
+measure and does not add a margin note.
 The daily collector does not alter product CI, release gates or local files.

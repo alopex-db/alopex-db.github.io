@@ -6,22 +6,27 @@ import argparse
 import base64
 import binascii
 from datetime import datetime, timedelta, timezone
-import fcntl
-import json
 import os
+if os.name == "nt":
+    import msvcrt
+else:
+    import fcntl
+import json
 from pathlib import Path
 import re
 import subprocess
 import tempfile
 
 try:
-    from . import flow_live_collect as collect, flow_live_plan as plan
+    from . import flow_live_collect as collect, flow_live_plan as plan, flow_stream_contracts as contracts
 except ImportError:
     import flow_live_collect as collect
     import flow_live_plan as plan
+    import flow_stream_contracts as contracts
 
 SITE = "alopex-db/alopex-db.github.io"
 BRANCH = "development-flow-data"
+UNSET = object()
 
 
 class ApiError(RuntimeError):
@@ -91,8 +96,28 @@ class Gh:
     def document(self, stream):
         if stream not in collect.STREAMS:
             raise ValueError("Invalid stream")
-        endpoint = f"repos/{SITE}/contents/live/v1/{stream}.json?ref={BRANCH}"
-        meta = self.json(endpoint)
+        path = f"live/v2/{contracts.filename(stream)}"
+        try:
+            meta = self.json(f"repos/{SITE}/contents/{path}?ref={BRANCH}")
+        except ApiError as exc:
+            if exc.status != 404:
+                raise
+            # Import legacy history once. Its blob SHA does not belong to the
+            # new file, so the first publication must create it without a SHA.
+            try:
+                _, doc = self.read_document(f"live/v1/{stream}.json")
+            except ApiError as legacy_error:
+                if legacy_error.status != 404:
+                    raise
+                doc = {"schema": collect.SCHEMA, "stream": stream, "data": {}}
+            return None, doc
+        return self.decode_document(meta, stream, path)
+
+    def read_document(self, path):
+        meta = self.json(f"repos/{SITE}/contents/{path}?ref={BRANCH}")
+        return self.decode_document(meta, path.rsplit("/", 1)[-1].split(".")[0], path, legacy=True)
+
+    def decode_document(self, meta, stream, path, legacy=False):
         sha = meta.get("sha", "")
         if not re.fullmatch(r"[a-f0-9]{40}", sha):
             raise ApiError()
@@ -102,27 +127,36 @@ class Gh:
             doc = json.loads(base64.b64decode(meta["content"], validate=False))
         except (ValueError, KeyError, binascii.Error) as exc:
             raise ApiError() from exc
-        if doc.get("schema") != collect.SCHEMA or doc.get("stream") != stream:
+        if (legacy and (doc.get("schema") != collect.SCHEMA or doc.get("stream") != stream)
+                or not legacy and not contracts.compatible(doc, stream)):
             raise ValueError("Unexpected remote envelope")
         return sha, doc
 
-    def publish(self, stream, doc, started):
+    def publish(self, stream, doc, started, base_sha=UNSET):
+        if not contracts.compatible(doc, stream):
+            raise ValueError("Incompatible publication")
         for _ in range(3):
             sha, current = self.document(stream)
-            if instant(current.get("attempted_at")) >= started:
+            # Collection used a particular snapshot. A concurrent writer may
+            # have published better evidence even with an earlier start time.
+            if base_sha is not UNSET and sha != base_sha:
+                return "published" if current == doc else "superseded"
+            if sha and instant(current.get("attempted_at")) >= started:
                 return "superseded"
             content = (json.dumps(doc, ensure_ascii=False, separators=(",", ":")) + "\n").encode("utf-8")
             payload = {"message": f"chore(flow): update {stream} from local collector",
-                       "branch": BRANCH, "sha": sha, "content": base64.b64encode(content).decode("ascii")}
+                       "branch": BRANCH, "content": base64.b64encode(content).decode("ascii")}
+            if sha:
+                payload["sha"] = sha
             try:
-                self.json(f"repos/{SITE}/contents/live/v1/{stream}.json", "PUT", payload)
+                self.json(f"repos/{SITE}/contents/live/v2/{contracts.filename(stream)}", "PUT", payload)
                 return "published"
             except ApiError as exc:
                 # A timeout can occur after GitHub accepted the write. Read it back first.
                 _, observed = self.document(stream)
                 if observed == doc:
                     return "published"
-                if instant(observed.get("attempted_at")) >= started:
+                if contracts.compatible(observed, stream) and instant(observed.get("attempted_at")) >= started:
                     return "superseded"
                 if exc.status not in (409, 422):
                     raise
@@ -144,7 +178,7 @@ def due(stream, state, now, force=False):
         return True
     entry = state.get(stream, {})
     elapsed = (now - instant(entry.get("at"))).total_seconds()
-    minutes = 5 if entry.get("status") == "error" else plan.INTERVAL_MINUTES[stream]
+    minutes = 5 if entry.get("status") in ("error", "superseded") else plan.INTERVAL_MINUTES[stream]
     return elapsed < 0 or elapsed >= minutes * 60
 
 
@@ -168,13 +202,25 @@ def load_state(path):
     return value
 
 
+def lock_file(handle):
+    """Acquire a nonblocking process lock on Linux, macOS or Windows."""
+    if os.name == "nt":
+        handle.seek(0)
+        try:
+            msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)
+        except OSError as exc:
+            raise BlockingIOError() from exc
+    else:
+        fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+
+
 def run(client, directory, streams, publish=False, force=False, clock=lambda: datetime.now(timezone.utc)):
     directory = Path(directory)
     directory.mkdir(mode=0o700, parents=True, exist_ok=True)
     fd = os.open(directory / "runner.lock", os.O_CREAT | os.O_RDWR, 0o600)
     with os.fdopen(fd, "w") as lock:
         try:
-            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            lock_file(lock)
         except BlockingIOError:
             return {"lock": "busy"}, True
         state_path = directory / "state.json"
@@ -185,7 +231,7 @@ def run(client, directory, streams, publish=False, force=False, clock=lambda: da
             if not due(stream, state, now, force):
                 continue
             try:
-                _, previous = client.document(stream)
+                base_sha, previous = client.document(stream)
                 ci, prs = {}, {}
                 if stream == "owners":
                     _, envelope = client.document("ci")
@@ -197,7 +243,7 @@ def run(client, directory, streams, publish=False, force=False, clock=lambda: da
                 doc["collector"] = "local"
                 status = doc["status"]
                 if publish:
-                    outcome = client.publish(stream, doc, now)
+                    outcome = client.publish(stream, doc, now, base_sha)
                     state[stream] = {"at": collect.stamp(now), "status": "error" if status == "error" else outcome}
                     save_state(state_path, state)
                 else:

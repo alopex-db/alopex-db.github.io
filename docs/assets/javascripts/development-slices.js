@@ -9,24 +9,13 @@
     all: ["Overall", "全体"], unknown: ["Unknown", "不明"], conflict: ["Conflicting versions", "版競合"],
     none: ["Unlabelled issue", "無ラベル"], unlinked: ["No linked issue", "関連 Issue 未特定"],
     missingPR: ["No matching PR", "PR 未特定"], ambiguousPR: ["Multiple matching PRs", "PR 候補複数"],
-    noMilestone: ["No version or linked issue", "版・関連 Issue なし"], noIssueVersion: ["Linked issue without a version", "関連 Issue に版なし"],
     partialLink: ["Incomplete issue link", "Issue 帰属の取得不足"],
-    noData: ["No eligible observations in this period", "この期間に対象の観測なし"],
-    missingFacts: ["Measurements missing", "計測値が不足"],
-    missingThrough: ["Source not updated through this period", "この期間の取得が未完了"],
-    noMerge: ["No merged PRs in the selected cohort", "選択範囲にマージ済み PR なし"],
-    noRuns: ["No CI runs in the selected cohort", "選択範囲に CI 実行なし"],
-    noBuild: ["No observed Build start delays", "Build 開始遅延の観測なし"],
-    noConclusions: ["No completed outcomes eligible for the rate", "失敗率の対象となる終了結果なし"],
     backlog: ["Open issues by target version", "未完了 Issue の対象版別内訳"],
-    partial: ["Incomplete inventory", "取得不足"], open: ["Open issues", "未完了 Issue"],
+    open: ["Open issues", "未完了 Issue"],
     labels: ["Issue labels", "Issue ラベル"], version: ["Target version", "対象版"],
     event: ["CI event", "CI イベント"], scope: ["Change scope", "変更範囲"], base: ["PR base", "PR の対象ブランチ"],
     conclusion: ["CI conclusion", "CI 終了状態"],
     noneFilter: ["All", "すべて"], measured: ["Measured / eligible", "計測 / 対象"],
-    currentLabels: ["Labels and versions are the current snapshot, including for historical observations.", "過去の観測も現在の版・ラベルで分類しています。"],
-    overlap: ["Issue labels overlap. Cells cannot be summed.", "ラベルは重複します。セルは合算できません。"],
-    incomplete: ["Windows with incomplete observations are withheld.", "取得不足の期間は比較を保留します。"],
     days: ["7-day pooled values · UTC", "7日プール集計 · UTC"], daily: ["Daily · UTC", "日次 · UTC"],
     conditions: ["Condition", "条件"], p90: ["P90", "P90"], median: ["Median", "中央値"],
     pr: ["Merged PRs", "マージ PR"], runs: ["CI runs", "CI 実行"], builds: ["Allocated builds", "割当済み Build"]
@@ -137,15 +126,6 @@
     const prs = Object.values(data.prs || {}), issues = Object.values(data.issues || {}), runs = Object.values(data.runs || {});
     const end = data.observed_at.slice(0, 10), dates = Array.from({ length: 30 }, (_, i) => isoDay(end, i - 30));
     const periodLabel = () => t(data.period === "daily" ? "daily" : "days");
-    const heading = root.querySelector("h2");
-    if (heading && window.FlowNotes) {
-      const times = Object.entries(data.source_times || {}).map(([name, value]) =>
-        (name === "prs" ? t("pr") : "CI") + " · " +
-        (value.through ? value.through.replace("T", " ").slice(0, 16) + " UTC" : "—") +
-        (value.status === "ok" ? "" : " · " + t("partial"))).join(" / ");
-      window.FlowNotes.add(heading, [periodLabel(), t("currentLabels"), t("incomplete"), times].filter(Boolean).join(" "),
-        document.documentElement.lang === "ja" ? "集計の補足" : "Aggregation details");
-    }
     const versions = Array.from(new Set(issues.map(version).concat(prs.map(version)))).sort((a, b) => {
       if (a === "unknown" || a === "conflict") return 1;
       if (b === "unknown" || b === "conflict") return -1;
@@ -157,6 +137,7 @@
       condition = saved?.condition || "event", focus = saved?.focus || null;
     options(metric, ["merge", "effort", "wait", "failure"], saved?.metric || "merge");
     function dimensionValue(r, key) {
+      if (key === "version") return version(r);
       if ((key === "scope" || key === "base") && r.event && r.event !== "pull_request") return "notApplicable";
       if (key === "conclusion" && r.status !== "completed") return r.status || "unknown";
       return r[key] || "unknown";
@@ -174,6 +155,7 @@
         if (!through || date >= through.slice(0, 10))
           return { date, value: null, upper: null, n: 0, reason: "missingThrough" };
         let a = [], total = 0, amount = 0, eligible = 0, incomplete = false;
+        if (data.sourceFailed?.[kind === "merge" ? "prs" : "runs"]) incomplete = true;
         if (kind === "merge") {
           prs.filter(r => r.merged && r.merged.slice(0, 10) >= start && r.merged.slice(0, 10) <= date && matches(r, group))
             .forEach(r => {
@@ -217,8 +199,7 @@
       const card = el("article", undefined, "flow-slice-facet");
       card.append(el("h3", name));
       const latest = rows[rows.length - 1];
-      card.append(el("p", (latest.value === null ? t(latest.reason || (latest.eligible ? kind === "wait" ? "noBuild" : "noConclusions" : "noData")) :
-        fmt(latest.value, unit) + " · n=" + latest.n) +
+      if (latest.value !== null) card.append(el("p", fmt(latest.value, unit) + " · n=" + latest.n +
         (latest.upper !== null ? " · " + t("p90") + " " + fmt(latest.upper, unit) : ""), "flow-slice-value"));
       if (rows.some(r => r.value !== null)) {
         card.append(plot(rows, unit, max, name + " · " + periodLabel()));
@@ -227,15 +208,7 @@
           key.append(el("span", t("median")), el("span", t("p90"))); card.append(key);
         }
       }
-      else {
-        const reason = ["partial", "missingFacts", "missingThrough"].find(k => rows.some(r => r.reason === k));
-        const empty = kind === "merge" ? "noMerge" : !rows.some(r => r.eligible) ? "noRuns" :
-          kind === "wait" ? "noBuild" : kind === "failure" ? "noConclusions" : "missingFacts";
-        if (window.FlowNotes) window.FlowNotes.add(card.querySelector("h3"), t(reason || empty),
-          document.documentElement.lang === "ja" ? "観測の補足" : "Observation details");
-        card.append(el("span", "—", "flow-slice-note"));
-      }
-      if (rows.some(r => r.incomplete)) card.append(el("small", t("partial"), "flow-slice-note"));
+      else card.append(el("span", "—"));
       return card;
     }
     function overview() {
@@ -279,7 +252,6 @@
     function labelComparison(items, unit) {
       const section = el("div", undefined, "flow-slice-dots");
       section.append(el("h3", t("labels")));
-      if (window.FlowNotes) window.FlowNotes.add(section.firstElementChild, t("overlap"), t("labels"));
       const max = Math.max(1, ...items.flatMap(([, rows]) => {
         const r = rows[rows.length - 1]; return [r.value || 0, r.upper || 0];
       }));
@@ -304,32 +276,30 @@
       return section;
     }
     function composition(group, dimension, source) {
-      const section = el("div", undefined, "flow-slice-composition");
       const merged = source === prs, key = merged ? "prs" : "runs";
-      section.append(el("h3", t(dimension) + " · " + t(merged ? "pr" : "runs") + " · " + t("daily")));
-      if (!data.complete[key] || !data.through[key] || dates.at(-1) >= data.through[key].slice(0, 10)) {
-        section.append(el("small", t("partial"))); return section;
-      }
+      if (!data.complete[key] || !data.through[key] || dates.at(-1) >= data.through[key].slice(0, 10)) return null;
       const dateOf = r => (merged ? r.merged : r.created)?.slice(0, 10);
       const relevant = source.filter(r => dateOf(r) >= dates[0] && dateOf(r) < end && matches(r, group));
-      if (!relevant.length) { section.append(el("small", t(merged ? "noMerge" : "noRuns"))); return section; }
+      if (!relevant.length) return null;
+      const section = el("div", undefined, "flow-slice-composition");
+      section.append(el("h3", t(dimension) + " · " + t(merged ? "pr" : "runs") + " · " + t("daily")));
       const category = r => dimensionValue(r, dimension);
       const values = Array.from(new Set(relevant.map(category))).sort();
       const counts = dates.map(d => values.map(v => relevant.filter(r => dateOf(r) === d && category(r) === v).length));
       const max = Math.max(1, ...counts.map(a => a.reduce((x, y) => x + y, 0)));
-      const chart = svg("svg", { viewBox: "0 0 420 100", role: "img", "aria-label": t(dimension) });
+      const chart = svg("svg", { viewBox: "0 0 420 150", role: "img", "aria-label": t(dimension) });
       const palette = ["#3085bc", "#d08a32", "#659a75", "#aa70b6", "#bd6671", "#778899"];
       const color = i => palette[i] || "hsl(" + (i * 137.5 % 360) + " 48% 46%)";
       counts.forEach((a, i) => {
-        let y = 82;
+        let y = 128;
         a.forEach((n, j) => {
-          const h = 72 * n / max; y -= h;
+          const h = 108 * n / max; y -= h;
           if (n) { const bar = svg("rect", { x: 32 + i * 12, y, width: 9, height: h, fill: color(j) });
-            bar.append(svg("title", {}, dates[i] + " · " + values[j] + " · " + n)); chart.append(bar); }
+            bar.append(svg("title", {}, dates[i] + " · " + (words[values[j]] ? t(values[j]) : values[j]) + " · " + n)); chart.append(bar); }
         });
       });
-      [0, 14, 29].forEach(i => chart.append(svg("text", { x: 32 + i * 12, y: 97, "text-anchor": i === 29 ? "end" : "start" }, dates[i].slice(5))));
-      chart.append(svg("text", { x: 27, y: 15, "text-anchor": "end" }, String(max)));
+      [0, 14, 29].forEach(i => chart.append(svg("text", { x: 32 + i * 12, y: 144, "text-anchor": i === 29 ? "end" : "start" }, dates[i].slice(5))));
+      chart.append(svg("text", { x: 27, y: 16, "text-anchor": "end" }, String(max)));
       const legend = el("div", undefined, "flow-slice-composition-legend");
       values.forEach((v, i) => { const item = el("span", t(v)); item.style.setProperty("--slice-color", color(i)); legend.append(item); });
       section.append(chart, legend); return section;
@@ -348,14 +318,17 @@
       root._flowState = { mode, selected, condition, focus, metric: metric.value };
       buttons.forEach(b => b.setAttribute("aria-pressed", String(b.dataset.sliceMode === mode)));
       wrap.hidden = mode === "all";
-      if (mode === "version") options(filter, ["all"].concat(versions), selected);
-      if (mode === "label") options(filter, ["all"].concat(versions), selected);
+      const kind = metric.value, unit = ({ merge: "h", effort: "h/run", wait: "min", failure: "%" })[kind];
+      if (mode === "version" || mode === "label") {
+        const available = versions.filter(v => series({ version: v }, kind).some(row => row.value !== null));
+        if (selected !== "all" && !available.includes(selected)) selected = "all";
+        options(filter, ["all"].concat(available), selected);
+      }
       if (mode === "condition") {
         const dimensions = metric.value === "merge" ? ["base"] : ["event", "scope", "base"];
         if (!dimensions.includes(condition)) condition = dimensions[0];
         options(filter, dimensions, condition);
       }
-      const kind = metric.value, unit = ({ merge: "h", effort: "h/run", wait: "min", failure: "%" })[kind];
       let groups;
       if (mode === "version") {
         const ranked = versions.filter(v => v !== "unknown" && v !== "conflict");
@@ -369,21 +342,22 @@
       } else if (mode === "condition") {
         const source = kind === "merge" ? prs : runs;
         const vals = Array.from(new Set(source.map(r => dimensionValue(r, condition)))).sort();
-        groups = vals.map(v => [v, { dimension: condition, condition: v }]);
+        groups = vals.map(v => [v, { dimension: condition, condition: v }])
+          .map(([v, group]) => [v, group, series(group, kind)])
+          .filter(([, , rows]) => rows.some(row => row.value !== null))
+          .sort((a, b) => Math.max(...b[2].map(r => r.n)) - Math.max(...a[2].map(r => r.n)));
+        const available = groups.map(([v]) => v);
+        if (focus && !available.includes(focus)) focus = null;
+        groups = groups.filter(([v], i) => focus ? v === focus : i < 4).map(([v, group]) => [v, group]);
+        target.replaceChildren();
+        const label = el("label", t(condition) + " "), select = el("select");
+        options(select, ["all", ...available], focus || "all");
+        select.addEventListener("change", () => { focus = select.value === "all" ? null : select.value; update(); });
+        label.append(select); target.append(label);
       } else groups = [["all", {}]];
       const seriesList = groups.map(([name, group]) => [name, group, series(group, kind)]);
       const max = Math.max(1, ...seriesList.flatMap(([, , r]) => r.flatMap(p => [p.value || 0, p.upper || 0])));
-      target.replaceChildren();
-      if (mode === "version" && selected === "all") {
-        const records = (kind === "merge" ? prs : runs).filter(r => {
-          const date = (kind === "merge" ? r.merged : r.created)?.slice(0, 10);
-          return date >= dates[0] && date < end;
-        });
-        const reasons = records.map(window.FlowLiveCore.versionReason).filter(k => k !== "known");
-        const missing = [...new Set(reasons)].map(k => t(k) + " " + reasons.filter(v => v === k).length);
-        if (missing.length) target.append(el("small", dates[0].slice(5) + "–" + dates.at(-1).slice(5) +
-          " · " + missing.join(" · ") + " / " + records.length, "flow-slice-note"));
-      }
+      if (mode !== "condition") target.replaceChildren();
       if (mode === "label") {
         const label = el("label", t("labels") + " "), select = el("select");
         options(select, ["all", ...labels], focus || "all");
@@ -394,8 +368,6 @@
             .filter(([, r]) => r.at(-1).value !== null)
             .sort((a, b) => b[1].at(-1).n - a[1].at(-1).n);
           if (measured.length) target.append(labelComparison(measured.slice(0, 8), unit));
-          else target.append(el("p", t(seriesList.some(([, , r]) => r.some(p => p.incomplete)) ?
-            "missingFacts" : "noData"), "flow-slice-note"));
         }
       }
       const grid = el("div", undefined, "flow-slice-grid");
@@ -407,10 +379,21 @@
         }
         grid.append(card);
       });
+      if (mode === "version" && selected === "all") {
+        const mix = composition({}, "version", kind === "merge" ? prs : runs);
+        if (mix) grid.append(mix);
+      }
       target.append(grid);
-      if (mode === "condition") target.append(composition({}, condition, kind === "merge" ? prs : runs));
-      if (kind === "failure") target.append(composition(mode === "version" && selected !== "all" ? { version: selected } :
-        mode === "label" ? { label: focus, version: selected } : {}, "conclusion", runs));
+      if (mode === "condition" && condition !== "base") {
+        const chart = composition({}, condition, kind === "merge" ? prs : runs);
+        if (chart) target.append(chart);
+      }
+      if (kind === "failure") {
+        const chart = composition(mode === "version" && selected !== "all" ? { version: selected } :
+          mode === "label" ? { label: focus, version: selected } :
+          mode === "condition" && focus ? { dimension: condition, condition: focus } : {}, "conclusion", runs);
+        if (chart) target.append(chart);
+      }
       if (mode === "version" && selected !== "all") target.append(sources({ version: selected }, kind));
       if (mode === "label" && focus) target.append(sources({ version: selected, label: focus }, kind));
       if (mode === "version" || (mode === "label" && !["unlinked", "partialLink", "missingPR", "ambiguousPR"].includes(focus))) target.append(window.FlowDetails.action("issues", {

@@ -3,7 +3,7 @@
 ## Ownership
 
 The public data branch remains the source of truth. The browser reads the same
-`live/v1/` JSON and Pages remains independent. A local timer starts the
+`live/v2/` versioned JSON and Pages remains independent. A local timer starts the
 collector periodically. The collector selects only streams that are due.
 GitHub Actions remains the fallback. Use one local collector at a time.
 
@@ -18,10 +18,14 @@ GitHub Actions remains the fallback. Use one local collector at a time.
 
 A successful or partial local publication adds `collector: local` to the
 envelope. A scheduled Actions run skips that stream while its timestamp is
-within twice the interval plus five minutes. Missing, failed, stale or
+within twice the interval plus five minutes and its definition matches. Missing, failed, retained, stale or
 unreadable local observations allow the Actions run to proceed. Pushes and
 manual dispatches still collect normally. A stopped or sleeping PC cannot
 collect until it resumes, and Actions fallback may itself be delayed.
+
+Existing pinned releases continue to write v1. Updating a local installation
+requires explicitly installing a reviewed commit. No timer is installed or
+changed by a site build or by the v2 migration.
 
 ## Install on Linux with systemd
 
