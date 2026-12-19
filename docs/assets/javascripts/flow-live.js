@@ -659,7 +659,7 @@
       missing: process.filter(r => (r.missing_required || []).length > 0).length,
       unknown: rows.filter(r => core.routeCategory(r) === "unknown").length };
   }
-  function routingChart(days, inventoryComplete, range) {
+  function routingChart(days, inventoryComplete, range, missingNames = []) {
     const chart = el("div", undefined, "flow-route-days");
     const markers = new Map();
     markerGroups("routing").forEach(group => {
@@ -770,15 +770,13 @@
         const name = thin ? tr("Required success unconfirmed", "必須成功未確認") :
           key === "process" ? tr("Process · no product checks", "工程・製品検証なし") :
           key === "heavy" ? tr("Process · product checks", "工程・製品検証あり") : labels[key];
-        const value = thin || key === "heavy" ? (process ? n + "/" + process : "—") : n;
-        const item = n ? detail("routing", { ...range, ...params }, name + " " + value) :
-          el("span", name + " " + value);
+        const value = !inventoryComplete ? count(n) : key === "unknown" ? "" : thin ?
+          (process ? n + "/" + process : "—") : n;
+        const text = value === "" ? name : name + " " + value;
+        const item = n ? detail("routing", { ...range, ...params }, text) : el("span", text);
         item.classList.add("flow-route-" + key);
         legend.append(item);
       }
-      if (!thin && active.includes("heavy") && active.includes("process"))
-        legend.append(detail("routing", { ...range, dimension: "domain", condition: "process" },
-          tr("All process runs", "工程計") + " " + process));
       if (thin && !days.some(d => d.missing)) {
         chart.append(legend);
         return;
@@ -792,15 +790,66 @@
         for (const key of series) {
           if (!d[key]) continue;
           const bar = el("span", undefined, "flow-route-" + key);
-          bar.style.height = (100 * d[key] / peak) + "%";
+          bar.style.height = (thin && d.n ? 100 * d[key] / d.n : 100 * d[key] / peak) + "%";
           column.append(bar);
         }
         strip.append(column);
       }
       chart.append(legend, strip);
     }
-    band(active, Math.max(1, ...days.map(total)));
-    band(["missing"], Math.max(1, ...days.map(d => d.n)), true);
+    const processTotal = days.reduce((sum, d) => sum + d.n, 0);
+    const missingTotal = days.reduce((sum, d) => sum + d.missing, 0);
+    const ratio = n => inventoryComplete && processTotal ? n + "/" + processTotal : "—";
+    function judgment(key, value, label, params, extra) {
+      const spoken = [label, value, extra].filter(Boolean).join(" ");
+      const node = value !== "—" && params ? detail("routing", { ...range, ...params }, spoken) : el("div");
+      node.classList.add("flow-route-judgment", "flow-route-" + key);
+      const parts = [el("span", value, "flow-route-judgment-value"), el("span", label, "flow-route-judgment-label")];
+      if (extra) parts.push(el("span", extra, "flow-route-judgment-jobs"));
+      node.replaceChildren(...parts);
+      if (node.tagName === "A") node.setAttribute("aria-label", spoken);
+      return node;
+    }
+    const judgments = el("div", undefined, "flow-route-judgments");
+    judgments.append(
+      judgment("heavy", ratio(days.reduce((sum, d) => sum + d.heavy, 0)),
+        tr("Product checks started · 30 days", "製品検証を起動 · 30日"),
+        days.some(d => d.heavy) ? { state: "heavy" } : null),
+      judgment("missing", ratio(missingTotal),
+        tr("Required success unconfirmed · 30 days", "必須成功未確認 · 30日"),
+        missingTotal ? { group: "missing" } : null,
+        inventoryComplete && processTotal && missingNames.length ? missingNames.join(", ") : ""));
+    if (inventoryComplete && processTotal)
+      judgments.append(judgment("process", String(processTotal), tr("Verified process", "検証できた工程"),
+        { dimension: "domain", condition: "process" }));
+    chart.append(judgments);
+    if (inventoryComplete) {
+      const mix = el("div", undefined, "flow-route-mix");
+      const mixLegend = el("div", undefined, "flow-route-legend");
+      const mixName = key => key === "process" ? tr("Process · no product checks", "工程・製品検証なし") :
+        key === "heavy" ? tr("Process · product checks", "工程・製品検証あり") : labels[key];
+      for (const key of keys) {
+        const n = days.reduce((sum, d) => sum + d[key], 0);
+        if (!n) continue;
+        const seg = el("span", undefined, "flow-route-" + key);
+        seg.style.flexGrow = String(n);
+        mix.append(seg);
+        const params = key === "process" && !active.includes("heavy") ?
+          { dimension: "domain", condition: "process" } : { state: key };
+        const item = detail("routing", { ...range, ...params }, mixName(key) + " " + n);
+        item.classList.add("flow-route-" + key);
+        mixLegend.append(item);
+      }
+      if (mix.childElementCount) {
+        mix.setAttribute("role", "img");
+        mix.setAttribute("aria-label", [...mixLegend.children].map(n => n.textContent).join(", "));
+        chart.append(mix, mixLegend);
+      }
+    }
+    const processPeak = Math.max(1, ...days.map(d => d.n));
+    if (processTotal) band(["heavy", "process"], processPeak);
+    if (missingTotal) band(["missing"], processPeak, true);
+    if (days.some(d => d.unknown)) band(["unknown"], Math.max(1, ...days.map(d => d.unknown)));
     if (days.some(d => markers.has(d.date))) {
       const strip = el("div", undefined, "flow-route-markers");
       days.forEach((d, i) => {
@@ -826,7 +875,7 @@
     return chart;
   }
   function routingPanel(today) {
-    const sec = section("routing-impact", tr("Main CI · 30 days", "main CI · 30日"));
+    const sec = section("routing-impact", tr("Process-only main pushes", "工程の main 更新"));
     sec.classList.add("flow-live-routing");
     const data = streams.routing?.data;
     if (!data?.runs || !data.through) return sec;
@@ -834,7 +883,9 @@
     const runs = Object.values(data.runs).filter(r => r.created && dateLabel(r.created) >= range.from &&
       dateLabel(r.created) <= range.to);
     const days = core.routingDays(runs, range.from, range.to);
-    sec.append(routingChart(days, data.complete && dateLabel(data.through) >= today, range));
+    const missingNames = [...new Set(runs.filter(r => ["heavy", "process"].includes(core.routeCategory(r)))
+      .flatMap(r => r.missing_required || []))].sort();
+    sec.append(routingChart(days, data.complete && dateLabel(data.through) >= today, range, missingNames));
     drill(sec.firstElementChild, "routing", { ...range, to: today }, tr("All runs", "実行一覧"));
     return sec;
   }

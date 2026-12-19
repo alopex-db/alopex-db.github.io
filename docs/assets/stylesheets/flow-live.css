@@ -275,6 +275,27 @@
 }
 
 .flow-route-days { font-size: .74rem; margin: .8rem 0; }
+.flow-route-judgments {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(min(12rem, 100%), 1fr));
+  gap: .7rem 1.2rem; margin: 0 0 .85rem;
+}
+.flow-route-judgment {
+  display: flex; flex-direction: column; gap: .12rem; min-width: 0; margin: 0;
+  color: inherit; font-size: 1rem; text-decoration: none;
+  border-top: 3px solid var(--route-color); padding-top: .35rem;
+}
+.flow-route-judgment-value {
+  color: var(--flow-text); font-size: clamp(1.7rem, 4vw, 2.3rem); font-weight: 650;
+  font-variant-numeric: tabular-nums; line-height: 1.05;
+}
+.flow-route-judgment-label { color: var(--flow-muted); font-size: .78rem; }
+.flow-route-judgment-jobs { color: var(--route-color); font-size: .78rem; font-weight: 650; }
+.flow-route-mix {
+  display: flex; height: .7rem; overflow: hidden; border-radius: .2rem; margin: .15rem 0 .3rem;
+  background: var(--flow-border);
+}
+.flow-route-mix > span { flex-basis: 0; min-width: 2px; background: var(--route-color); }
+.flow-route-mix > span + span { box-shadow: -2px 0 0 var(--flow-bg); }
 .flow-route-legend { display: flex; gap: .15rem .65rem; flex-wrap: wrap; margin: .3rem 0; }
 .flow-route-scale { margin-left: auto; color: var(--flow-muted); }
 .flow-route-heavy { --route-color: #d98a30; }

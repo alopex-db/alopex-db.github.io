@@ -114,16 +114,21 @@ async function verify(browser, origin, viewport) {
     assert.equal(await live.locator(".flow-live-body :is(table, ul, ol, .flow-live-failure-row, .flow-failure-evidence, details:not(.flow-live-filters, .flow-live-status))").count(),
       0, "keep record lists and disclosures off the dashboard");
     assert.equal(await live.locator("#routing-impact .flow-live-marker").count(), 0);
-    assert.match(await live.locator("#routing-impact").innerText(), /Process · product checks 1\/2/);
+    assert.match(await live.locator("#routing-impact > h2").innerText(), /Process-only main pushes/);
+    const judgments = live.locator(".flow-route-judgment");
+    assert.equal(await judgments.count(), 3);
+    assert.match(await judgments.nth(0).innerText(), /1\/2[\s\S]*Product checks started · 30 days/);
+    assert.match(await judgments.nth(1).innerText(), /1\/2[\s\S]*Required success unconfirmed · 30 days[\s\S]*CI Success/);
+    assert.match(await judgments.nth(2).innerText(), /2[\s\S]*Verified process/);
     const chart = live.locator(".flow-route-days");
     assert.equal(await live.locator("#routing-impact .flow-live-distribution").count(), 0);
     const strips = chart.locator(".flow-route-strip");
-    assert.equal(await strips.count(), 2);
-    assert.equal(await chart.locator(".flow-route-strip > span").count(), 60);
+    assert.equal(await strips.count(), 3);
+    assert.equal(await chart.locator(".flow-route-strip > span").count(), 90);
     const legend = chart.locator(".flow-route-legend").first();
     assert.deepEqual(await legend.locator("a").allTextContents(), [
-      "Process · product checks 1/2", "Process · no product checks 1", "Product changes 1",
-      "Legacy production route 1", "Unverified 1", "All process runs 2"
+      "Process · product checks 1", "Process · no product checks 1", "Product changes 1",
+      "Legacy production route 1", "Unverified 1"
     ]);
     assert.equal(await live.locator(".flow-route-summary").count(), 0);
     assert.equal(await live.locator(".flow-shared-key").count(), 1);
@@ -131,14 +136,14 @@ async function verify(browser, origin, viewport) {
     await stats.focus();
     assert.match(await live.locator(".flow-live-card [role=tooltip]:visible").innerText(), /n=7.*n=7/);
     await page.keyboard.press("Escape");
-    const colors = await strips.first().locator("span > span").evaluateAll(bars =>
+    const colors = await chart.locator(".flow-route-mix > span").evaluateAll(bars =>
       bars.map(bar => getComputedStyle(bar).backgroundColor));
     assert.equal(new Set(colors).size, 5);
     const stack = strips.first().locator(":scope > span").nth(28);
-    assert.equal(await stack.locator("span").count(), 3);
+    assert.equal(await stack.locator("span").count(), 1);
     assert.ok(await stack.evaluate(n => Math.abs(n.offsetHeight -
       Array.from(n.children).reduce((h, bar) => h + bar.getBoundingClientRect().height, 0)) < 1));
-    assert.equal(await strips.last().locator(":scope > span").nth(28).locator(".flow-route-missing").count(), 1);
+    assert.equal(await chart.locator(".flow-route-thin").locator(":scope > span").nth(28).locator(".flow-route-missing").count(), 1);
     assert.equal(await chart.locator(".flow-route-strip .flow-route-unknown").count(), 1);
     assert.equal(await chart.locator(".flow-route-strip .flow-route-missing").count(), 1);
     const summary = chart.locator(".flow-route-day-summary");
@@ -310,6 +315,9 @@ async function verify(browser, origin, viewport) {
     await live.locator(".flow-live-card").first().waitFor();
     await page.getByRole("button", { name: "日本語" }).click();
     await live.getByRole("heading", { name: "開発プロセスの改善度" }).waitFor();
+    assert.match(await live.locator("#routing-impact > h2").innerText(), /工程の main 更新/);
+    assert.match(await judgments.nth(0).innerText(), /1\/2[\s\S]*製品検証を起動 · 30日/);
+    assert.match(await judgments.nth(1).innerText(), /1\/2[\s\S]*必須成功未確認 · 30日[\s\S]*CI Success/);
     assert.match(await chart.locator(".flow-route-legend").first().innerText(), /旧版の製品向け検証経路/);
     assert.match(await status.innerText(), /工程・製品向けジョブ起動あり.*工程・製品向けジョブ起動なし.*製品変更.*旧版の製品向け検証経路.*未検証/);
     assert.doesNotMatch(await summary.innerText(), /未検証 0/);
