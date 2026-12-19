@@ -235,7 +235,7 @@ def collect_prs(fetch, old, now):
             "merged": pr.get("merged_at"), "state": pr.get("state"), "draft": bool(pr.get("draft")),
             "base": (pr.get("base") or {}).get("ref"), "head": (pr.get("head") or {}).get("sha"),
             "merge_sha": pr.get("merge_commit_sha") if pr.get("merged_at") else None,
-            "pr_labels": slices.labels(pr), **slices.attribution(pr, issues)}
+            **slices.attribution(pr, issues)}
     result["gates"] = slices.release_gates(fetch, issues)
     result["through"] = stamp(now)
     return result
@@ -371,7 +371,8 @@ def collect_lifecycle(fetch, old, now, pr_data):
                                r.get("state") == "open", r.get("updated") or ""), reverse=True):
             key = str(row["number"])
             cached = previous.get(key, {})
-            if cached.get("updated") == row.get("updated") and cached.get("complete"):
+            if cached.get("updated") == row.get("updated") and cached.get("complete") and \
+                    (kind != "prs" or isinstance(cached.get("size"), dict)):
                 result[key] = cached
                 continue
             if remaining <= 0:
@@ -381,15 +382,21 @@ def collect_lifecycle(fetch, old, now, pr_data):
                 continue
             remaining -= 1
             try:
-                author = None
+                author, size = None, None
                 if kind == "prs":
                     pr = fetch(f"pulls/{key}")
                     author = ((pr.get("user") or {}).get("login") or "").strip()
                     if not author:
                         raise ValueError("PR author unavailable")
+                    fields = (pr.get("additions"), pr.get("deletions"), pr.get("changed_files"))
+                    if all(type(v) is int and v >= 0 for v in fields):
+                        size = {"lines": fields[0] + fields[1], "files": fields[2]}
                 events, full = slices.pages(fetch, f"issues/{key}/timeline")
-                result[key] = {"updated": row.get("updated"), "complete": full,
-                               "events": timeline_projection(events, author)}
+                entry = {"updated": row.get("updated"), "complete": full,
+                         "events": timeline_projection(events, author)}
+                if size is not None:
+                    entry["size"] = size
+                result[key] = entry
                 complete &= full
             except ERRORS:
                 complete = False

@@ -47,6 +47,11 @@ async function verify(browser, origin, viewport) {
   runs[5].facts.unmapped_failures = { "Custom <check>": 2 };
   runs[3].facts.failed_groups = { Other: 1 };
   runs[4].conclusion = "cancelled";
+  const lifecyclePrs = {};
+  for (let i = 1; i <= 40; i++) lifecyclePrs[i] = { complete: true, size: { lines: i * 20, files: 2 }, events: [
+    { at: day(-i) + "T01:00:00Z", kind: "ready_for_review" },
+    { at: day(-i) + "T01:30:00Z", kind: "reviewed", value: "COMMENTED" },
+    { at: day(-i) + "T02:00:00Z", kind: "reviewed", value: "APPROVED" } ] };
   const data = {
     ci: { runs, complete: true, through: new Date().toISOString() },
     prs: { prs, issues, complete: { prs: true, issues: true }, through: new Date().toISOString(), gates: [] },
@@ -66,7 +71,7 @@ async function verify(browser, origin, viewport) {
     interventions: { events: [4, 3, 2, 1].map((n, i) => ({ number: 900 + i, title: "Change " + i,
       merged: day(-n) + "T00:00:00Z", targets: ["effort", "routing"], target_basis: "declared", target_issues: [900 + i] })) },
     dependencies: { history: [] }, resources: { history: [], artifact_complete: true, by_run: {} },
-    local: { records: [] }, owners: { runs: {} }, lifecycle: { prs: {}, issues: {}, complete: true }
+    local: { records: [] }, owners: { runs: {} }, lifecycle: { prs: lifecyclePrs, issues: {}, complete: true }
   };
   let unavailable = new Set(), legacyStreams = new Set();
   await context.route("**/*", async route => {
@@ -379,6 +384,19 @@ async function verify(browser, origin, viewport) {
     assert.equal(await live.locator('[data-slice-mode="label"]').getAttribute("aria-checked"), "true");
     assert.match(await live.locator("[data-slice-mode-help]").innerText(), /per issue label/);
     await live.locator('[data-slice-mode="version"]').click();
+    assert.match(await live.locator(".flow-live-card").first().locator("h3").innerText(), /total residence/);
+    const stages = live.locator("#measurement-context");
+    assert.match(await stages.innerText(), /Ready to merge \u00b7 last 28 days/);
+    assert.match(await stages.innerText(), /Pickup \u00b7 ready to first review[\s\S]*?0\.5 h \u00b7 P90 0\.5 h \u00b7 n=28/);
+    assert.match(await stages.innerText(), /Ready to merge \u00b7 total[\s\S]*?2 h \u00b7 P90 2 h \u00b7 n=28/);
+    assert.match(await stages.innerText(), /Ready to merge by PR size/);
+    assert.ok(await stages.locator(".flow-stage-scatter circle").count() >= 20, "one dot per ready PR");
+    assert.match(await stages.locator(".flow-stage-scatter circle title").first().textContent(), /lines \u00b7 2 files/);
+    const bandKey = await stages.locator(".flow-stage-band-key").innerText();
+    assert.match(bandKey, /S \u00b7 10-99/);
+    assert.match(bandKey, /M \u00b7 100-399/);
+    assert.match(bandKey, /L \u00b7 400-999/);
+    assert.match(await stages.innerText(), /median 2 files|中央値 2 ファイル|2 files/);
     const overlay = live.locator(".flow-slice-overlay");
     assert.equal(await overlay.count(), 1);
     assert.ok(await overlay.locator(".slice-overlay-line").count() >= 2, "thin version series share one chart");

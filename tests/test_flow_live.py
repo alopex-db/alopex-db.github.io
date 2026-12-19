@@ -23,6 +23,31 @@ class LiveCollectionTests(unittest.TestCase):
         self.assertEqual(data["prs"]["2"]["title"], "Pull request")
         self.assertEqual(data["issues"]["1"]["title"], issue["title"][:160])
 
+    def test_lifecycle_records_pr_size_and_backfills_entries_without_it(self):
+        calls = []
+        def fetch(path):
+            calls.append(path)
+            if path.startswith("pulls/"):
+                return {"user": {"login": "author"}, "additions": 30, "deletions": 10,
+                        "changed_files": 3}
+            return []
+        pr_data = {"complete": {"prs": True, "issues": True}, "issues": {},
+                   "prs": {"7": {"number": 7, "state": "closed", "merged": "2026-12-16T00:00:00Z",
+                                 "updated": "u1"}}}
+        data = live.collect_lifecycle(fetch, {}, NOW, pr_data)
+        self.assertEqual(data["prs"]["7"]["size"], {"lines": 40, "files": 3})
+        calls.clear()
+        old = {"prs": {"7": {"updated": "u1", "complete": True, "events": []}}, "issues": {}}
+        data = live.collect_lifecycle(fetch, old, NOW, pr_data)
+        self.assertTrue(any(path.startswith("pulls/") for path in calls),
+                        "a cached entry without size is collected again")
+        self.assertEqual(data["prs"]["7"]["size"], {"lines": 40, "files": 3})
+        calls.clear()
+        fresh = {"prs": {"7": {"updated": "u1", "complete": True, "events": [],
+                               "size": {"lines": 1, "files": 1}}}, "issues": {}}
+        live.collect_lifecycle(fetch, fresh, NOW, pr_data)
+        self.assertEqual(calls, [], "a cached entry with size is reused")
+
     def test_schedules_match_workflow(self):
         wf = Path(".github/workflows/flow-live-data.yml").read_text(encoding="utf-8")
         self.assertEqual(set(re.findall(r"cron: '([^']+)'", wf)), set(planner.SCHEDULES))

@@ -46,6 +46,13 @@
 .flow-live-distribution span { flex-basis: 0; }
 .flow-live-distribution span + span { box-shadow: -2px 0 0 var(--flow-bg); }
 .flow-live-mini-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(15rem, 100%), 1fr)); gap: .6rem; }
+.flow-stage-rows, .flow-stage-bands { display: grid; gap: .15rem; margin: .3rem 0; }
+.flow-stage-row { display: flex; justify-content: space-between; gap: 1rem; margin: 0; font-size: .83rem; }
+.flow-stage-row strong { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.flow-stage-note { color: var(--flow-muted); font-size: .78rem; }
+.flow-stage-card h4 { font-size: .85rem; margin: .55rem 0 .2rem; }
+.flow-stage-band-key { display: flex; flex-wrap: wrap; gap: .3rem .8rem; margin-top: .25rem; color: var(--flow-muted); font-size: .75rem; }
+.flow-stage-band-key span::before { content: ""; display: inline-block; width: .7em; height: .7em; margin-right: .3em; background: var(--slice-color); }
 .flow-live-mini { min-width: 0; border: 1px solid var(--flow-border); border-radius: .4rem; padding: .6rem .75rem; margin: .45rem 0; }
 .md-typeset .flow-live-mini h3 { font-size: .92rem; margin: 0 0 .3rem; }
 .flow-live-mini svg .flow-outcome-line { stroke: var(--flow-series-1); stroke-width: 2; fill: none; }
