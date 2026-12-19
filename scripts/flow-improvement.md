@@ -156,5 +156,6 @@ projected to allowlisted owner values after source and digest verification.
 Archive access can require an Actions-read token for the product repository.
 Missing or expired evidence stays unknown. Source files are read at exact
 commits. The data branch retains the collected history, and failed sources
-retain their last successful records with a visible incomplete indicator.
+retain their last successful records. A chart leaves out a point it cannot
+measure and does not add a margin note.
 The daily collector does not alter product CI, release gates or local files.

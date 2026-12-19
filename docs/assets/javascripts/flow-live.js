@@ -101,10 +101,7 @@
         " · " + dateLabel(e.merged) + " · " + e.title, el("br")));
       dialog.append(changes);
     }
-    if (event.target_basis === "candidate") {
-      dialog.append(el("p", tr("Candidate metric association · confirm the intended scope before comparing.",
-        "対象指標の候補 · 施策の対象範囲を確認後に比較します。"), "flow-live-pending"));
-    } else if (kind === "routing") {
+    if (event.target_basis !== "candidate" && kind === "routing") {
       const first = dateLabel(relatedEvents[0].merged), last = dateLabel(relatedEvents.at(-1).merged);
       const before = routeWindow(core.day(first, -14), core.day(first, -1));
       const after = routeWindow(core.day(last, 1), core.day(last, 14));
@@ -117,38 +114,21 @@
           " · " + before.heavy + "/" + before.n + " → " + after.heavy + "/" + after.n),
           el("p", tr("Required success unconfirmed", "必須検証の成功未確認") + " · " +
             before.missing + "/" + before.n + " → " + after.missing + "/" + after.n));
-      } else block.append(el("p", tr("Validated observations insufficient for comparison",
-        "検証済みの観測が不足しているため比較保留") + " · " + tr("Unknown", "不明") + " " +
-        (before?.unknown ?? "—") + " → " + (after?.unknown ?? "—")));
-      block.append(el("small", tr("Process runs verified against the rules in effect at the time",
-        "当時の判定規則で確認した工程実行")));
+      }
       dialog.append(block);
-    } else if (kind && metrics[kind]) {
+    } else if (event.target_basis !== "candidate" && kind && metrics[kind]) {
       const first = dateLabel(relatedEvents[0].merged), last = dateLabel(relatedEvents.at(-1).merged);
       const start = core.day(first, -14), finish = core.day(last, 14);
       const groups = (event.target_issues || []).includes(965) && kind === "effort" ? [
         [tr("Product PR", "製品 PR"), r => r.event === "pull_request" && r.scope === "product"],
         [tr("Candidate integration", "候補統合"), r => r.event === "push" && /^integration\/.*candidate/.test(r.branch || "")]
       ] : [[metrics[kind](), () => true]];
-      let compared = false;
       groups.forEach(([title, test]) => {
         const subset = { ...context, runner: kind === "wait" ? waitOS : "all",
           runs: Object.fromEntries(Object.entries(context.runs).filter(([, r]) => test(r))) };
         const before = core.windowValue(kind, subset, start, core.day(first, -1));
         const after = core.windowValue(kind, subset, core.day(last, 1), finish);
-        if (!before.complete || !after.complete || before.value === null || after.value === null) {
-          const through = kind === "merge" ? context.through?.prs : context.through?.runs;
-          const observedEnd = through ? [core.day(dateLabel(through), -1), finish].sort()[0] : null;
-          const observed = observedEnd && observedEnd > last ?
-            core.windowValue(kind, subset, core.day(last, 1), observedEnd) : null;
-          dialog.append(el("p", title + " · " + tr("Comparison pending", "比較保留") +
-            " · " + start + " – " + core.day(first, -1) + " n=" + (before.n ?? "—") +
-            " → " + core.day(last, 1) + " – " + finish + " UTC" +
-            (observed && observedEnd < finish ? tr(" · observed through ", " · 観測済み最終日 ") + observedEnd : "") +
-            " n=" + (observed?.n ?? "—"), "flow-live-pending"));
-          return;
-        }
-        compared = true;
+        if (!before.complete || !after.complete || before.value === null || after.value === null) return;
         const block = el("div", undefined, "flow-live-comparison");
         block.append(el("h3", title), el("small", start + " – " + core.day(first, -1) + " → " +
           core.day(last, 1) + " – " + finish));
@@ -162,8 +142,6 @@
             el("small", " · n=" + before.n + " → " + after.n));
         dialog.append(block);
       });
-      if (compared) dialog.append(el("small", tr("Other changes and workload can affect this comparison.",
-        "他の変更や作業量が比較に影響する場合があります。")));
     }
     const related = (event.issues || []).slice().sort((a, b) =>
       Number((event.target_issues || []).includes(b.number)) - Number((event.target_issues || []).includes(a.number)));
@@ -230,19 +208,12 @@
     badge.title = period === "daily" ? tr("Change from the previous day", "前日から当日への変化") :
       tr("Change from the previous 7 days", "前の7日間から直近7日間への変化");
     if (change !== null) head.append(badge);
-    if (last.value === null) head.append(el("small", !last.complete ? tr("Missing data", "取得不足") :
-      tr("No eligible samples", "対象なし")));
-    if (!last.complete && last.value !== null) head.append(el("small", tr("Partial", "一部観測"), "flow-live-partial-label"));
     if (last.upper !== null) head.append(el("span", "P90 " + fmt(last.upper, units[kind]), "flow-outcome-p90"));
-    const stats = [result.prior, last].map(x =>
-      fmt(x.value, units[kind]) + " · n=" + (x.n ?? "—") +
-      (x.eligible == null || x.complete ? "" : " · " + x.covered + "/" + x.eligible + tr(" covered", " 取得")));
+    const stats = [result.prior, last].map(x => fmt(x.value, units[kind]) + " · n=" + (x.n ?? "—"));
     note(card.firstElementChild, stats.join(" → "), tr("Values and sample sizes", "比較値と標本数"));
     card.append(head);
     if (!rows.some(r => r.value !== null)) {
-      if (kind === "wait" && waitOS !== "all") {
-        card.append(el("p", tr("No observations", "観測なし"))); return card;
-      }
+      if (kind === "wait" && waitOS !== "all") return card;
       return null;
     }
     const w = 440, l = 45, r = 397, top = 25, bottom = 124;
@@ -418,7 +389,7 @@
         const part = el("span"); part.style.flexGrow = m[k]; part.style.background = color;
         part.title = label + " · " + m[k]; bar.append(part);
       });
-      row.append(bar, el("small", tr("Cancelled", "取消") + " " + m.cancelled + "/" + m.total)); box.append(row);
+      row.append(bar); box.append(row);
     });
     const legend = el("div", undefined, "flow-live-legend");
     defs.filter(([k]) => mixes.some(m => m[k] > 0))
@@ -447,7 +418,6 @@
     const timeline = history.filter(r => r.at).sort((a, b) => a.at.localeCompare(b.at)).slice(-90);
     const rows = timeline.filter(r => core.valid(r[field]));
     if (!rows.length) {
-      note(box.querySelector("h3"), tr("No observations", "観測なし"));
       box.append(el("span", "—", "flow-live-inline-stat")); return box;
     }
     box.append(el("strong", fmt(timeline.at(-1)[field], unit)));
@@ -484,8 +454,6 @@
     const states = { requested_first: tr("First review", "初回依頼"), requested_again: tr("Re-review", "再依頼"),
       changes_requested: tr("Changes requested", "変更要求"), unrequested: tr("No request", "依頼なし"),
       draft: tr("Draft", "下書き"), unknown: tr("Unknown", "不明") };
-    if (!prs.length) sec.append(el("small", context.complete.prs ? tr("No open PRs", "未完了 PR なし") :
-      tr("PR inventory unavailable", "PR 未取得")));
     const groups = {};
     prs.forEach(p => {
       const review = p.review;
@@ -516,7 +484,6 @@
       const b = el("article", undefined, "flow-live-mini"), h = el("h3", "v" + g.version + " · ");
       h.append(link("issues/" + Number(g.tracker), "#" + g.tracker)); b.append(h);
       if (!g.verified) {
-        note(h, tr("Gate evidence requires review", "公開条件の根拠を再確認"));
         b.append(el("span", tr("Evidence unverified", "根拠未確認"), "flow-live-inline-stat"));
       }
       else {
@@ -526,7 +493,6 @@
           [tr("Closed", "終了"), groups.closed.length, "#2589bc"], [tr("Unknown", "不明"), groups.unknown.length, "#78929c"]],
           (g.required || []).length));
         b.append(detail("issues", { gate: g.tracker }, tr("Required issues", "必須 Issue")));
-        note(h, tr("Closed status alone does not verify acceptance.", "終了状態と受入証跡は別に確認します。"));
       }
       sec.append(b);
     });
@@ -544,9 +510,6 @@
     const delta = key => rate(current, key) - rate(prior, key);
     keys.sort((a, b) => (comparable ? delta(b) - delta(a) : 0) ||
       count(current, b) - count(current, a) || count(prior, b) - count(prior, a));
-    note(sec.firstElementChild, tr(
-      "Two consecutive seven-day UTC windows by run creation date. The denominator includes successes and failures, excluding cancellations. Each failed run counts once. Failures include timeouts and startup failures. Job groups include retry attempts and do not establish cause. Positive pp means a larger share of all decisive runs.",
-      "実行作成日で直近の完了済み UTC 7日間と直前7日間を比較。時間切れ・起動失敗も含め、最終失敗を1実行1分類で集計。分母は成功と失敗の合計。取消は除外。分類方法や実行内容の変化も影響します。差は今回から前回を引いたポイント数です。"));
     const spread = Math.max(1, ...["total", ...keys].map(k => Math.abs(delta(k))));
     const grid = el("div", undefined, "flow-failure-grid");
     const dates = w => w.start.slice(5).replace("-", "/") + "–" + w.end.slice(5).replace("-", "/");
@@ -568,8 +531,9 @@
         const label = pct == null ? "—" : fmt(pct, "%");
         const cell = n ? detail("failures", { bucket: key, from: w.start, to: w.end }, label) : el("span", label);
         cell.className = "flow-failure-cell";
-        const fraction = w.n == null ? tr("Partial", "取得不足") : n + "/" + w.n;
-        cell.replaceChildren(el("span", label), el("small", fraction));
+        const fraction = w.n == null ? "" : n + "/" + w.n;
+        cell.replaceChildren(el("span", label));
+        if (fraction) cell.append(el("small", fraction));
         cell.setAttribute("aria-label", [name, dates(w), label, fraction].join(" · "));
         const bar = el("i"); bar.style.width = (100 * (pct || 0) / max) + "%";
         cell.append(bar); grid.append(cell);
@@ -594,9 +558,7 @@
     const card = el("article", undefined, "flow-live-mini");
     card.append(el("h3", tr("Latest 20 product PR runs · first-attempt success time", "製品 PR 直近20実行・初回成功までの時間")),
       el("strong", fmt(target.median, "min") + " · P90 " + fmt(target.p90, "min")),
-      el("small", " · " + (target.verified ?
-        (target.median <= 25 && target.p90 <= 35 ? tr("Within target", "目標内") : tr("Above target", "目標超過")) :
-        tr("Unverified", "判定保留")) + " · " + target.success + "/" + target.n));
+      el("small", " · " + target.success + "/" + target.n));
     const days = Array.from({ length: 30 }, (_, i) => core.day(today, i - 30));
     const values = days.map(d => core.ciTarget(context.runs, d, !context.sourceFailed.runs && context.complete.runs &&
       !!context.through.runs && dateLabel(context.through.runs) > d));
@@ -637,8 +599,7 @@
     card.append(chart);
     const key = el("div", undefined, "flow-live-legend");
     key.append(el("span", tr("Median · 25 min target", "中央値 · 目標 25 分"), "flow-live-key-main"),
-      el("span", tr("P90 · 35 min target", "P90 · 目標 35 分"), "flow-live-key-upper"),
-      ...(values.some(v => v.median !== null && !v.verified) ? [el("span", tr("Partial", "一部観測"), "flow-live-key-partial")] : []));
+      el("span", tr("P90 · 35 min target", "P90 · 目標 35 分"), "flow-live-key-upper"));
     card.append(key);
     card.append(el("p", tr("Median job time / run", "実行あたりのジョブ時間の中央値") + " · " + fmt(target.cost, "min") +
       " · n=" + target.cost_n));
@@ -666,15 +627,10 @@
       if (a > 0) plot.append(svg("path", { d: "M" + x(a * .7) + " 8 V60", class: "flow-live-target" }));
       const pairHeading = el("h3", tr("Matched CI runs", "対応する CI 実行") + " · ");
       pairHeading.append(link("issues/232", "#232"));
-      card.append(pairHeading, plot, el("strong", signed(a > 0 ? 100 * (a - b) / a : null, "%")),
-        el("small", tr(" reduction · target ≥30%", " 削減 · 目標 30% 以上")));
+      card.append(pairHeading, plot, el("strong", signed(a > 0 ? 100 * (a - b) / a : null, "%")));
       card.append(detail("pair", {}, tr("Run details", "実行の詳細")));
-    } else {
-      note(card.querySelector("h3"), tr("Matched configuration runs pending · target ≥30% reduction",
-        "構成を対応させた実行は未計測 · 削減目標 30% 以上"));
     }
     if (target.median !== null || pair || target.cost_n || values.some(v => v.median !== null)) sec.append(card);
-    else note(sec.firstElementChild, tr("Product PR CI timings are unavailable.", "製品 PR の CI 時間は未計測です。"));
     const resource = streams.resources?.data || {};
     const productRuns = target.chosen;
     const artifact = !target.unknown ? productRuns.map(r => core.artifactBytes(resource, r)) : [];
@@ -683,7 +639,6 @@
       el("strong", fmt(artifact.length === 20 && artifact.every(core.valid) ? core.median(artifact) : null, "B")),
       el("small", " · n=" + artifact.filter(core.valid).length + "/20"));
     if (artifact.length === 20 && artifact.every(core.valid)) sec.append(perRun);
-    else note(sec.firstElementChild, tr("Retained artifact size per product PR is unverified.", "製品 PR あたりの保持中成果物は未検証です。"));
     const history = resource.history || [];
     const grid = el("div", undefined, "flow-live-mini-grid");
     [["cache_bytes", tr("Repository Actions cache", "リポジトリ Actions キャッシュ")],
@@ -691,7 +646,6 @@
       .filter(([key]) => history.some(r => core.valid(r[key])))
       .forEach(([key, label]) => grid.append(spark(history, key, "B", label)));
     if (grid.childElementCount) sec.append(grid);
-    else note(sec.firstElementChild, tr("Resource history is unavailable.", "資源使用量の履歴は未計測です。"));
     return sec;
   }
   function routeWindow(start, end) {
@@ -875,26 +829,17 @@
     const sec = section("routing-impact", tr("Main CI · 30 days", "main CI · 30日"));
     sec.classList.add("flow-live-routing");
     const data = streams.routing?.data;
-    if (!data?.runs || !data.through) {
-      sec.append(el("p", tr("Route observations pending", "経路の計測待ち"))); return sec;
-    }
-    if (streams.routing.status === "error" || failures.routing)
-      sec.append(el("small", tr("Showing a previous observation", "前回の取得結果を表示中")));
+    if (!data?.runs || !data.through) return sec;
     const range = { from: core.day(today, -30), to: core.day(today, -1) };
-    note(sec.firstElementChild, range.from + " – " + range.to + " UTC. " + tr(
-      "Daily CI runs triggered by main pushes (UTC). Both rates use verified process routes only. Legacy production routing does not establish a product change. No rates without verified process runs. Small samples cannot establish a trend. Includes formatting, lint, tests, builds, coverage, SQL model checks and the v0.8 implementation surface contract.",
-      "main への push による日別 CI 実行数（UTC）。両方の割合は当時の工程経路を検証できた実行が分母です。旧版の製品向け検証経路には製品変更以外も含まれます。該当実行がない日は割合を表示しません。少数の実行から傾向は判断できません。整形、静的解析、テスト、ビルド、カバレッジ、SQL モデル検査、v0.8 実装範囲の契約検証を集計。"));
     const runs = Object.values(data.runs).filter(r => r.created && dateLabel(r.created) >= range.from &&
       dateLabel(r.created) <= range.to);
     const days = core.routingDays(runs, range.from, range.to);
     sec.append(routingChart(days, data.complete && dateLabel(data.through) >= today, range));
-    if (!data.complete || dateLabel(data.through) < today) sec.append(el("small", tr("Push inventory incomplete", "main 更新の取得不足")));
     drill(sec.firstElementChild, "routing", { ...range, to: today }, tr("All runs", "実行一覧"));
     return sec;
   }
   function additional(today) {
     const sec = section("measurement-context", tr("Measurement context", "計測の内訳"));
-    const pending = [];
     const lifecycle = streams.lifecycle?.data?.prs || {};
     const stageRows = [];
     Object.values(context.prs).filter(p => p.merged && dateLabel(p.merged) < today && dateLabel(p.merged) >= core.day(today, -30)).forEach(p => {
@@ -924,7 +869,7 @@
       stage.append(stages);
       drill(stage.firstElementChild, "prs", { stage: "ready", from: core.day(today, -30), to: core.day(today, -1) }, tr("PR details", "PR の詳細"));
       sec.append(stage);
-    } else pending.push(tr("Ready events", "ready イベント"));
+    }
     const deps = streams.dependencies?.data?.history || [];
     const dep = deps.map(r => ({ ...r, at: r.date }));
     const depBox = el("article", undefined, "flow-live-mini"), dh = el("h3");
@@ -945,7 +890,6 @@
       depBox.append(changes);
     }
     if (dep.length) sec.append(depBox);
-    else pending.push(tr("Dependency history", "依存関係の履歴"));
     const local = streams.local?.data?.records || [];
     const latest = kind => local.filter(r => r.kind === kind).sort((a, b) => b.recorded_at.localeCompare(a.recorded_at))[0];
     const profile = latest("profile"), signatures = latest("signatures"), inventory = latest("inventory");
@@ -974,11 +918,10 @@
         });
         profileBox.append(chart, el("small", tr("Baseline → candidate", "変更前 → 変更後") + " · " + unit));
       });
-      profileBox.append(link("commit/" + profile.source_sha, dateLabel(profile.recorded_at)),
-        el("small", profile.runs.every(r => r.debug_ok) ? " · " + tr("Debug passed", "デバッグ成功") :
-          " · " + tr("Debug unverified", "デバッグ未確認")));
+      profileBox.append(link("commit/" + profile.source_sha, dateLabel(profile.recorded_at)));
+      if (profile.runs.every(r => r.debug_ok)) profileBox.append(el("small", " · " + tr("Debug passed", "デバッグ成功")));
       sec.append(profileBox);
-    } else pending.push(tr("Paired profile trials", "プロファイルの対比較"));
+    }
     const sigBox = el("article", undefined, "flow-live-mini"), sh = el("h3");
     sh.append(link("issues/234", "#234"), " · " + tr("Build signatures", "ビルド署名")); sigBox.append(sh);
     if (signatures) {
@@ -988,7 +931,7 @@
       const history = local.filter(r => r.kind === "signatures").map(r => ({ at: r.recorded_at, duplicates: duplicates(r) }));
       sigBox.append(spark(history, "duplicates", "", tr("Duplicate executions", "重複実行")));
       sigBox.append(link("commit/" + signatures.source_sha, dateLabel(signatures.recorded_at)));
-    } else pending.push(tr("Build signatures", "ビルド署名"));
+    }
     const owners = Object.values(streams.owners?.data?.runs || {});
     const ownerRows = owners.flatMap(r => (r.owners || []).filter(o => o.success).map(o => ({ ...o, at: r.created, run: r.id })));
     if (ownerRows.length) {
@@ -1004,9 +947,7 @@
       const days = [...new Set(ownerRows.map(r => r.at.slice(0, 10)))].sort();
       const byDay = days.map(d => ({ at: d, bytes: core.median(ownerRows.filter(r =>
         r.at.slice(0, 10) === d && (ownerChoice === "all" || r.owner === ownerChoice)).map(r => r.target_bytes)) }));
-      if (!streams.owners.data.complete) ownersBox.append(el("small", tr("Partial", "一部観測")));
       ownersBox.append(spark(byDay, "bytes", "B", tr("Daily median · successful builds", "成功ビルドの日別中央値")));
-      note(ownersBox.querySelector("h3"), tr("Target size does not measure duplicate executions.", "target 容量は重複実行の件数を示しません。"));
       sec.append(ownersBox);
     }
     if (signatures) sec.append(sigBox);
@@ -1026,8 +967,7 @@
         " → " + fmt(phases.after.managed_bytes, "B")));
       invBox.append(link("commit/" + inventory.source_sha, dateLabel(inventory.recorded_at)));
       sec.append(invBox);
-    } else pending.push(tr("Managed inventory", "管理対象容量"));
-    if (pending.length) note(sec.firstElementChild, tr("Measurements pending", "計測待ち") + " · " + pending.join(" / "));
+    }
     if (sec.children.length === 1) sec.append(el("span", "—", "flow-live-inline-stat"));
     return sec;
   }
@@ -1056,10 +996,6 @@
     status.hidden = false;
     const top = section("process-outcomes", tr("Development process improvement", "開発プロセスの改善度"));
     top.firstElementChild.replaceWith(el("h1", top.firstElementChild.textContent));
-    note(top.firstElementChild, period === "daily" ?
-      tr("Complete UTC days, compared with the previous day.", "完了済み UTC 日を前日と比較します。") :
-      tr("Seven complete UTC days, compared with the preceding seven days.", "完了済み UTC 7日間を前の7日間と比較します。"),
-      tr("Period details", "集計期間の補足"));
     const periodSwitch = el("div", undefined, "flow-live-period-switch");
     [["rolling", tr("7 days", "7日")], ["daily", tr("Daily", "日次")]].forEach(([key, label]) => {
       const b = button(label, () => { period = key; queueRender(true); }); b.dataset.liveFocus = "period-" + key;
@@ -1076,15 +1012,10 @@
     const filterButton = el("summary"); filterButton.setAttribute("aria-label", tr("Filter", "絞り込み"));
     filterButton.title = tr("Filter", "絞り込み"); filterButton.append(window.FlowNotes.icon("filter"));
     filterPanel.append(filterButton, templates.filters.cloneNode(true)); toolbar.append(filterPanel, status);
-    if (failures.prs || failures.ci) {
-      top.append(el("small", tr("PR or CI refresh failed. Affected comparisons are on hold.",
-        "PR または CI の取得に失敗しました。該当する指標の比較は保留中です。")));
-    }
     const grid = el("div", undefined, "flow-outcome-grid flow-outcome-overview");
-    const missing = [];
     Object.keys(metrics).forEach(kind => {
       const card = drawMetric(kind, today);
-      if (card) grid.append(card); else missing.push(metrics[kind]());
+      if (card) grid.append(card);
     });
     const key = el("div", undefined, "flow-live-legend flow-shared-key");
     if (grid.querySelector(".flow-live-positive, .flow-live-negative"))
@@ -1094,7 +1025,6 @@
     if (grid.querySelector(".flow-live-marker"))
       key.append(el("span", tr("Change PRs", "施策 PR"), "flow-live-key-marker"));
     top.append(key, grid);
-    if (missing.length) top.append(el("small", tr("No observations", "未計測") + " · " + missing.join(" / ")));
     body.append(top);
     const filtered = templates.filtered.cloneNode(true); body.append(filtered);
     const root = templates.slices.cloneNode(true); body.append(root);

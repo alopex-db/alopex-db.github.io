@@ -23,14 +23,11 @@ def overview_controls():
 def render(context):
     if not context or context.get("schema") != SCHEMA:
         return ('<section class="flow-slices" id="cohort-comparison"><h2>' +
-                copy("Cohort comparison", "比較の内訳") + '</h2><p>' +
-                copy("Cohort collection pending", "版・分類の収集待ち") + '</p></section>')
+                copy("Cohort comparison", "比較の内訳") + '</h2></section>')
     # Script data must not terminate the element, even if an Issue label contains HTML.
     payload = json.dumps(context, ensure_ascii=True, separators=(",", ":")).replace("<", "\\u003c")
-    stamp = html.escape(context.get("observed_at") or "—")
     out = ['<section class="flow-slices" id="cohort-comparison"><h2>' +
            copy("Cohort comparison", "比較の内訳") + '</h2>',
-           '<p class="flow-slice-stamp">' + copy("Observed", "観測") + ' · ' + stamp + '</p>',
            '<div class="flow-slice-controls" hidden>',
            '<div class="flow-slice-tabs" role="group" aria-label="Comparison view">']
     for key, en, ja in (("all", "Overall", "全体"), ("version", "Versions", "版別"),
@@ -78,7 +75,7 @@ def work_queue(context):
                    f' · <a href="{repo}/issues/{n}">#{n}</a> · ' +
                    copy("Release gate", "公開前の必須条件") + '</h4>')
         if not gate.get("verified"):
-            out.append('<p>' + copy("Gate evidence requires review", "必須条件の根拠を再確認") + '</p></div>')
+            out.append('</div>')
             continue
         groups = {"open": [], "closed": [], "unknown": []}
         for number in gate.get("required", []):
@@ -91,8 +88,7 @@ def work_queue(context):
                 out.append('<details><summary>' + copy(*name) + f' · {len(numbers)}</summary><p>' +
                            ' · '.join(f'<a href="{repo}/issues/{int(i)}">#{int(i)}</a>' for i in numbers) +
                            '</p></details>')
-        out.append('<small>' + copy("Closed status does not verify acceptance.", "終了状態の受入証跡は各 Issue で確認。") +
-                   '</small></div>')
+        out.append('</div>')
     if prs:
         by_version = {}
         for pr in prs:
@@ -116,7 +112,5 @@ def work_queue(context):
                                (' · ' + html.escape(at[:10]) if at else '') + '  ')
                 out.append('</p></details>')
             out.append('</details>')
-    if not (context.get("complete") or {}).get("prs"):
-        out.append('<small>' + copy("PR inventory incomplete", "PR の取得不足") + '</small>')
     out.append('</section>')
     return "".join(out)

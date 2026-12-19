@@ -91,19 +91,22 @@ async function verify(browser, origin, viewport) {
     return route.abort();
   });
   const page = await context.newPage(), errors = [];
+  page.setDefaultTimeout(60000);
+  page.setDefaultNavigationTimeout(60000);
   page.on("pageerror", e => errors.push(e.message));
   const url = origin + "/development/flow/?lang=en";
   try {
-    await page.goto(url);
+    await page.goto(url, { waitUntil: "domcontentloaded" });
     const live = page.locator("#flow-live");
     await live.locator(".flow-live-card").nth(3).waitFor();
-    fs.mkdirSync("flow-preview", { recursive: true });
+    const previewDir = process.env.FLOW_PREVIEW_DIR || "flow-preview";
+    fs.mkdirSync(previewDir, { recursive: true });
     if (viewport.width < 700) {
       await page.setViewportSize({ ...viewport, width: 320 });
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 320);
       await page.setViewportSize(viewport);
     }
-    await page.screenshot({ path: "flow-preview/" + (viewport.width > 700 ? "desktop" : "mobile") + ".png", fullPage: true });
+    await page.screenshot({ path: path.join(previewDir, (viewport.width > 700 ? "desktop" : "mobile") + ".png"), fullPage: true });
     assert.equal(await page.locator("#flow-static:visible, .flow-live-archive, .flow-history").count(), 0);
     assert.equal(await page.locator("#cohort-comparison").count(), 1);
     assert.equal(await live.locator(".flow-live-card").nth(1).locator(".flow-live-marker").count(), 2,
@@ -232,11 +235,10 @@ async function verify(browser, origin, viewport) {
     await live.locator("#routing-impact").getByRole("button", { name: /^Changes / }).click();
     assert.equal(await page.locator("dialog[open]").count(), 1);
     await page.keyboard.press("Escape");
-    const note = live.locator("#routing-impact .flow-note-button");
-    await note.focus();
-    assert.equal(await live.locator("#routing-impact [role=tooltip]:visible").count(), 1);
-    await page.keyboard.press("Escape");
-    assert.equal(await live.locator("#routing-impact [role=tooltip]:visible").count(), 0);
+    assert.equal(await live.locator("#routing-impact .flow-note-button").count(), 0);
+    assert.equal(await live.locator(".flow-slice-note").count(), 0);
+    assert.doesNotMatch(await live.locator("#cohort-comparison").innerText(),
+      /No version or linked issue|Linked issue without a version|incomplete observations are withheld|Cells cannot be summed|Push inventory incomplete|Showing a previous observation/);
     const plot = live.locator(".flow-live-card svg[data-live-focus]").first();
     await plot.focus(); await page.keyboard.press("ArrowLeft");
     assert.equal(await live.locator(".flow-live-inspect:visible").count(), 1);
@@ -342,10 +344,12 @@ async function verify(browser, origin, viewport) {
     assert.match(await summary.innerText(), /実行数未確認/);
     assert.match(await status.innerText(), /実行数未確認/);
     legacyStreams = new Set(Object.keys(data));
+    await live.locator(".flow-outcome-change").first().waitFor();
     await live.locator(".flow-live-status summary").click();
     await live.getByRole("button", { name: "再取得" }).first().click();
-    await live.getByText(/PR または CI の取得に失敗/).waitFor();
+    await live.locator(".flow-outcome-change").first().waitFor({ state: "detached" });
     assert.equal(await live.locator(".flow-outcome-change").count(), 0);
+    assert.doesNotMatch(await live.innerText(), /版・関連 Issue なし|関連 Issue に版なし|取得不足の期間は比較を保留|PR または CI の取得に失敗|main 更新の取得不足/);
     assert.doesNotMatch(await live.innerText(), /旧形式の分類契約/);
     data.routing.complete = true;
     await page.goto(url);
