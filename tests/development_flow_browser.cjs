@@ -367,6 +367,18 @@ async function verify(browser, origin, viewport) {
     assert.equal(await live.locator(".flow-failure-grid.with-change").count(), 1);
     assert.equal(await failurePanel.locator(".flow-failure-delta.up").last().innerText(), "+16.7");
     assert.match(await live.locator(".flow-slices").innerText(), /n=7/);
+    const modeButtons = live.locator("[data-slice-mode]");
+    assert.equal(await modeButtons.count(), 4);
+    for (const [i, name] of ["Overall", "By version", "By issue label", "By CI condition"].entries())
+      assert.match(await modeButtons.nth(i).innerText(), new RegExp(name + "$"));
+    assert.equal(await live.locator('[data-slice-mode][aria-checked="true"]').count(), 1);
+    assert.equal(await live.locator('[data-slice-mode][aria-checked="true"]').getAttribute("data-slice-mode"), "version");
+    assert.match(await live.locator("[data-slice-mode-help]").innerText(), /up to four versions/);
+    assert.match(await live.locator("[data-slice-summary]").innerText(), /By version \u00b7 PR merge time \u00b7/);
+    await live.locator('[data-slice-mode="label"]').click();
+    assert.equal(await live.locator('[data-slice-mode="label"]').getAttribute("aria-checked"), "true");
+    assert.match(await live.locator("[data-slice-mode-help]").innerText(), /per issue label/);
+    await live.locator('[data-slice-mode="version"]').click();
     assert.doesNotMatch(await live.locator("#routing-impact").innerText(), /Legacy routing contract/);
     assert.equal(await plot.getAttribute("viewBox"), "0 0 440 237");
     if (viewport.width < 700) {

@@ -60,6 +60,17 @@ class CohortTests(unittest.TestCase):
         self.assertTrue(slices.release_gates(fetch, {})[0]["verified"])
         self.assertFalse(slices.release_gates(lambda _: {"body": "related"}, {})[0]["verified"])
 
+    def test_breakdown_control_names_its_job_and_single_choice(self):
+        out = view.render({"schema": slices.SCHEMA, "issues": {}})
+        self.assertIn('role="radiogroup"', out)
+        self.assertEqual(out.count('role="radio"'), 4)
+        self.assertIn("By version", out)
+        self.assertIn("対象版別", out)
+        self.assertIn("何で分けるか", out)
+        self.assertIn("data-slice-mode-help", out)
+        self.assertIn("data-slice-summary", out)
+        self.assertNotIn('data-slice-mode="all" aria-pressed', out)
+
     def test_script_payload_and_unknown_states_are_safe(self):
         data = {"schema": slices.SCHEMA, "observed_at": "2026-12-17", "issues": {},
                 "prs": {"1": {"number": 1, "state": "open", "version": "</script><img>"}},

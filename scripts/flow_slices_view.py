@@ -29,16 +29,19 @@ def render(context):
     out = ['<section class="flow-slices" id="cohort-comparison"><h2>' +
            copy("Cohort comparison", "比較の内訳") + '</h2>',
            '<div class="flow-slice-controls" hidden>',
-           '<div class="flow-slice-tabs" role="group" aria-label="Comparison view">']
-    for key, en, ja in (("all", "Overall", "全体"), ("version", "Versions", "版別"),
-                        ("label", "Issue labels", "Issue 分類"),
-                        ("condition", "Execution conditions", "工程・CI 条件")):
-        out.append(f'<button type="button" data-slice-mode="{key}" aria-pressed="false">' +
+           '<div class="flow-slice-mode-field"><span class="flow-slice-mode-label">' +
+           copy("Break down by", "何で分けるか") + '</span>'
+           '<div class="flow-slice-tabs" role="radiogroup" aria-label="Break down by">']
+    for key, en, ja in (("all", "Overall", "全体"), ("version", "By version", "対象版別"),
+                        ("label", "By issue label", "Issue 分類別"),
+                        ("condition", "By CI condition", "工程・CI 条件別")):
+        out.append(f'<button type="button" data-slice-mode="{key}" role="radio" aria-checked="false">' +
                    copy(en, ja) + '</button>')
-    out.append('</div><label>' + copy("Metric", "指標") +
+    out.append('</div><p class="flow-slice-mode-help" data-slice-mode-help></p></div><label>' + copy("Metric", "指標") +
                '<select data-slice-metric></select></label>'
                '<label data-slice-filter-wrap>' + copy("Filter", "絞り込み") +
                '<select data-slice-filter></select></label></div>'
+               '<p class="flow-slice-summary" data-slice-summary></p>'
                '<div class="flow-slice-result" aria-live="polite"></div>'
                '<script type="application/json" class="flow-slice-data">' + payload + '</script>')
     versions = {}

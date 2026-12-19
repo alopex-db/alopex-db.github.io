@@ -18,8 +18,19 @@
     noneFilter: ["All", "すべて"], measured: ["Measured / eligible", "計測 / 対象"],
     days: ["7-day pooled values · UTC", "7日プール集計 · UTC"], daily: ["Daily · UTC", "日次 · UTC"],
     conditions: ["Condition", "条件"], p90: ["P90", "P90"], median: ["Median", "中央値"],
-    pr: ["Merged PRs", "マージ PR"], runs: ["CI runs", "CI 実行"], builds: ["Allocated builds", "割当済み Build"]
+    pr: ["Merged PRs", "マージ PR"], runs: ["CI runs", "CI 実行"], builds: ["Allocated builds", "割当済み Build"],
+    byVersion: ["By version", "対象版別"], byLabel: ["By issue label", "Issue 分類別"],
+    byCondition: ["By CI condition", "工程・CI 条件別"], groups: ["groups", "件のグループ"],
+    helpAll: ["One series for everything; nothing is split.", "分けずに、全体を1本で見ます"],
+    helpVersion: ["Overall plus up to four versions with measurements, side by side.",
+      "全体と、実測のある対象版を最大4つ並べます"],
+    helpLabel: ["Latest value per issue label; pick a label to see its trend.",
+      "Issue 分類ごとの最新値を並べ、選んだ分類の推移を見ます"],
+    helpCondition: ["One series per CI condition with measurements.",
+      "工程・CI の条件ごとに、実測のある条件を並べます"]
   };
+  const modeWord = { all: "all", version: "byVersion", label: "byLabel", condition: "byCondition" };
+  const modeHelp = { all: "helpAll", version: "helpVersion", label: "helpLabel", condition: "helpCondition" };
   function t(key) {
     const a = words[key] || [key, key];
     return a[document.documentElement.lang === "ja" ? 1 : 0];
@@ -123,6 +134,7 @@
     const metric = root.querySelector("[data-slice-metric]"), filter = root.querySelector("[data-slice-filter]");
     const wrap = root.querySelector("[data-slice-filter-wrap]");
     const buttons = Array.from(root.querySelectorAll("[data-slice-mode]"));
+    const modeHelpNode = root.querySelector("[data-slice-mode-help]"), summaryNode = root.querySelector("[data-slice-summary]");
     const prs = Object.values(data.prs || {}), issues = Object.values(data.issues || {}), runs = Object.values(data.runs || {});
     const end = data.observed_at.slice(0, 10), dates = Array.from({ length: 30 }, (_, i) => isoDay(end, i - 30));
     const periodLabel = () => t(data.period === "daily" ? "daily" : "days");
@@ -316,7 +328,8 @@
     }
     function update() {
       root._flowState = { mode, selected, condition, focus, metric: metric.value };
-      buttons.forEach(b => b.setAttribute("aria-pressed", String(b.dataset.sliceMode === mode)));
+      buttons.forEach(b => b.setAttribute("aria-checked", String(b.dataset.sliceMode === mode)));
+      if (modeHelpNode) modeHelpNode.textContent = t(modeHelp[mode]);
       wrap.hidden = mode === "all";
       const kind = metric.value, unit = ({ merge: "h", effort: "h/run", wait: "min", failure: "%" })[kind];
       if (mode === "version" || mode === "label") {
@@ -356,6 +369,11 @@
         label.append(select); target.append(label);
       } else groups = [["all", {}]];
       const seriesList = groups.map(([name, group]) => [name, group, series(group, kind)]);
+      if (summaryNode) {
+        const names = seriesList.map(([name]) => words[name] ? t(name) : name);
+        summaryNode.textContent = t(modeWord[mode]) + " · " + t(kind) + " · " +
+          (names.length <= 5 ? names.join(", ") : names.length + " " + t("groups"));
+      }
       const max = Math.max(1, ...seriesList.flatMap(([, , r]) => r.flatMap(p => [p.value || 0, p.upper || 0])));
       if (mode !== "condition") target.replaceChildren();
       if (mode === "label") {
