@@ -522,7 +522,7 @@
     if (comparable) {
       grid.classList.add("with-change"); grid.append(el("span", tr("Δ pp", "差 pt")));
     }
-    const max = Math.max(1, ...weeks.map(w => rate(w, "total") || 0));
+    const jobMax = Math.max(1, ...keys.flatMap(key => weeks.map(w => rate(w, key) || 0)));
     for (const key of ["total", ...keys]) {
       const name = key === "total" ? tr("All failures", "全体") : window.FlowDetails.failureLabel(key);
       grid.append(el("strong", name));
@@ -535,7 +535,8 @@
         cell.replaceChildren(el("span", label));
         if (fraction) cell.append(el("small", fraction));
         cell.setAttribute("aria-label", [name, dates(w), label, fraction].join(" · "));
-        const bar = el("i"); bar.style.width = (100 * (pct || 0) / max) + "%";
+        const scale = key === "total" ? 100 : jobMax;
+        const bar = el("i"); bar.style.width = (pct == null ? 0 : 100 * pct / scale) + "%";
         cell.append(bar); grid.append(cell);
       }
       if (comparable) {
@@ -546,6 +547,52 @@
         grid.append(mark);
       }
     }
+    const outcomeOrder = ["success", "failure", "timed_out", "startup_failure", "cancelled", "skipped",
+      "neutral", "action_required", "stale", "in_progress", "queued", "missingConclusion", "missingStatus"];
+    const outcomeNames = { success: tr("Success", "成功"), failure: tr("Failure", "失敗"),
+      cancelled: tr("Cancelled", "取消"), skipped: tr("Skipped", "スキップ"),
+      timed_out: tr("Timed out", "時間切れ"), startup_failure: tr("Startup failure", "起動失敗"),
+      neutral: tr("Neutral", "中立"), action_required: tr("Action required", "対応待ち"),
+      stale: tr("Stale", "期限切れ"), in_progress: tr("Running", "実行中"), queued: tr("Queued", "待機中"),
+      missingConclusion: tr("Missing result", "終了結果なし"), missingStatus: tr("Missing status", "状態未取得") };
+    const outcomeColors = { success: "#309878", failure: "#d06b77", cancelled: "#c78135",
+      timed_out: "#398ae2", startup_failure: "#755fba", skipped: "#4d9eaa",
+      neutral: "#778899", action_required: "#2589bc", stale: "#a381d8",
+      in_progress: "#659a75", queued: "#8a6a3b", missingConclusion: "#778899", missingStatus: "#778899" };
+    const outcomeRows = weeks.map(w => ({ w, counts: core.outcomeCounts(context.runs, w.start, w.end) }));
+    const outcomeMax = Math.max(1, ...outcomeRows.map(row => Object.values(row.counts).reduce((a, b) => a + b, 0)));
+    const mix = el("div", undefined, "flow-failure-mix");
+    outcomeRows.forEach(({ w, counts }) => {
+      const present = outcomeOrder.filter(key => counts[key]);
+      Object.keys(counts).forEach(key => { if (!outcomeOrder.includes(key) && counts[key]) present.push(key); });
+      if (!present.length) return;
+      const total = present.reduce((sum, key) => sum + counts[key], 0);
+      const row = el("div", undefined, "flow-failure-mix-row");
+      row.append(el("span", dates(w)));
+      const scale = el("div", undefined, "flow-failure-mix-scale");
+      const bar = el("div", undefined, "flow-failure-mix-bar");
+      bar.style.width = (100 * total / outcomeMax) + "%";
+      bar.setAttribute("role", "img");
+      const keyEl = el("div", undefined, "flow-failure-mix-key");
+      const parts = [];
+      present.forEach(key => {
+        const name = outcomeNames[key] || key;
+        const seg = el("span");
+        seg.style.flexGrow = String(counts[key]);
+        seg.style.background = outcomeColors[key] || "#6b8f71";
+        seg.title = name + " · " + counts[key];
+        bar.append(seg);
+        const item = el("span", name + " " + counts[key]);
+        item.style.setProperty("--flow-key-color", outcomeColors[key] || "#6b8f71");
+        keyEl.append(item);
+        parts.push(name + " " + counts[key]);
+      });
+      bar.setAttribute("aria-label", parts.join(", "));
+      scale.append(bar);
+      row.append(scale, keyEl);
+      mix.append(row);
+    });
+    if (mix.childElementCount) sec.append(mix);
     sec.append(grid);
     drill(sec.firstElementChild, "failures", { from: current.start, to: current.end },
       tr("Job failures including retries", "再試行を含む失敗記録"));
@@ -556,9 +603,41 @@
     const target = core.ciTarget(context.runs, core.day(today, -1), !context.sourceFailed.runs && context.complete.runs &&
       !!context.through.runs && dateLabel(context.through.runs) >= today);
     const card = el("article", undefined, "flow-live-mini");
-    card.append(el("h3", tr("Latest 20 product PR runs · first-attempt success time", "製品 PR 直近20実行・初回成功までの時間")),
-      el("strong", fmt(target.median, "min") + " · P90 " + fmt(target.p90, "min")),
-      el("small", " · " + target.success + "/" + target.n));
+    card.append(el("h3", tr("Latest 20 product PR runs · first-attempt success time", "製品 PR 直近20実行・初回成功までの時間")));
+    const scale = Math.max(35, target.median || 0, target.p90 || 0) * 1.08;
+    function bullet(value, caption, mark) {
+      const track = el("div", undefined, "flow-quality-bullet");
+      track.setAttribute("role", "img");
+      track.setAttribute("aria-label", caption + " " + fmt(value, "min") + " · " + mark + " min");
+      if (Number.isFinite(value) && scale > 0) {
+        const fill = el("span");
+        fill.style.width = Math.min(100, 100 * value / scale) + "%";
+        track.append(fill);
+      }
+      const tick = el("i");
+      tick.style.left = (100 * mark / scale) + "%";
+      tick.append(el("b", String(mark)));
+      track.append(tick);
+      const row = el("div", undefined, "flow-quality-bullet-row");
+      const label = el("div");
+      label.append(el("strong", fmt(value, "min"), "flow-quality-figure"), el("small", caption));
+      row.append(label, track);
+      return row;
+    }
+    const shareText = target.n ? target.success + "/" + target.n : "—";
+    const shareTrack = el("div", undefined, "flow-quality-share");
+    shareTrack.setAttribute("role", "img");
+    shareTrack.setAttribute("aria-label", tr("First-attempt successes", "初回成功") + " " + shareText);
+    if (target.n) {
+      const fill = el("span");
+      fill.style.width = (100 * target.success / target.n) + "%";
+      shareTrack.append(fill);
+    }
+    const share = el("div", undefined, "flow-quality-bullet-row");
+    const shareLabel = el("div");
+    shareLabel.append(el("strong", shareText, "flow-quality-figure"), el("small", tr("First-attempt successes", "初回成功")));
+    share.append(shareLabel, shareTrack);
+    card.append(bullet(target.median, tr("Median", "中央値"), 25), bullet(target.p90, "P90", 35), share);
     const days = Array.from({ length: 30 }, (_, i) => core.day(today, i - 30));
     const values = days.map(d => core.ciTarget(context.runs, d, !context.sourceFailed.runs && context.complete.runs &&
       !!context.through.runs && dateLabel(context.through.runs) > d));
@@ -601,8 +680,6 @@
     key.append(el("span", tr("Median · 25 min target", "中央値 · 目標 25 分"), "flow-live-key-main"),
       el("span", tr("P90 · 35 min target", "P90 · 目標 35 分"), "flow-live-key-upper"));
     card.append(key);
-    card.append(el("p", tr("Median job time / run", "実行あたりのジョブ時間の中央値") + " · " + fmt(target.cost, "min") +
-      " · n=" + target.cost_n));
     const local = streams.local?.data?.records || [];
     const pairs = local.filter(r => r.kind === "ci-pair").sort((a, b) => b.recorded_at.localeCompare(a.recorded_at));
     const pair = pairs.find(p => {
@@ -630,17 +707,62 @@
       card.append(pairHeading, plot, el("strong", signed(a > 0 ? 100 * (a - b) / a : null, "%")));
       card.append(detail("pair", {}, tr("Run details", "実行の詳細")));
     }
-    if (target.median !== null || pair || target.cost_n || values.some(v => v.median !== null)) sec.append(card);
+    if (target.median !== null || pair || values.some(v => v.median !== null)) sec.append(card);
+    function jobLine() {
+      if (values.filter(v => Number.isFinite(v.cost)).length < 2) return null;
+      const chart = svg("svg", { viewBox: "0 0 480 120", role: "img",
+        "aria-label": tr("Median job time / run", "実行あたりのジョブ時間の中央値") });
+      const nums = values.map(v => v.cost).filter(Number.isFinite);
+      const high = Math.max(...nums), low = Math.min(...nums);
+      const pad = high === low ? Math.max(1, high * .05) : (high - low) * .08;
+      const min = Math.max(0, low - pad), max = high + pad;
+      const x = i => 45 + 426 * i / 29;
+      const y = v => 96 - 80 * (v - min) / Math.max(1e-9, max - min);
+      [min, max].forEach(v => chart.append(
+        svg("path", { d: "M45 " + y(v) + " H471", class: "flow-grid-line" }),
+        svg("text", { x: 41, y: y(v) + 3, "text-anchor": "end" }, fmt(v))));
+      [true, false].forEach(ready => {
+        let points = [];
+        const flush = () => {
+          if (points.length > 1) chart.append(svg("polyline", { points: points.join(" "), class: "flow-outcome-line" + (ready ? "" : " flow-live-partial-line") }));
+          points = [];
+        };
+        values.forEach((v, i) => {
+          const solid = Number.isFinite(v.cost) && !v.unknown && v.cost_n === 20;
+          if (!Number.isFinite(v.cost) || solid !== ready) { flush(); return; }
+          points.push(x(i) + "," + y(v.cost));
+          const dot = svg("circle", { cx: x(i), cy: y(v.cost), r: 2, class: solid ? "flow-outcome-point" : "flow-live-partial-point" });
+          dot.append(svg("title", {}, days[i] + " · " + fmt(v.cost, "min") + " · n=" + v.cost_n));
+          chart.append(dot);
+        });
+        flush();
+      });
+      [0, 14, 29].forEach(i => chart.append(svg("text", { x: x(i), y: 114, "text-anchor": i === 29 ? "end" : "start" }, days[i].slice(5))));
+      return chart;
+    }
+    if (target.cost_n || values.some(v => Number.isFinite(v.cost))) {
+      const costCard = el("article", undefined, "flow-live-mini");
+      const caption = el("small", "n=" + target.cost_n, "flow-quality-caption");
+      costCard.append(el("h3", tr("Median job time / run", "実行あたりのジョブ時間の中央値")),
+        el("strong", fmt(target.cost, "min"), "flow-quality-figure"), caption);
+      const line = jobLine();
+      if (line) costCard.append(line);
+      sec.append(costCard);
+    }
     const resource = streams.resources?.data || {};
-    const productRuns = target.chosen;
-    const artifact = !target.unknown ? productRuns.map(r => core.artifactBytes(resource, r)) : [];
-    const perRun = el("article", undefined, "flow-live-mini");
-    perRun.append(el("h3", tr("Median retained artifacts / product PR run", "製品 PR の CI 実行ごとの保持容量・中央値")),
-      el("strong", fmt(artifact.length === 20 && artifact.every(core.valid) ? core.median(artifact) : null, "B")),
-      el("small", " · n=" + artifact.filter(core.valid).length + "/20"));
-    if (artifact.length === 20 && artifact.every(core.valid)) sec.append(perRun);
+    const artifact = target.unknown ? [] : target.chosen.map(r => core.artifactBytes(resource, r));
+    const measured = artifact.filter(core.valid);
+    const artifactComplete = artifact.length === 20 && artifact.every(core.valid);
     const history = resource.history || [];
     const grid = el("div", undefined, "flow-live-mini-grid");
+    if (target.n || target.unknown) {
+      const perRun = el("article", undefined, "flow-live-mini");
+      const sample = target.unknown || !artifact.length ? "n=—" : "n=" + measured.length + "/" + artifact.length;
+      perRun.append(el("h3", tr("Median retained artifacts / product PR run", "製品 PR の CI 実行ごとの保持容量・中央値")),
+        el("strong", fmt(artifactComplete ? core.median(artifact) : null, "B"), "flow-quality-figure"),
+        el("small", sample, "flow-quality-caption"));
+      grid.append(perRun);
+    }
     [["cache_bytes", tr("Repository Actions cache", "リポジトリ Actions キャッシュ")],
       ["artifact_bytes", tr("Retained artifacts", "保持中の成果物")]]
       .filter(([key]) => history.some(r => core.valid(r[key])))

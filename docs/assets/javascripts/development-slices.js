@@ -137,6 +137,7 @@
       condition = saved?.condition || "event", focus = saved?.focus || null;
     options(metric, ["merge", "effort", "wait", "failure"], saved?.metric || "merge");
     function dimensionValue(r, key) {
+      if (key === "version") return version(r);
       if ((key === "scope" || key === "base") && r.event && r.event !== "pull_request") return "notApplicable";
       if (key === "conclusion" && r.status !== "completed") return r.status || "unknown";
       return r[key] || "unknown";
@@ -286,19 +287,19 @@
       const values = Array.from(new Set(relevant.map(category))).sort();
       const counts = dates.map(d => values.map(v => relevant.filter(r => dateOf(r) === d && category(r) === v).length));
       const max = Math.max(1, ...counts.map(a => a.reduce((x, y) => x + y, 0)));
-      const chart = svg("svg", { viewBox: "0 0 420 100", role: "img", "aria-label": t(dimension) });
+      const chart = svg("svg", { viewBox: "0 0 420 150", role: "img", "aria-label": t(dimension) });
       const palette = ["#3085bc", "#d08a32", "#659a75", "#aa70b6", "#bd6671", "#778899"];
       const color = i => palette[i] || "hsl(" + (i * 137.5 % 360) + " 48% 46%)";
       counts.forEach((a, i) => {
-        let y = 82;
+        let y = 128;
         a.forEach((n, j) => {
-          const h = 72 * n / max; y -= h;
+          const h = 108 * n / max; y -= h;
           if (n) { const bar = svg("rect", { x: 32 + i * 12, y, width: 9, height: h, fill: color(j) });
-            bar.append(svg("title", {}, dates[i] + " · " + values[j] + " · " + n)); chart.append(bar); }
+            bar.append(svg("title", {}, dates[i] + " · " + (words[values[j]] ? t(values[j]) : values[j]) + " · " + n)); chart.append(bar); }
         });
       });
-      [0, 14, 29].forEach(i => chart.append(svg("text", { x: 32 + i * 12, y: 97, "text-anchor": i === 29 ? "end" : "start" }, dates[i].slice(5))));
-      chart.append(svg("text", { x: 27, y: 15, "text-anchor": "end" }, String(max)));
+      [0, 14, 29].forEach(i => chart.append(svg("text", { x: 32 + i * 12, y: 144, "text-anchor": i === 29 ? "end" : "start" }, dates[i].slice(5))));
+      chart.append(svg("text", { x: 27, y: 16, "text-anchor": "end" }, String(max)));
       const legend = el("div", undefined, "flow-slice-composition-legend");
       values.forEach((v, i) => { const item = el("span", t(v)); item.style.setProperty("--slice-color", color(i)); legend.append(item); });
       section.append(chart, legend); return section;
@@ -378,6 +379,10 @@
         }
         grid.append(card);
       });
+      if (mode === "version" && selected === "all") {
+        const mix = composition({}, "version", kind === "merge" ? prs : runs);
+        if (mix) grid.append(mix);
+      }
       target.append(grid);
       if (mode === "condition" && condition !== "base") {
         const chart = composition({}, condition, kind === "merge" ? prs : runs);
