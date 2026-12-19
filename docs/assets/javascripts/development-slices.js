@@ -18,7 +18,7 @@
     m: ["M · 100-399 lines", "M · 100-399行"], l: ["L · 400-999 lines", "L · 400-999行"],
     xl: ["XL · 1000+ lines", "XL · 1000行以上"],
     conclusion: ["CI conclusion", "CI 終了状態"],
-    noneFilter: ["All", "すべて"], measured: ["Measured / eligible", "計測 / 対象"],
+    noneFilter: ["All", "すべて"],
     days: ["7-day pooled values · UTC", "7日プール集計 · UTC"], daily: ["Daily · UTC", "日次 · UTC"],
     conditions: ["Condition", "条件"], p90: ["P90", "P90"], median: ["Median", "中央値"],
     pr: ["Merged PRs", "マージ PR"], runs: ["CI runs", "CI 実行"], builds: ["Allocated builds", "割当済み Build"],

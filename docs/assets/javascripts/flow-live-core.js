@@ -239,12 +239,6 @@
     });
     return counts;
   }
-  function versionReason(r) {
-    if (r.version) return "known";
-    if (r.version_status === "conflict") return "conflict";
-    return ({ missingPR: "missingPR", ambiguousPR: "ambiguousPR", partial: "partialLink",
-      linked: "noIssueVersion", unlinked: "noMilestone" })[r.link_status] || "unknown";
-  }
   function artifactBytes(resource, run) {
     if (!resource.artifact_complete || !resource.by_run) return null;
     const item = resource.by_run[run.id];
@@ -325,7 +319,7 @@
   function stageSummary(context, end, days = 28) {
     const start = day(end, -days), stats = a => ({ value: median(a), upper: p90(a), n: a.length });
     const samples = { ready: [], pickup: [], review: [], merge: [], residence: [] };
-    const byBand = new Map(), mix = new Map(), points = [];
+    const byBand = new Map(), bandFiles = new Map(), mix = new Map(), points = [];
     let eligible = 0, covered = 0;
     Object.values(context.prs || {}).forEach(pr => {
       const d = pr.merged?.slice(0, 10);
@@ -340,20 +334,25 @@
       if (!valid(ready)) return;
       covered++;
       samples.ready.push(ready);
-      points.push({ number: pr.number, at: d, hours: ready, lines: valid(pr.size_lines) ? pr.size_lines : null, band });
+      points.push({ number: pr.number, at: d, hours: ready, lines: valid(pr.size_lines) ? pr.size_lines : null,
+        files: valid(pr.size_files) ? pr.size_files : null, band });
       if (!byBand.has(band)) byBand.set(band, []);
       byBand.get(band).push(ready);
+      if (valid(pr.size_files)) {
+        if (!bandFiles.has(band)) bandFiles.set(band, []);
+        bandFiles.get(band).push(pr.size_files);
+      }
       if (pr.first_review_at) samples.pickup.push((Date.parse(pr.first_review_at) - Date.parse(pr.ready_at)) / 3600000);
       if (pr.first_review_at && pr.approved_at)
         samples.review.push((Date.parse(pr.approved_at) - Date.parse(pr.first_review_at)) / 3600000);
       if (pr.approved_at) samples.merge.push((Date.parse(pr.merged) - Date.parse(pr.approved_at)) / 3600000);
     });
     const bands = ["xs", "s", "m", "l", "xl", "unknown"].map(band => ({ band, ...stats(byBand.get(band) || []),
-      mix: mix.get(band) || 0 })).filter(row => row.mix || row.n);
+      files: median(bandFiles.get(band) || []), mix: mix.get(band) || 0 })).filter(row => row.mix || row.n);
     return { start, end: day(end, -1), days, eligible, covered,
       stages: { ready: stats(samples.ready), pickup: stats(samples.pickup),
         review: stats(samples.review), merge: stats(samples.merge) },
       residence: stats(samples.residence), bands, points: points.sort((a, b) => a.at.localeCompare(b.at)) };
   }
-  return { restoreEvidence, finalFailureBucket, failureBreakdown, definitions, filename, legacyEnvelope, routingDays, versionReason, outcomeCounts, artifactBytes, failureGroups, routeCategory, day, valid, median, p90, envelope, join, windowValue, series, ciTarget, effortMix, interventionGroups, sizeBand, stageSummary };
+  return { restoreEvidence, finalFailureBucket, failureBreakdown, definitions, filename, legacyEnvelope, routingDays, outcomeCounts, artifactBytes, failureGroups, routeCategory, day, valid, median, p90, envelope, join, windowValue, series, ciTarget, effortMix, interventionGroups, sizeBand, stageSummary };
 });

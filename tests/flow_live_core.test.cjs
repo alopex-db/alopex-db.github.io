@@ -75,6 +75,8 @@ test("lifecycle stages and PR size drive a 28-day ready-to-merge summary", () =>
   assert.deepEqual(summary.stages.merge, { value: 4, upper: 4, n: 1 });
   assert.deepEqual(summary.residence, { value: 48, upper: 48, n: 1 });
   assert.equal(summary.bands.find(b => b.band === "s").mix, 1);
+  assert.equal(summary.bands.find(b => b.band === "s").files, 3);
+  assert.equal(summary.points[0].files, 3);
   assert.equal(summary.points[0].band, "s");
   const stale = core.join({ prs: { data: { prs, issues: {}, complete: { prs: true }, through: today } },
     lifecycle: { data: { prs: { 9: { ...lifecycle.prs[9], updated: "other" } } } } }, today + "T01:00:00Z");

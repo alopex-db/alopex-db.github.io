@@ -51,6 +51,8 @@
 .flow-stage-row strong { font-variant-numeric: tabular-nums; white-space: nowrap; }
 .flow-stage-note { color: var(--flow-muted); font-size: .78rem; }
 .flow-stage-card h4 { font-size: .85rem; margin: .55rem 0 .2rem; }
+.flow-stage-band-key { display: flex; flex-wrap: wrap; gap: .3rem .8rem; margin-top: .25rem; color: var(--flow-muted); font-size: .75rem; }
+.flow-stage-band-key span::before { content: ""; display: inline-block; width: .7em; height: .7em; margin-right: .3em; background: var(--slice-color); }
 .flow-live-mini { min-width: 0; border: 1px solid var(--flow-border); border-radius: .4rem; padding: .6rem .75rem; margin: .45rem 0; }
 .md-typeset .flow-live-mini h3 { font-size: .92rem; margin: 0 0 .3rem; }
 .flow-live-mini svg .flow-outcome-line { stroke: var(--flow-series-1); stroke-width: 2; fill: none; }

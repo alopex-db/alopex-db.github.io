@@ -235,7 +235,7 @@ def collect_prs(fetch, old, now):
             "merged": pr.get("merged_at"), "state": pr.get("state"), "draft": bool(pr.get("draft")),
             "base": (pr.get("base") or {}).get("ref"), "head": (pr.get("head") or {}).get("sha"),
             "merge_sha": pr.get("merge_commit_sha") if pr.get("merged_at") else None,
-            "pr_labels": slices.labels(pr), **slices.attribution(pr, issues)}
+            **slices.attribution(pr, issues)}
     result["gates"] = slices.release_gates(fetch, issues)
     result["through"] = stamp(now)
     return result

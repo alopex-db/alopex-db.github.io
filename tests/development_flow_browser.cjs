@@ -391,6 +391,12 @@ async function verify(browser, origin, viewport) {
     assert.match(await stages.innerText(), /Ready to merge \u00b7 total[\s\S]*?2 h \u00b7 P90 2 h \u00b7 n=28/);
     assert.match(await stages.innerText(), /Ready to merge by PR size/);
     assert.ok(await stages.locator(".flow-stage-scatter circle").count() >= 20, "one dot per ready PR");
+    assert.match(await stages.locator(".flow-stage-scatter circle title").first().textContent(), /lines \u00b7 2 files/);
+    const bandKey = await stages.locator(".flow-stage-band-key").innerText();
+    assert.match(bandKey, /S \u00b7 10-99/);
+    assert.match(bandKey, /M \u00b7 100-399/);
+    assert.match(bandKey, /L \u00b7 400-999/);
+    assert.match(await stages.innerText(), /median 2 files|中央値 2 ファイル|2 files/);
     const overlay = live.locator(".flow-slice-overlay");
     assert.equal(await overlay.count(), 1);
     assert.ok(await overlay.locator(".slice-overlay-line").count() >= 2, "thin version series share one chart");

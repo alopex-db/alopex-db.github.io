@@ -1015,6 +1015,8 @@
     return ({ xs: "XS · <10", s: "S · 10-99", m: "M · 100-399", l: "L · 400-999", xl: "XL · 1000+",
       unknown: tr("Size unknown", "大きさ不明") })[band] || band;
   }
+  const stageBandColors = { xs: "#659a75", s: "#3085bc", m: "#d08a32", l: "#aa70b6", xl: "#bd6671",
+    unknown: "#778899" };
   function stageScatter(summary) {
     const s = svg("svg", { viewBox: "0 0 340 110", role: "img", "aria-label": tr("Ready to merge per PR", "PR ごとの ready からマージ"),
       class: "flow-stage-scatter" });
@@ -1026,8 +1028,9 @@
       svg("text", { x: 38, y: y(v) + 3, "text-anchor": "end" }, fmt(v, "h"))));
     summary.points.forEach(p => {
       const dot = svg("circle", { cx: x(p.at), cy: y(p.hours), r: 2.6, class: "flow-outcome-point" });
+      dot.style.fill = stageBandColors[p.band] || stageBandColors.unknown;
       dot.append(svg("title", {}, "#" + p.number + " · " + p.at + " · " + fmt(p.hours, "h") +
-        (p.lines === null ? "" : " · " + p.lines + " lines")));
+        (p.lines === null ? "" : " · " + p.lines + " lines" + (p.files === null ? "" : " · " + p.files + " files"))));
       s.append(dot);
     });
     s.append(svg("text", { x: 42, y: 104 }, summary.start.slice(5)),
@@ -1059,13 +1062,23 @@
         const bands = el("div", undefined, "flow-stage-bands");
         summary.bands.forEach(b => {
           const row = el("p", undefined, "flow-stage-row");
-          row.append(el("span", bandLabel(b.band) + " · " + b.mix),
+          row.append(el("span", bandLabel(b.band) + " · " + b.mix +
+            (b.files === null ? "" : " · " + tr("median", "中央値") + " " + b.files + " " + tr("files", "ファイル"))),
             el("strong", b.n >= 5 ? fmt(b.value, "h") + " · P90 " + fmt(b.upper, "h") + " · n=" + b.n : "— · n=" + b.n));
           bands.append(row);
         });
         stage.append(bands);
       }
-      if (summary.points.length > 1) stage.append(stageScatter(summary));
+      if (summary.points.length > 1) {
+        stage.append(stageScatter(summary));
+        const key = el("div", undefined, "flow-stage-band-key");
+        [...new Set(summary.points.map(p => p.band))].forEach(band => {
+          const item = el("span", bandLabel(band));
+          item.style.setProperty("--slice-color", stageBandColors[band] || stageBandColors.unknown);
+          key.append(item);
+        });
+        stage.append(key);
+      }
       drill(stage.firstElementChild, "prs", { stage: "ready", from: summary.start, to: summary.end }, tr("PR details", "PR の詳細"));
       sec.append(stage);
     }
