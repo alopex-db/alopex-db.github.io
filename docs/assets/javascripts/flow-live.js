@@ -187,95 +187,140 @@
       parent.append(table);
     });
   }
+  function effectTimeline(changes) {
+    const figure = el("figure", undefined, "effect-timeline");
+    if (!changes.length) {
+      figure.append(el("figcaption", tr("No merged changes found", "マージ済み変更なし")));
+      return figure;
+    }
+    const ordered = changes.slice().sort((a, b) => a.merged.localeCompare(b.merged));
+    const times = ordered.map(e => Date.parse(e.merged));
+    const first = times[0], last = times.at(-1);
+    const chart = svg("svg", { viewBox: "0 0 360 42", role: "img",
+      "aria-label": tr("Merge dates of linked pull requests", "関連 PR のマージ日時") });
+    chart.append(svg("path", { d: "M 12 21 H 348", class: "effect-axis" }));
+    ordered.forEach((e, i) => {
+      const x = last === first ? 180 : 12 + 336 * (times[i] - first) / (last - first);
+      const dot = svg("circle", { cx: x, cy: 21, r: 5, class: "effect-dot" });
+      dot.append(svg("title", {}, "#" + e.number + " · " + dateLabel(e.merged)));
+      chart.append(dot);
+    });
+    const caption = el("figcaption", undefined, "effect-dates");
+    caption.append(el("span", dateLabel(ordered[0].merged)), el("span", dateLabel(ordered.at(-1).merged)));
+    figure.append(chart, caption);
+    const chips = el("div", undefined, "effect-chips");
+    ordered.forEach(e => {
+      const a = link("pull/" + Number(e.number), "#" + e.number);
+      a.title = dateLabel(e.merged) + " · " + e.title;
+      chips.append(a);
+    });
+    figure.append(chips);
+    return figure;
+  }
+  function effectMeasure(kind, changes) {
+    const block = el("figure", undefined, "effect-measure");
+    const label = kind === "routing" ? tr("Heavy job starts", "重いジョブ起動") : metrics[kind]();
+    block.append(el("figcaption", label));
+    const ordered = changes.slice().sort((a, b) => a.merged.localeCompare(b.merged));
+    const first = dateLabel(ordered[0].merged), last = dateLabel(ordered.at(-1).merged);
+    const today = new Date().toISOString().slice(0, 10);
+    const days = Math.min(14, Math.max(0, Math.floor((Date.parse(today) - Date.parse(last)) / 86400000) - 1));
+    const start = core.day(first, -Math.max(days, 1)), end = core.day(last, Math.max(days, 1));
+    let values = null, unit = units[kind], counts = null;
+    if (days && kind === "routing") {
+      const a = routeWindow(start, core.day(first, -1)), b = routeWindow(core.day(last, 1), end);
+      if (a?.n && b?.n && !a.unknown && !b.unknown &&
+          ["ok", "partial"].includes(streams.routing?.status) && !streams.routing.retained) {
+        values = [100 * a.heavy / a.n, 100 * b.heavy / b.n]; unit = "%"; counts = [a.n, b.n];
+      }
+    } else if (days) {
+      const source = kind === "merge" ? streams.prs : streams.ci;
+      const a = core.windowValue(kind, { ...context, runner: "all", effortScope: "all" }, start, core.day(first, -1));
+      const b = core.windowValue(kind, { ...context, runner: "all", effortScope: "all" }, core.day(last, 1), end);
+      if (["ok", "partial"].includes(source?.status) && !source.retained &&
+          a.complete && b.complete && a.value !== null && b.value !== null) {
+        values = [a.value, b.value]; counts = [a.n, b.n];
+      }
+    }
+    if (!values) {
+      const missing = el("div", tr("Comparison unavailable", "比較未確定"), "effect-missing");
+      missing.title = tr("Insufficient comparable observations or follow-up", "比較可能な観測値または追跡期間が不足");
+      block.append(missing);
+      return block;
+    }
+    const max = Math.max(...values, 1e-9);
+    const chart = svg("svg", { viewBox: "0 0 320 56", role: "img",
+      "aria-label": label + ": " + values.map(v => fmt(v, unit)).join(" → ") });
+    values.forEach((v, i) => {
+      const y = 4 + i * 28;
+      chart.append(svg("rect", { x: 0, y, width: 320, height: 18, rx: 3, class: "effect-track" }),
+        svg("rect", { x: 0, y, width: 320 * v / max, height: 18, rx: 3,
+          class: i ? "effect-after" : "effect-before" }));
+    });
+    const labels = el("div", undefined, "effect-values");
+    [tr("Before", "前"), tr("After", "後")].forEach((name, i) =>
+      labels.append(el("span", name + " · " + fmt(values[i], unit) + " · n=" + counts[i])));
+    const delta = values[0] - values[1];
+    const change = kind === "failure" || kind === "routing" ? signed(delta, "pp") :
+      values[0] > 0 ? signed(100 * delta / values[0], "%") : "—";
+    block.append(chart, labels, el("strong", change, "effect-delta"),
+      el("small", start + " – " + core.day(first, -1) + " / " + core.day(last, 1) + " – " + end + " UTC"));
+    return block;
+  }
   function effectsPage() {
-    const root = el("section", undefined, "flow-details-view");
+    const root = el("section", undefined, "flow-details-view effect-page");
     root.append(detail(null, {}, tr("← Dashboard", "← ダッシュボード")),
-      el("h1", tr("Effects by improvement issue", "改善 Issue ごとの効果")),
-      el("p", tr("Observed changes around merged pull requests. Other changes and workload can affect results.",
-        "PR マージ前後の観測値です。他の変更や作業量も結果に影響します。")));
+      el("h1", tr("Development interventions", "開発プロセスの改善")));
     const selected = new URL(location.href).searchParams.get("issue");
+    if (selected) root.append(detail("effects", {}, tr("All issues", "すべての Issue")));
     const groups = new Map();
     (streams.interventions?.data?.tracked_issues || []).forEach(issue =>
       groups.set(issue.number, { issue, changes: [] }));
-
     events().forEach(event => (event.issues || []).forEach(issue => {
       if (Array.isArray(streams.interventions?.data?.tracked_issues) && !groups.has(issue.number)) return;
       if (!groups.has(issue.number)) groups.set(issue.number, { issue, changes: [] });
-      if (issue.summary) groups.get(issue.number).issue = { ...groups.get(issue.number).issue, ...issue };
+      groups.get(issue.number).issue = { ...groups.get(issue.number).issue, ...issue };
       groups.get(issue.number).changes.push(event);
     }));
-    if (selected) root.append(detail("effects", {}, tr("All issues", "すべての Issue")));
     const entries = [...groups.values()].filter(g => !selected || String(g.issue.number) === selected)
       .sort((a, b) => (b.changes[0]?.merged || "").localeCompare(a.changes[0]?.merged || "") || a.issue.number - b.issue.number);
-    if (!entries.length) root.append(el("p", tr("No issue evidence available yet.", "Issue の根拠はまだ取得できません。")));
+    if (!entries.length) root.append(el("p", tr("Issue evidence unavailable", "Issue の根拠は取得できません")));
     entries.forEach(({ issue, changes }) => {
-      const card = el("article", undefined, "flow-outcome-card");
-      const h = el("h2");
-      h.append(detail("effects", { issue: issue.number }, "#" + issue.number),
-        " · ", issue.title || tr("Title unavailable", "タイトル取得待ち"));
-      card.append(h, link("issues/" + Number(issue.number), tr("GitHub issue", "GitHub の Issue")));
-      if (issue.summary) card.append(el("p", issue.summary));
-      reportedEvidence(card, issue.reported_tables, tr("Measurements reported in issue", "Issue に記載された測定値"));
-      changes.sort((a, b) => a.merged.localeCompare(b.merged));
-      const list = el("ul");
+      const card = el("article", undefined, "flow-outcome-card effect-card");
+      const heading = el("h2");
+      heading.append(detail("effects", { issue: issue.number }, "#" + issue.number), " · ", issue.title || "—");
+      card.append(heading);
+      const flow = el("div", undefined, "effect-flow");
+      const changesPanel = el("section", undefined, "effect-panel");
+      changesPanel.append(el("h3", tr("Merged changes", "施策の投入")), effectTimeline(changes));
+      const measures = el("section", undefined, "effect-panel");
+      measures.append(el("h3", tr("Observed outcomes", "観測された変化")));
+      const byKind = new Map();
       changes.forEach(e => {
-        const li = el("li");
-        li.append(link("pull/" + Number(e.number), "#" + e.number), " · " + dateLabel(e.merged) + " · " + e.title);
-        if (e.summary) {
-          const description = el("details");
-          description.append(el("summary", tr("Change details", "変更の詳細")), el("p", e.summary));
-          li.append(description);
-        }
-        list.append(li);
-        reportedEvidence(li, e.reported_tables, tr("Measurements reported in PR", "PR に記載された測定値"));
-      });
-      if (changes.length) card.append(list);
-      else card.append(el("p", tr("No linked merged changes found.", "関連するマージ済み変更は未検出です。")));
-      const confirmed = changes.filter(e => (e.target_issues || []).includes(issue.number) && e.target_basis === "declared");
-      const kinds = [...new Set(confirmed.flatMap(e => e.issue_targets?.[String(issue.number)] ||
-        (e.target_issues.length === 1 ? e.targets || [] : [])))].filter(k => metrics[k] || k === "routing");
-      if (!kinds.length) card.append(el("p", tr("No confirmed measurement target. Effect unavailable.",
-        "測定対象が未確定のため、効果は判定できません。")));
-      else {
-        const first = dateLabel(confirmed[0].merged), last = dateLabel(confirmed.at(-1).merged);
-        const today = new Date().toISOString().slice(0, 10);
-        const elapsed = Math.floor((Date.parse(today) - Date.parse(last)) / 86400000) - 1;
-        const days = Math.max(0, Math.min(14, elapsed));
-        const start = core.day(first, -Math.max(1, days)), end = core.day(last, Math.max(1, days));
-        if (days < 14) card.append(el("p", tr("Partial follow-up · ", "追跡期間途中 · ") + days +
-          tr(" complete days per window", " 日ずつ比較")));
-        card.append(el("p", start + " – " + core.day(first, -1) + " → " + core.day(last, 1) + " – " + end + " UTC"));
-        kinds.forEach(kind => {
-          const block = el("div", undefined, "flow-live-comparison");
-          block.append(el("h3", kind === "routing" ? tr("Process-only main pushes", "工程のみの main 更新") : metrics[kind]()));
-          let before, after;
-          if (kind === "routing") {
-            before = routeWindow(start, core.day(first, -1));
-            after = routeWindow(core.day(last, 1), end);
-            if (days && before?.n && after?.n && !before.unknown && !after.unknown &&
-                ["ok", "partial"].includes(streams.routing?.status) && !streams.routing.retained && end < today) {
-              block.append(el("p", tr("Heavy jobs started", "重いジョブ起動") + " · " +
-                before.heavy + "/" + before.n + " → " + after.heavy + "/" + after.n),
-                el("p", tr("Required success unconfirmed", "必須検証の成功未確認") + " · " +
-                before.missing + "/" + before.n + " → " + after.missing + "/" + after.n));
-            } else block.append(el("p", tr("Comparison unavailable or window incomplete.", "比較データ不足または期間未完了です。")));
-          } else {
-            const subset = { ...context, runner: "all", effortScope: "all" };
-            before = core.windowValue(kind, subset, start, core.day(first, -1));
-            after = core.windowValue(kind, subset, core.day(last, 1), end);
-            const source = kind === "merge" ? streams.prs : streams.ci;
-            if (days && ["ok", "partial"].includes(source?.status) && !source.retained && before.complete && after.complete &&
-                before.value !== null && after.value !== null && end < today) {
-              const diff = before.value - after.value;
-              const change = kind === "failure" ? signed(diff, "pp") :
-                before.value > 0 ? signed(100 * diff / before.value, "%") : "—";
-              block.append(el("strong", fmt(before.value, units[kind]) + " → " + fmt(after.value, units[kind])),
-                el("p", tr("Improvement", "改善幅") + " · " + change + " · n=" + before.n + " → " + after.n));
-            } else block.append(el("p", tr("Comparison unavailable or window incomplete.", "比較データ不足または期間未完了です。") +
-              " · n=" + before.n + " → " + after.n));
-          }
-          card.append(block);
+        if (!(e.target_issues || []).includes(issue.number) || e.target_basis !== "declared") return;
+        const kinds = e.issue_targets?.[String(issue.number)] || (e.target_issues.length === 1 ? e.targets || [] : []);
+        kinds.filter(k => metrics[k] || k === "routing").forEach(k => {
+          if (!byKind.has(k)) byKind.set(k, []);
+          byKind.get(k).push(e);
         });
+      });
+      if (!byKind.size) measures.append(el("div", tr("Measurement target unavailable", "測定対象未確定"), "effect-missing"));
+      for (const [kind, records] of byKind) measures.append(effectMeasure(kind, records));
+      flow.append(changesPanel, measures); card.append(flow);
+      if (selected) {
+        const evidence = el("details", undefined, "effect-evidence");
+        evidence.append(el("summary", tr("Sources and details", "根拠と詳細")));
+        evidence.append(link("issues/" + Number(issue.number), tr("GitHub issue", "GitHub Issue")));
+        if (issue.summary) evidence.append(el("p", issue.summary));
+        reportedEvidence(evidence, issue.reported_tables, tr("Measurements reported in issue", "Issue 記載の測定値"));
+        changes.forEach(e => {
+          const section = el("section");
+          section.append(link("pull/" + Number(e.number), "#" + e.number), " · " + e.title);
+          if (e.summary) section.append(el("p", e.summary));
+          reportedEvidence(section, e.reported_tables, tr("Measurements reported in PR", "PR 記載の測定値"));
+          evidence.append(section);
+        });
+        card.append(evidence);
       }
       root.append(card);
     });

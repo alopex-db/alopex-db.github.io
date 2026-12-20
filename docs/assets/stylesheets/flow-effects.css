@@ -1,0 +1,82 @@
+.effect-page {
+  display: grid;
+  gap: 1rem;
+}
+.effect-page > h1 { margin-bottom: 0; }
+.effect-card { padding: 1.1rem 1.3rem; }
+.effect-card h2 {
+  margin: 0 0 .9rem;
+  font-size: 1.15rem;
+  line-height: 1.4;
+}
+.effect-flow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 1.2rem;
+}
+.effect-panel { min-width: 0; }
+.effect-panel + .effect-panel {
+  border-inline-start: 1px solid var(--md-default-fg-color--lightest);
+  padding-inline-start: 1.2rem;
+}
+.effect-panel h3, .effect-measure figcaption {
+  font-size: .85rem;
+  font-weight: 650;
+  margin: 0 0 .5rem;
+}
+.effect-timeline, .effect-measure { margin: 0; }
+.effect-timeline svg, .effect-measure svg {
+  display: block;
+  width: 100%;
+  overflow: visible;
+}
+.effect-axis {
+  stroke: var(--md-default-fg-color--light);
+  stroke-width: 2;
+}
+.effect-dot { fill: #168a89; stroke: var(--md-default-bg-color); stroke-width: 1.5; }
+.effect-dates, .effect-values {
+  display: flex;
+  justify-content: space-between;
+  gap: .5rem;
+  font-size: .72rem;
+  color: var(--md-default-fg-color--light);
+}
+.effect-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .35rem;
+  margin-top: .7rem;
+}
+.effect-chips a {
+  border: 1px solid var(--md-default-fg-color--lightest);
+  border-radius: 1rem;
+  padding: .1rem .55rem;
+  font-size: .75rem;
+}
+.effect-measure + .effect-measure { margin-top: 1rem; }
+.effect-track { fill: var(--md-default-fg-color--lightest); }
+.effect-before { fill: #7186ac; }
+.effect-after { fill: #168a89; }
+.effect-delta { display: block; font-size: 1.15rem; margin-top: .35rem; }
+.effect-measure small { display: block; font-size: .65rem; }
+.effect-missing {
+  min-height: 3rem;
+  display: grid;
+  place-items: center;
+  border: 1px dashed var(--md-default-fg-color--light);
+  border-radius: .3rem;
+  color: var(--md-default-fg-color--light);
+  font-size: .8rem;
+}
+.effect-evidence { margin-top: 1rem; }
+.effect-evidence section { margin-top: .6rem; }
+@media (max-width: 650px) {
+  .effect-flow { grid-template-columns: 1fr; }
+  .effect-panel + .effect-panel {
+    border-inline-start: 0;
+    border-top: 1px solid var(--md-default-fg-color--lightest);
+    padding-inline-start: 0;
+    padding-top: .8rem;
+  }
+}
