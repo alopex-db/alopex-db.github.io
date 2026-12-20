@@ -319,10 +319,10 @@
       const rows = evidence[kind === "qualification" ? "qualification" : "release"]?.runs || {};
       Object.values(rows).filter(r => r.verified && r.required > 0)
         .forEach(r => add(r.date, 100 * r.success / r.required, runUrl(r.id)));
-    } else if (kind === "product-wall" || kind === "product-jobs") {
+    } else if (kind === "product-jobs") {
       Object.values(context?.runs || {}).filter(r => r.event === "pull_request" && r.scope === "product"
         && r.status === "completed").forEach(r => {
-        const v = kind === "product-wall" ? r.facts?.wall : r.facts?.job_minutes;
+        const v = r.facts?.job_minutes;
         if (valid(v)) add(r.created, v, runUrl(r.id));
       });
     } else if (kind === "route-heavy" || kind === "route-required") {
@@ -332,14 +332,6 @@
         rows.map(r => r.created.slice(0, 10)).sort().at(-1) || "0000-01-01");
       days.filter(d => d.n).forEach(d => add(d.date, 100 * (kind === "route-heavy" ? d.heavy : d.n - d.missing) / d.n,
         null, d.n));
-    } else if (kind === "guard") {
-      Object.values(context?.runs || {}).filter(r => r.event === "pull_request" && r.scope === "product"
-        && r.status === "completed" && context.prs[r.pr]?.pr_labels?.includes("development-process"))
-        .forEach(r => {
-          const g = r.facts?.scope_gate;
-          if (g?.["Change scope"] && g?.["CI Success"])
-            add(r.created, g["Change scope"] === "failure" && g["CI Success"] === "failure" ? 100 : 0, runUrl(r.id));
-        });
     }
     return [{ name: "", points: points.sort((a, b) => a.date.localeCompare(b.date)) }];
   }

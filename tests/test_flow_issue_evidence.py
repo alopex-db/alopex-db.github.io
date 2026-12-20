@@ -9,7 +9,7 @@ from scripts import flow_issue_evidence as evidence
 class IssueEvidenceTests(unittest.TestCase):
     def test_every_plan_has_a_goal_and_bounded_charts(self):
         config = json.loads((Path(__file__).resolve().parents[1] / "scripts/flow-issue-measures.json").read_text(encoding="utf-8-sig"))
-        self.assertEqual(set(config["issues"]), {"76", "105", "203", "965", "1014", "1018"})
+        self.assertEqual(set(config["issues"]), {"76", "105", "965", "1014"})
         for plan in config["issues"].values():
             self.assertTrue(plan["goal"] and plan["source"])
             self.assertTrue(1 <= len(plan["charts"]) <= 2)

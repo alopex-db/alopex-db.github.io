@@ -35,25 +35,7 @@
           "target": "0 件"
         }
       ],
-      "source": "GitHub Actions release.yml の jobs と workflow contract テスト。release の成果物検査は実装テストとして数えない。"
-    },
-    "203": {
-      "goal": "通常 PR の検証責務を分離し、必須 CI の時間を削減しながら必要な互換性検証を維持する。",
-      "charts": [
-        {
-          "kind": "product-wall",
-          "label": "製品 PR の CI Success 所要時間",
-          "unit": "min",
-          "target": "短縮"
-        },
-        {
-          "kind": "product-jobs",
-          "label": "製品 PR の job 実行時間合計",
-          "unit": "min",
-          "target": "短縮"
-        }
-      ],
-      "source": "GitHub Actions ci.yml の製品 PR run と jobs。本文の 43m30s / 199m22s は当時の比較値。単一 run の差は因果効果を確定しない。"
+      "source": "release.yml の jobs と同一 SHA の workflow 定義。v06/v07/v08 の直接呼び出しを数え、workflow-contract-only は除外する。間接呼び出しは workflow contract テストで検証する。"
     },
     "965": {
       "goal": "PR は owner-focused、候補統合は完全な同一 SHA の資格検証を必須にする。",
@@ -90,18 +72,6 @@
         }
       ],
       "source": "ci.yml push の before/after SHA、変更範囲と実際の jobs。分類不能は別記する。"
-    },
-    "1018": {
-      "goal": "development-process ラベル付き PR に製品変更が含まれる場合、CI Success を拒否する。",
-      "charts": [
-        {
-          "kind": "guard",
-          "label": "製品変更を含むラベル付き PR の拒否率",
-          "unit": "%",
-          "target": "100%"
-        }
-      ],
-      "source": "PR ラベル、実際の base/head 差分による scope、同一 SHA の CI Success。合成 fixture の回帰テストも維持する。"
     }
   }
 }

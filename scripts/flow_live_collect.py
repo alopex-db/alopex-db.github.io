@@ -125,8 +125,6 @@ def ci_facts(fetch, run, now):
                 unknown += 1
                 wait_by_os[os]["unknown"] += 1
     return {"minutes": round(minutes, 4) if steps_complete else None,
-            "scope_gate": {name: next((j.get("conclusion") for j in jobs if j.get("name") == name), None)
-                           for name in ("Change scope", "CI Success")},
             "job_minutes": round(job_minutes, 3) if job_complete else None,
             "wait": waits, "wait_by_os": wait_by_os, "wait_unknown": unknown, "failed_groups_version": 4,
             "unmapped_failures": unmapped,
@@ -162,7 +160,6 @@ def collect_ci(fetch, old, now, budget=100):
         recent = (run.get("created_at") or "") >= stamp(now - timedelta(days=8))
         needs_detail = not facts or any(k not in facts for k in ("failed_groups", "job_minutes", "wait_by_os"))
         needs_detail |= bool(facts and facts.get("job_minutes") is None)
-        needs_detail |= bool(recent and facts and "scope_gate" not in facts)
         # Re-fetch ambiguous legacy groups before routine cache refreshes.
         ambiguous = recent and facts and needs_names(facts)
         needs_detail |= bool(ambiguous)

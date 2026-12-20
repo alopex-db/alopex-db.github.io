@@ -21,15 +21,10 @@ test("qualification and performance only use published evidence", () => {
   assert.equal(core.issueSeries("scan", {}, streams)[0].points[0].value, -0.01);
 });
 
-test("routing excludes unknown runs and guard requires actual gate outcomes", () => {
+test("routing excludes unknown runs", () => {
   const streams = { routing: { data: { runs: {
     a: { created: "2026-12-01", complete: true, scope_basis: "validated-workflow-domains", scope: "process", heavy_started: 0, missing_required: [] },
     b: { created: "2026-12-01", complete: false }
   } } } };
   assert.equal(core.issueSeries("route-required", {}, streams)[0].points[0].value, 100);
-  const context = { prs: { 1: { pr_labels: ["development-process"] } }, runs: {
-    a: { id: 1, pr: 1, event: "pull_request", scope: "product", status: "completed", created: "2026-12-01",
-      facts: { scope_gate: { "Change scope": "failure", "CI Success": "failure" } } }
-  } };
-  assert.equal(core.issueSeries("guard", context, {})[0].points[0].value, 100);
 });
