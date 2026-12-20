@@ -5,28 +5,29 @@ description: Recent releases across Alopex DB, Skulk, and Chirps
 
 # Release History
 
-The top-level Alopex DB, Skulk, and Chirps repositories use independent version
-series. Within Alopex DB, all public Rust crates and the Python package use one
-aligned version. This page records the latest published releases as verified
-from each repository on **September 4, 2026**.
-Follow the linked release and changelog for the complete compatibility notes.
+The Alopex DB, Skulk, and Chirps repositories use independent version series.
+Within Alopex DB, public Rust crates and the Python package share a version.
 
-## Current Releases
+## Recent releases
 
-| Project | Latest | Published | Highlights |
-|:--------|:-------|:----------|:-----------|
-| Alopex DB | [![Latest Alopex DB release](https://img.shields.io/github/v/release/alopex-db/alopex?sort=semver&label=latest)](https://github.com/alopex-db/alopex/releases/latest) | See release | See release notes and changelog |
-| Skulk | [v0.4.0](https://github.com/alopex-db/alopex-skulk/releases/tag/alopex-skulk-v0.4.0) | Jul 31, 2026 | Embedded PromQL and SQL-TS query engine, Arrow result streams, pruning, and out-of-order policy |
-| Chirps | [v0.6.3](https://github.com/alopex-db/alopex-chirps/releases/tag/chirps-v0.6.3) | Aug 11, 2026 | Memory-contract and mTLS conformance on the bounded QUIC transport |
+This list loads published stable releases directly from GitHub. Follow a release
+link for its full notes and compatibility details.
 
-## Alopex DB v0.8 Series
+<div id="family-releases">
+<p>Loading releases from GitHub…</p>
+</div>
 
-!!! warning "v0.9 is frozen"
+<noscript>Enable JavaScript to load recent releases, or visit the releases pages
+for <a href="https://github.com/alopex-db/alopex/releases">Alopex DB</a>,
+<a href="https://github.com/alopex-db/alopex-skulk/releases">Skulk</a>, and
+<a href="https://github.com/alopex-db/alopex-chirps/releases">Chirps</a>.</noscript>
 
-    v0.8.7 through v0.8.10 are published. The active publication order
-    continues with v0.8.11. v0.9 development
-    and release operations resume only after that entire train is published
-    and post-publication verification succeeds.
+<script src="../assets/javascripts/family-releases.js" defer></script>
+
+## Historical highlights
+
+The following notes are a historical selection; consult the release links above
+for the latest changes.
 
 ### v0.8.10 — Types, nested values, and full-text search
 
