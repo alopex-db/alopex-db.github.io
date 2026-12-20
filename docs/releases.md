@@ -8,21 +8,11 @@ description: Recent releases across Alopex DB, Skulk, and Chirps
 The Alopex DB, Skulk, and Chirps repositories use independent version series.
 Within Alopex DB, public Rust crates and the Python package share a version.
 
-## Recent releases
+<!-- RELEASES:START -->
 
-This list loads published stable releases directly from GitHub. Follow a release
-link for its full notes and compatibility details.
+Release notes are generated at build time.
 
-<div id="family-releases">
-<p>Loading releases from GitHub…</p>
-</div>
-
-<noscript>Enable JavaScript to load recent releases, or visit the releases pages
-for <a href="https://github.com/alopex-db/alopex/releases">Alopex DB</a>,
-<a href="https://github.com/alopex-db/alopex-skulk/releases">Skulk</a>, and
-<a href="https://github.com/alopex-db/alopex-chirps/releases">Chirps</a>.</noscript>
-
-<script src="../assets/javascripts/family-releases.js" defer></script>
+<!-- RELEASES:END -->
 
 ## Alopex DB v0.8.11–v0.8.17
 

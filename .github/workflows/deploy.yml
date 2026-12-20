@@ -4,6 +4,8 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+  repository_dispatch:
+    types: [family-release-published]
 
 permissions:
   contents: read
@@ -46,6 +48,10 @@ jobs:
         run: python -m unittest discover -s tests -p 'test_*.py'
       - name: Render historical fallback
         run: python scripts/development_flow.py render --data-dir .flow-data --output docs/development/flow.md
+      - name: Render family release notes
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python scripts/render_family_releases.py
       - name: Build site
         run: mkdocs build
       - name: Upload artifact
