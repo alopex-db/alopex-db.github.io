@@ -7,8 +7,10 @@ from scripts import flow_live_collect as live
 
 class InterventionIssueTests(unittest.TestCase):
     def test_targets_remain_separate_and_unimplemented_issues_are_listed(self):
-        events = [{"number": 12, "references": [965, 1014], "suggested_targets": []}]
+        events = [{"number": 12, "merged": "2026-12-01T00:00:00Z", "references": [965, 1014], "suggested_targets": []}]
         def fetch(path):
+            if "/timeline" in path:
+                return []
             if path.startswith("issues?"):
                 return [{"number": n, "title": f"Issue {n}"} for n in (965, 1014, 105, 76)] + [{"number": 12, "pull_request": {}}]
             number = int(path.split("/")[-1])

@@ -28,6 +28,8 @@ def main():
         subprocess.run([sys.executable, "-m", "mkdocs", "build", "--site-dir", str(site)],
                        cwd=source, check=True)
         handler = partial(SimpleHTTPRequestHandler, directory=str(site))
+        from preview_issue_data import build_issue_preview
+        build_issue_preview(root, site)
         with ThreadingHTTPServer(("127.0.0.1", args.port), handler) as server:
             print(f"Preview: http://127.0.0.1:{args.port}/development/flow/?lang=ja", flush=True)
             server.serve_forever()

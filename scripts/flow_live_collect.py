@@ -318,13 +318,84 @@ def collect_interventions(fetch, old, now):
             if "pull_request" not in issue:
                 number = issue["number"]
                 tracked.append({"number": number, "title": (issue.get("title") or "")[:160],
+                                "summary": issue_summary(issue.get("body") or ""),
+                                "reported_tables": reported_tables(issue.get("body") or ""),
                                 "url": f"https://github.com/alopex-db/alopex/issues/{number}"})
         if len(rows) < 100:
             break
     else:
         raise ValueError("Development process issue inventory exceeds collection limit")
-    return {"events": output, "tracked_issues": tracked, "through": stamp(now)}
+    return {"events": enrich_issue_changes(fetch, tracked, output, targets), "tracked_issues": tracked, "through": stamp(now)}
+def issue_summary(body):
+    paragraphs = body.strip().split("\n\n")
+    return next((" ".join(p.split())[:600] for p in paragraphs
+                 if p.strip() and not p.lstrip().startswith(("#", "<", "```", "|"))), "")
 
+
+def reported_tables(body):
+    """Preserve explicitly reported before/after tables from the issue."""
+    tables = []
+    lines = body.splitlines()
+    for index in range(len(lines) - 2):
+        header = lines[index].strip()
+        separator = lines[index + 1].strip()
+        if not (header.startswith("|") and separator.startswith("|")
+                and re.fullmatch(r"[\s|:-]+", separator)
+                and re.search(r"baseline|変更前|基準", header, re.I)):
+            continue
+        rows = [[cell.strip() for cell in header.strip("|").split("|")]]
+        for line in lines[index + 2:index + 10]:
+            if not line.strip().startswith("|"):
+                break
+            rows.append([cell.strip() for cell in line.strip().strip("|").split("|")])
+        if len(rows) > 1:
+            tables.append(rows)
+    return tables[:3]
+
+
+def enrich_issue_changes(fetch, tracked, events, targets):
+    """Follow labeled issues to their merged PRs, including older changes."""
+    by_number = {event["number"]: event for event in events}
+    for issue in tracked:
+        number = issue["number"]
+        timeline, complete = inventory(fetch, f"issues/{number}/timeline", limit=10)
+        if not complete:
+            raise ValueError("Incomplete issue timeline")
+        for entry in timeline:
+            source = (entry.get("source") or {}).get("issue") or {}
+            repository = source.get("repository_url")
+            if repository and repository.lower() != "https://api.github.com/repos/alopex-db/alopex":
+                continue
+            if "pull_request" not in source or not isinstance(source.get("number"), int):
+                continue
+            pr_number = source["number"]
+            pr = fetch(f"pulls/{pr_number}")
+            if not pr.get("merged_at"):
+                continue
+            body = pr.get("body") or ""
+            declaration = re.search(r"(?im)^Flow-Metrics:\s*([a-z, -]+)\s*$", body)
+            event_tables = reported_tables(body)
+            allowed = {"merge", "effort", "wait", "failure", "routing"}
+            declared = sorted(set(re.split(r"[ ,]+", declaration.group(1).lower().strip())) & allowed) if declaration else []
+            event = by_number.setdefault(pr_number, {
+                "number": pr_number, "sha": pr.get("merge_commit_sha"), "merged": pr["merged_at"],
+                "title": (pr.get("title") or "")[:160], "references": [], "issues": [],
+                "declared_targets": declared, "targets": [], "target_issues": [],
+                "issue_targets": {}, "target_basis": "candidate"})
+            event["summary"] = issue_summary(body)
+            if number not in event.setdefault("references", []):
+                event["references"].append(number)
+            if not any(i["number"] == number for i in event.setdefault("issues", [])):
+                event["issues"].append(issue)
+            metrics = targets.get(str(number), declared)
+            if metrics:
+                event.setdefault("issue_targets", {})[str(number)] = metrics
+                event["target_issues"] = sorted(set(event.get("target_issues", []) + [number]))
+                event["targets"] = sorted(set(event.get("targets", []) + metrics))
+                event["target_basis"] = "declared"
+            if event_tables:
+                event["reported_tables"] = event_tables
+    return sorted(by_number.values(), key=lambda e: e["merged"], reverse=True)
 
 def collect_dependencies(fetch, old, now):
     head = fetch("branches/main")["commit"]["sha"]
