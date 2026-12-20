@@ -299,8 +299,18 @@ def collect_interventions(fetch, old, now):
         item["targets"] = sorted(confirmed or set(item.get("suggested_targets") or []))
         item["target_basis"] = "declared" if confirmed else "candidate"
         item["target_issues"] = matched
+        item["issue_targets"] = {str(n): targets[str(n)] for n in matched}
         output.append(item)
-    return {"events": output, "through": stamp(now)}
+    tracked = []
+    for number in targets:
+        try:
+            issue = fetch(f"issues/{number}")
+            if "pull_request" not in issue:
+                tracked.append({"number": int(number), "title": (issue.get("title") or "")[:160],
+                                "url": f"https://github.com/alopex-db/alopex/issues/{number}"})
+        except ERRORS:
+            tracked.append({"number": int(number), "title": None})
+    return {"events": output, "tracked_issues": tracked, "through": stamp(now)}
 
 
 def collect_dependencies(fetch, old, now):

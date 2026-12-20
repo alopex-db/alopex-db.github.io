@@ -2,7 +2,7 @@
 (function () {
   "use strict";
   const repo = "https://github.com/alopex-db/alopex/";
-  const views = ["reviews", "routing", "failures", "prs", "ci", "issues", "pair", "dependencies", "sources"];
+  const views = ["reviews", "routing", "failures", "prs", "ci", "issues", "pair", "dependencies", "sources", "effects"];
   const tr = (en, ja) => document.documentElement.lang === "ja" ? ja : en;
   const day = x => (x || "").slice(0, 10);
   const el = (tag, text, cls) => {

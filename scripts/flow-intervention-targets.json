@@ -1,6 +1,8 @@
 {
   "schema": "flow-intervention-targets-v1",
   "issues": {
+    "232": ["effort"],
+    "554": ["effort", "failure"],
     "965": ["effort"],
     "1014": ["routing"]
   }
