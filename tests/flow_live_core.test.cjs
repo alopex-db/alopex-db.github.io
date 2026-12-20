@@ -250,6 +250,7 @@ test("artifact absence is zero only for a complete per-run scope with no matchin
   assert.equal(core.artifactBytes(data, run), null);
   data.by_run[1].bytes = 13;
   assert.equal(core.artifactBytes(data, run), 13);
+  assert.equal(core.artifactBytes({ ...data, artifact_complete: false }, run), 13);
   assert.equal(core.artifactBytes(data, { ...run, sha: "def" }), null);
 });
 

@@ -750,16 +750,15 @@
       sec.append(costCard);
     }
     const resource = streams.resources?.data || {};
-    const artifact = target.unknown ? [] : target.chosen.map(r => core.artifactBytes(resource, r));
+    const artifact = target.chosen.map(r => core.artifactBytes(resource, r));
     const measured = artifact.filter(core.valid);
-    const artifactComplete = artifact.length === 20 && artifact.every(core.valid);
     const history = resource.history || [];
     const grid = el("div", undefined, "flow-live-mini-grid");
     if (target.n || target.unknown) {
       const perRun = el("article", undefined, "flow-live-mini");
-      const sample = target.unknown || !artifact.length ? "n=—" : "n=" + measured.length + "/" + artifact.length;
+      const sample = "n=" + measured.length + "/" + artifact.length + (target.unknown || !resource.artifact_complete ? tr(" · provisional, classified runs only", " · 暫定・分類確認済みの実行のみ") : "");
       perRun.append(el("h3", tr("Median retained artifacts / product PR run", "製品 PR の CI 実行ごとの保持容量・中央値")),
-        el("strong", fmt(artifactComplete ? core.median(artifact) : null, "B"), "flow-quality-figure"),
+        el("strong", fmt(core.median(measured), "B"), "flow-quality-figure"),
         el("small", sample, "flow-quality-caption"));
       grid.append(perRun);
     }

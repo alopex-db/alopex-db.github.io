@@ -222,9 +222,9 @@
       linked: "noIssueVersion", unlinked: "noMilestone" })[r.link_status] || "unknown";
   }
   function artifactBytes(resource, run) {
-    if (!resource.artifact_complete || !resource.by_run) return null;
+    if (!resource.by_run) return null;
     const item = resource.by_run[run.id];
-    if (!item) return 0;
+    if (!item) return resource.artifact_complete ? 0 : null;
     return item.sha === run.sha && valid(item.bytes) ? item.bytes : null;
   }
   // Only changes explicitly tied to the same target issue and close in time are grouped.
