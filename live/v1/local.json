@@ -1,1 +1,1 @@
-{"schema":"flow-live-v1","stream":"local","status":"ok","attempted_at":"2026-12-20T05:51:18Z","last_success_at":"2026-12-20T05:51:18Z","data":{"records":[],"head":"dd48f16d40a61cdd1d7e396b1be48dd648636e19","through":"2026-12-20T05:51:18Z"},"collector":"local"}
+{"schema":"flow-live-v1","stream":"local","status":"ok","attempted_at":"2026-12-20T11:51:32Z","last_success_at":"2026-12-20T11:51:32Z","data":{"records":[],"head":"dd48f16d40a61cdd1d7e396b1be48dd648636e19","through":"2026-12-20T11:51:32Z"},"collector":"local"}
