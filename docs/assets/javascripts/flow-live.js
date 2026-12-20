@@ -267,6 +267,65 @@
       el("small", start + " – " + core.day(first, -1) + " / " + core.day(last, 1) + " – " + end + " UTC"));
     return block;
   }
+  function issueChart(spec, changes) {
+    const figure = el("figure", undefined, "effect-measure issue-chart");
+    figure.append(el("figcaption", spec.label + " · " + spec.unit));
+    const series = core.issueSeries(spec.kind, context, streams);
+    const points = series.flatMap(s => s.points);
+    if (!points.length) {
+      figure.append(el("div", tr("No verified observations", "検証済みの観測なし"), "effect-missing"));
+      return figure;
+    }
+    const width = 420, height = 160, left = 52, right = 405, top = 12, bottom = 130;
+    const dates = points.map(p => Date.parse(p.date)).filter(Number.isFinite);
+    let start = Math.min(...dates), end = Math.max(...dates);
+    if (start === end) { start -= 43200000; end += 43200000; }
+    const target = spec.target === "100%" ? 100 : ["0%", "0 件"].includes(spec.target) ? 0 : null;
+    const values = points.map(p => p.value).concat(target === null ? [] : [target]);
+    let low = Math.min(0, ...values), high = Math.max(0, ...values);
+    if (low === high) high = low + 1;
+    const x = d => left + (right - left) * (Date.parse(d) - start) / (end - start);
+    const y = v => bottom - (bottom - top) * (v - low) / (high - low);
+    const number = v => new Intl.NumberFormat(document.documentElement.lang || "en",
+      { maximumSignificantDigits: 4 }).format(v);
+    const chart = svg("svg", { viewBox: "0 0 " + width + " " + height, role: "img", "aria-label": spec.label });
+    [low, (low + high) / 2, high].forEach(v => {
+      chart.append(svg("path", { d: "M " + left + " " + y(v) + " H " + right, class: "issue-grid" }),
+        svg("text", { x: left - 5, y: y(v) + 4, "text-anchor": "end", class: "issue-tick" }, number(v)));
+    });
+    if (target !== null) chart.append(svg("path", { d: "M " + left + " " + y(target) + " H " + right, class: "issue-target" }));
+    changes.forEach(e => {
+      const t = Date.parse(e.merged);
+      if (t >= start && t <= end) chart.append(svg("path", { d: "M " + x(e.merged) + " " + top + " V " + bottom,
+        class: "issue-merge" }));
+    });
+    series.forEach((s, index) => {
+      const color = index ? "issue-series-alt" : "issue-series";
+      const sorted = s.points.slice().sort((a, b) => Date.parse(a.date) - Date.parse(b.date));
+      for (let i = 0; i < sorted.length; i++) {
+        const p = sorted[i], previous = sorted[i - 1];
+        if (previous && Date.parse(p.date) - Date.parse(previous.date) <= 3 * 86400000)
+          chart.append(svg("path", { d: "M " + x(previous.date) + " " + y(previous.value) + " L " + x(p.date) + " " + y(p.value), class: color + " issue-line" }));
+        const dot = svg("circle", { cx: x(p.date), cy: y(p.value), r: 3.5, class: color });
+        dot.append(svg("title", {}, dateLabel(p.date) + " · " + (s.name ? s.name + " · " : "") + number(p.value) + " " + spec.unit + " · n=" + p.n));
+        if (p.href) {
+          const a = svg("a", { href: p.href, target: "_blank", rel: "noopener" });
+          a.append(dot); chart.append(a);
+        } else chart.append(dot);
+      }
+    });
+    chart.append(svg("text", { x: left, y: 151, class: "issue-tick" }, new Date(start).toISOString().slice(0, 10)),
+      svg("text", { x: right, y: 151, "text-anchor": "end", class: "issue-tick" }, new Date(end).toISOString().slice(0, 10)));
+    figure.append(chart);
+    const legend = el("div", undefined, "issue-legend");
+    series.forEach((s, i) => {
+      const name = s.name === "read_overhead_pct" ? "Read" : s.name === "write_overhead_pct" ? "Write" : spec.label;
+      legend.append(el("span", "● " + name, i ? "issue-legend-alt" : "issue-legend-main"));
+    });
+    if (target !== null) legend.append(el("span", tr("Dashed goal", "破線はゴール") + " " + spec.target));
+    figure.append(legend);
+    return figure;
+  }
   function effectsPage() {
     const root = el("section", undefined, "flow-details-view effect-page");
     root.append(detail(null, {}, tr("← Dashboard", "← ダッシュボード")),
@@ -295,17 +354,17 @@
       changesPanel.append(el("h3", tr("Merged changes", "施策の投入")), effectTimeline(changes));
       const measures = el("section", undefined, "effect-panel");
       measures.append(el("h3", tr("Observed outcomes", "観測された変化")));
-      const byKind = new Map();
-      changes.forEach(e => {
-        if (!(e.target_issues || []).includes(issue.number) || e.target_basis !== "declared") return;
-        const kinds = e.issue_targets?.[String(issue.number)] || (e.target_issues.length === 1 ? e.targets || [] : []);
-        kinds.filter(k => metrics[k] || k === "routing").forEach(k => {
-          if (!byKind.has(k)) byKind.set(k, []);
-          byKind.get(k).push(e);
-        });
-      });
-      if (!byKind.size) measures.append(el("div", tr("Measurement target unavailable", "測定対象未確定"), "effect-missing"));
-      for (const [kind, records] of byKind) measures.append(effectMeasure(kind, records));
+      const plan = issue.measurement_plan;
+      if (plan) {
+        measures.append(el("p", plan.goal, "issue-goal"));
+        plan.charts.forEach(spec => measures.append(issueChart(spec, changes)));
+        measures.append(el("small", plan.source, "issue-source"));
+        if (Number(issue.number) === 76) measures.append(el("small",
+          tr("Public records omit environment fingerprints. Cross-environment comparisons remain unverified.",
+             "公開記録には環境指紋が含まれません。環境をまたぐ比較は未検証です。"), "issue-source"));
+      } else {
+        measures.append(el("div", tr("Measurement plan not yet defined", "測定計画が未定義"), "effect-missing"));
+      }
       flow.append(changesPanel, measures); card.append(flow);
       if (selected) {
         const evidence = el("details", undefined, "effect-evidence");

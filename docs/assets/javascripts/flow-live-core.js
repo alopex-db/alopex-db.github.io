@@ -9,7 +9,7 @@
   // its own publication path, so an older collector cannot overwrite it.
   const definitions = {
     ci: "1", prs: "1", reviews: "1", routing: "1-cdbff6bdf87197b3d033f0fd62cd8727c0dca0a739259e46019206f7cf704aa1",
-    interventions: "1", dependencies: "1", resources: "2", local: "1", owners: "1", lifecycle: "1"
+    interventions: "2", dependencies: "1", resources: "2", local: "1", owners: "1", lifecycle: "1"
   };
   const filename = name => Object.hasOwn(definitions, name) ? name + "-" + definitions[name] + ".json" : null;
   const day = (date, offset = 0) => {
@@ -298,5 +298,50 @@
       return { ...row, n, startedRate: n ? row.heavy / n : null, missingRate: n ? row.missing / n : null };
     });
   }
-  return { restoreEvidence, finalFailureBucket, failureBreakdown, definitions, filename, legacyEnvelope, routingDays, versionReason, outcomeCounts, artifactBytes, failureGroups, routeCategory, day, valid, median, p90, envelope, join, windowValue, series, ciTarget, effortMix, interventionGroups };
+  // Each point represents an observed run or a daily aggregate of eligible runs.
+  function issueSeries(kind, context, streams) {
+    const evidence = streams.interventions?.data?.issue_evidence || {};
+    const points = [];
+    const add = (date, value, href, n = 1) => {
+      if (date && Number.isFinite(value)) points.push({ date, value, href, n });
+    };
+    const runUrl = id => "https://github.com/alopex-db/alopex/actions/runs/" + Number(id);
+    if (kind === "scan" || kind === "read-write") {
+      const rows = evidence.performance?.records || [];
+      const keys = kind === "scan" ? ["scan_overhead_ms"] : ["read_overhead_pct", "write_overhead_pct"];
+      return keys.map(key => ({ name: key, points: rows.filter(r => Number.isFinite(r.metrics?.[key]))
+        .map(r => ({ date: r.date, value: r.metrics[key], href: runUrl(r.run.split("-")[0]), n: 1 })) }));
+    }
+    if (kind === "release-gates") {
+      Object.values(evidence.release?.runs || {}).filter(r => r.verified && valid(r.direct_gates))
+        .forEach(r => add(r.date, r.direct_gates, runUrl(r.id)));
+    } else if (kind === "qualification" || kind === "release-source") {
+      const rows = evidence[kind === "qualification" ? "qualification" : "release"]?.runs || {};
+      Object.values(rows).filter(r => r.verified && r.required > 0)
+        .forEach(r => add(r.date, 100 * r.success / r.required, runUrl(r.id)));
+    } else if (kind === "product-wall" || kind === "product-jobs") {
+      Object.values(context?.runs || {}).filter(r => r.event === "pull_request" && r.scope === "product"
+        && r.status === "completed").forEach(r => {
+        const v = kind === "product-wall" ? r.facts?.wall : r.facts?.job_minutes;
+        if (valid(v)) add(r.created, v, runUrl(r.id));
+      });
+    } else if (kind === "route-heavy" || kind === "route-required") {
+      const rows = Object.values(streams.routing?.data?.runs || {}).filter(r =>
+        r.created && ["process", "heavy"].includes(routeCategory(r)));
+      const days = routingDays(rows, rows.map(r => r.created.slice(0, 10)).sort()[0] || "9999-01-01",
+        rows.map(r => r.created.slice(0, 10)).sort().at(-1) || "0000-01-01");
+      days.filter(d => d.n).forEach(d => add(d.date, 100 * (kind === "route-heavy" ? d.heavy : d.n - d.missing) / d.n,
+        null, d.n));
+    } else if (kind === "guard") {
+      Object.values(context?.runs || {}).filter(r => r.event === "pull_request" && r.scope === "product"
+        && r.status === "completed" && context.prs[r.pr]?.pr_labels?.includes("development-process"))
+        .forEach(r => {
+          const g = r.facts?.scope_gate;
+          if (g?.["Change scope"] && g?.["CI Success"])
+            add(r.created, g["Change scope"] === "failure" && g["CI Success"] === "failure" ? 100 : 0, runUrl(r.id));
+        });
+    }
+    return [{ name: "", points: points.sort((a, b) => a.date.localeCompare(b.date)) }];
+  }
+  return { issueSeries, restoreEvidence, finalFailureBucket, failureBreakdown, definitions, filename, legacyEnvelope, routingDays, versionReason, outcomeCounts, artifactBytes, failureGroups, routeCategory, day, valid, median, p90, envelope, join, windowValue, series, ciTarget, effortMix, interventionGroups };
 });

@@ -12,12 +12,13 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 try:
-    from . import development_flow as flow, flow_measurements as measure, flow_slices as slices, flow_stream_contracts as contracts
+    from . import development_flow as flow, flow_measurements as measure, flow_slices as slices, flow_stream_contracts as contracts, flow_issue_evidence as issue_evidence
 except ImportError:
     import development_flow as flow
     import flow_measurements as measure
     import flow_slices as slices
     import flow_stream_contracts as contracts
+    import flow_issue_evidence as issue_evidence
 
 SCHEMA = "flow-live-v1"
 STREAMS = ("ci", "prs", "reviews", "routing", "interventions", "dependencies", "resources", "local", "owners", "lifecycle")
@@ -124,6 +125,8 @@ def ci_facts(fetch, run, now):
                 unknown += 1
                 wait_by_os[os]["unknown"] += 1
     return {"minutes": round(minutes, 4) if steps_complete else None,
+            "scope_gate": {name: next((j.get("conclusion") for j in jobs if j.get("name") == name), None)
+                           for name in ("Change scope", "CI Success")},
             "job_minutes": round(job_minutes, 3) if job_complete else None,
             "wait": waits, "wait_by_os": wait_by_os, "wait_unknown": unknown, "failed_groups_version": 4,
             "unmapped_failures": unmapped,
@@ -159,6 +162,7 @@ def collect_ci(fetch, old, now, budget=100):
         recent = (run.get("created_at") or "") >= stamp(now - timedelta(days=8))
         needs_detail = not facts or any(k not in facts for k in ("failed_groups", "job_minutes", "wait_by_os"))
         needs_detail |= bool(facts and facts.get("job_minutes") is None)
+        needs_detail |= bool(recent and facts and "scope_gate" not in facts)
         # Re-fetch ambiguous legacy groups before routine cache refreshes.
         ambiguous = recent and facts and needs_names(facts)
         needs_detail |= bool(ambiguous)
@@ -273,6 +277,7 @@ def collect_interventions(fetch, old, now):
     if config.get("schema") != "flow-intervention-targets-v1":
         raise ValueError("Invalid intervention targets")
     targets = config["issues"]
+    plans = json.loads(Path(__file__).with_name("flow-issue-measures.json").read_text(encoding="utf-8"))["issues"]
     output = []
     for event in events:
         item = dict(event)
@@ -325,7 +330,11 @@ def collect_interventions(fetch, old, now):
             break
     else:
         raise ValueError("Development process issue inventory exceeds collection limit")
-    return {"events": enrich_issue_changes(fetch, tracked, output, targets), "tracked_issues": tracked, "through": stamp(now)}
+    for issue in tracked:
+        issue["measurement_plan"] = plans.get(str(issue["number"]))
+    evidence = issue_evidence.collect(fetch, old.get("issue_evidence", {}), now, inventory)
+    return {"events": enrich_issue_changes(fetch, tracked, output, targets), "tracked_issues": tracked,
+            "issue_evidence": evidence, "through": stamp(now)}
 def issue_summary(body):
     paragraphs = body.strip().split("\n\n")
     return next((" ".join(p.split())[:600] for p in paragraphs

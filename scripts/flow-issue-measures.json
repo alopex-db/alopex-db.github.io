@@ -1,0 +1,107 @@
+{
+  "schema": 1,
+  "issues": {
+    "76": {
+      "goal": "性能値を必須 CI の合否から外し、比較可能な環境で継続記録し、分布からの退行を通知する。",
+      "charts": [
+        {
+          "kind": "scan",
+          "label": "Scan overhead",
+          "unit": "ms",
+          "target": "通知のみ"
+        },
+        {
+          "kind": "read-write",
+          "label": "Read / Write overhead",
+          "unit": "%",
+          "target": "通知のみ"
+        }
+      ],
+      "source": "advisory-public-records の公開記録 records/<SHA>/<run>-<attempt>.json。測定値は絶対合否に使わない。環境・workload が異なる比較は行わない。"
+    },
+    "105": {
+      "goal": "release は承認済み source evidence を参照し、内部実装テストを再実行しない。",
+      "charts": [
+        {
+          "kind": "release-source",
+          "label": "Approved source evidence 成功率",
+          "unit": "%",
+          "target": "100%"
+        },
+        {
+          "kind": "release-gates",
+          "label": "release.yml の実装ゲート直接呼び出し",
+          "unit": "件",
+          "target": "0 件"
+        }
+      ],
+      "source": "GitHub Actions release.yml の jobs と workflow contract テスト。release の成果物検査は実装テストとして数えない。"
+    },
+    "203": {
+      "goal": "通常 PR の検証責務を分離し、必須 CI の時間を削減しながら必要な互換性検証を維持する。",
+      "charts": [
+        {
+          "kind": "product-wall",
+          "label": "製品 PR の CI Success 所要時間",
+          "unit": "min",
+          "target": "短縮"
+        },
+        {
+          "kind": "product-jobs",
+          "label": "製品 PR の job 実行時間合計",
+          "unit": "min",
+          "target": "短縮"
+        }
+      ],
+      "source": "GitHub Actions ci.yml の製品 PR run と jobs。本文の 43m30s / 199m22s は当時の比較値。単一 run の差は因果効果を確定しない。"
+    },
+    "965": {
+      "goal": "PR は owner-focused、候補統合は完全な同一 SHA の資格検証を必須にする。",
+      "charts": [
+        {
+          "kind": "product-jobs",
+          "label": "製品 PR の job 実行時間合計",
+          "unit": "min",
+          "target": "owner-focused"
+        },
+        {
+          "kind": "qualification",
+          "label": "候補統合の必須 job 成功率",
+          "unit": "%",
+          "target": "100%"
+        }
+      ],
+      "source": "ci.yml の run と同一 SHA の jobs、scripts/ci/check_qualification.py の REQUIRED。PR と候補統合を別系列にする。"
+    },
+    "1014": {
+      "goal": "実際の push diff が工程専用なら focused checks のみを実行し、製品・混在・不明は製品経路に送る。",
+      "charts": [
+        {
+          "kind": "route-heavy",
+          "label": "工程専用 push の重い job 起動率",
+          "unit": "%",
+          "target": "0%"
+        },
+        {
+          "kind": "route-required",
+          "label": "工程専用 push の必須検証成功率",
+          "unit": "%",
+          "target": "100%"
+        }
+      ],
+      "source": "ci.yml push の before/after SHA、変更範囲と実際の jobs。分類不能は別記する。"
+    },
+    "1018": {
+      "goal": "development-process ラベル付き PR に製品変更が含まれる場合、CI Success を拒否する。",
+      "charts": [
+        {
+          "kind": "guard",
+          "label": "製品変更を含むラベル付き PR の拒否率",
+          "unit": "%",
+          "target": "100%"
+        }
+      ],
+      "source": "PR ラベル、実際の base/head 差分による scope、同一 SHA の CI Success。合成 fixture の回帰テストも維持する。"
+    }
+  }
+}

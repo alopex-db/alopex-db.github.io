@@ -15,6 +15,19 @@
   gap: 1rem;
 }
 .effect-page > h1 { margin-bottom: 0; }
+.issue-goal { font-size: .85rem; }
+.issue-chart svg { width: 100%; overflow: visible; }
+.issue-grid { stroke: var(--md-default-fg-color--lightest); stroke-width: 1; }
+.issue-tick { fill: var(--md-default-fg-color--light); font-size: 10px; }
+.issue-target { stroke: #b47720; stroke-dasharray: 5 4; stroke-width: 1.5; }
+.issue-merge { stroke: #8593a6; stroke-dasharray: 3 3; stroke-width: 1; }
+.issue-series { fill: #168a89; stroke: #168a89; }
+.issue-series-alt { fill: #9a69c7; stroke: #9a69c7; }
+.issue-line { fill: none; stroke-width: 1.6; }
+.issue-legend { display: flex; flex-wrap: wrap; gap: .5rem; font-size: .65rem; }
+.issue-legend-main { color: #168a89; }
+.issue-legend-alt { color: #9a69c7; }
+.issue-source { display: block; margin-top: .65rem; color: var(--md-default-fg-color--light); }
 .effect-card { padding: 1.1rem 1.3rem; }
 .effect-card h2 {
   margin: 0 0 .9rem;
