@@ -233,7 +233,7 @@ def run(client, directory, streams, publish=False, force=False, clock=lambda: da
             try:
                 base_sha, previous = client.document(stream)
                 ci, prs = {}, {}
-                if stream == "owners":
+                if stream in ("owners", "resources"):
                     _, envelope = client.document("ci")
                     ci = envelope.get("data") or {}
                 if stream == "lifecycle":

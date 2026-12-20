@@ -764,7 +764,7 @@
       grid.append(perRun);
     }
     [["cache_bytes", tr("Repository Actions cache", "リポジトリ Actions キャッシュ")],
-      ["artifact_bytes", tr("Retained artifacts", "保持中の成果物")]]
+      ["artifact_bytes", tr("Retained artifacts · latest 20 runs", "保持中の成果物・直近20実行")]]
       .filter(([key]) => history.some(r => core.valid(r[key])))
       .forEach(([key, label]) => grid.append(spark(history, key, "B", label)));
     if (grid.childElementCount) sec.append(grid);
