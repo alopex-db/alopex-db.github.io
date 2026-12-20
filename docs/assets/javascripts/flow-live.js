@@ -173,6 +173,7 @@
       dialog.append(section);
     }
     if (!dialog.open) dialog.showModal();
+  }
   function reportedEvidence(parent, tables, label) {
     (tables || []).forEach(rows => {
       if (!rows.length) return;
@@ -185,7 +186,6 @@
       });
       parent.append(table);
     });
-  }
   }
   function effectsPage() {
     const root = el("section", undefined, "flow-details-view");
