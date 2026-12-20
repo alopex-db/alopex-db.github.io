@@ -131,9 +131,61 @@ class LiveCollectionTests(unittest.TestCase):
                                   {"size_in_bytes": 5, "expired": True}]}
         result = live.collect_resources(fetch, {}, NOW)
         self.assertEqual(result["current"]["cache_bytes"], 10)
-        self.assertEqual(result["current"]["artifact_bytes"], 20)
+        self.assertIsNone(result["current"]["artifact_bytes"])
         self.assertFalse(result["artifact_complete"])
         self.assertEqual(result["by_run"], {})
+
+    def resource_ci(self, scopes=None):
+        runs = {}
+        for i in range(1, 26):
+            runs[str(i)] = {"id": i, "sha": SHA, "attempt": 1, "event": "pull_request",
+                            "created": f"2026-11-{i:02d}T00:00:00Z",
+                            "scope": (scopes or {}).get(i, "product")}
+        return {"runs": runs, "complete": True}
+
+    def test_resources_read_artifacts_for_latest_twenty_product_runs_only(self):
+        calls = []
+        def fetch(path):
+            calls.append(path)
+            if "caches" in path:
+                return {"actions_caches": [{"size_in_bytes": 10}]}
+            rid = int(path.split("/")[2])
+            return {"total_count": 2, "artifacts": [
+                {"size_in_bytes": rid, "expired": False, "workflow_run": {"id": rid, "head_sha": SHA}},
+                {"size_in_bytes": 100, "expired": True, "workflow_run": {"id": rid, "head_sha": SHA}}]}
+        result = live.collect_resources(fetch, {}, NOW, self.resource_ci())
+        self.assertTrue(result["artifact_complete"])
+        self.assertTrue(result["complete"])
+        self.assertEqual(sorted(map(int, result["by_run"])), list(range(6, 26)))
+        self.assertEqual(result["by_run"]["25"], {"sha": SHA, "bytes": 25})
+        self.assertEqual(result["current"]["artifact_bytes"], sum(range(6, 26)))
+        self.assertEqual(result["current"]["artifact_count"], 20)
+        self.assertFalse(any(c.startswith("actions/artifacts") for c in calls),
+                         "repository-wide artifact inventory is not used")
+
+    def test_resources_stay_incomplete_when_the_window_is_not_fully_read(self):
+        def fetch(path):
+            if "caches" in path:
+                return {"actions_caches": [{"size_in_bytes": 10}]}
+            if "/runs/25/" in path:
+                raise RuntimeError("unavailable")
+            return {"total_count": 0, "artifacts": []}
+        result = live.collect_resources(fetch, {}, NOW, self.resource_ci())
+        self.assertFalse(result["artifact_complete"])
+        self.assertIsNone(result["current"]["artifact_bytes"])
+        self.assertNotIn("25", result["by_run"])
+        result = live.collect_resources(fetch, {}, NOW, self.resource_ci({25: "unknown"}))
+        self.assertFalse(result["artifact_complete"])
+
+    def test_resources_update_uses_ci_snapshot_and_claims_success(self):
+        def fetch(path):
+            if "caches" in path:
+                return {"actions_caches": [{"size_in_bytes": 10}]}
+            return {"total_count": 0, "artifacts": []}
+        result = live.update("resources", {}, fetch, NOW, None, self.resource_ci())
+        self.assertEqual(result["status"], "ok")
+        self.assertEqual(result["last_success_at"], live.stamp(NOW))
+        self.assertTrue(result["data"]["artifact_complete"])
 
     def routing_fixture(self, mode="component"):
         contract = json.loads(Path("scripts/flow-routing-contract.json").read_text(encoding="utf-8"))

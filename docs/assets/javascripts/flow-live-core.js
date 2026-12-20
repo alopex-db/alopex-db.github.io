@@ -9,7 +9,7 @@
   // its own publication path, so an older collector cannot overwrite it.
   const definitions = {
     ci: "1", prs: "1", reviews: "1", routing: "1-cdbff6bdf87197b3d033f0fd62cd8727c0dca0a739259e46019206f7cf704aa1",
-    interventions: "1", dependencies: "1", resources: "1", local: "1", owners: "1", lifecycle: "1"
+    interventions: "1", dependencies: "1", resources: "2", local: "1", owners: "1", lifecycle: "1"
   };
   const filename = name => Object.hasOwn(definitions, name) ? name + "-" + definitions[name] + ".json" : null;
   const day = (date, offset = 0) => {

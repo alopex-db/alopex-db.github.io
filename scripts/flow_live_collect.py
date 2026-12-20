@@ -431,35 +431,68 @@ def collect_owners(fetch, old, now, download, ci_data):
             all(r.get("owners") is not None for r in result.values()), "through": stamp(now)}
 
 
-def collect_resources(fetch, old, now):
+def collect_resources(fetch, old, now, ci_data=None):
     caches, cache_full = inventory(fetch, "actions/caches", "actions_caches", limit=30)
-    artifacts, artifact_full = inventory(fetch, "actions/artifacts", "artifacts", limit=30)
-    if any(type(x.get("size_in_bytes")) is not int or x["size_in_bytes"] < 0 for x in caches + artifacts):
+    if any(type(x.get("size_in_bytes")) is not int or x["size_in_bytes"] < 0 for x in caches):
         raise ValueError("Invalid byte counts")
+    # A repository-wide artifact inventory grows past any fixed page cap, so
+    # it can never complete. Read artifacts per run for the latest 20 product
+    # PR runs the card compares; completeness means that window was read.
+    ci = ci_data or {}
+    rows = sorted((r for r in ci.get("runs", {}).values()
+                   if r.get("event") == "pull_request" and r.get("created")
+                   and r["created"][:10] < now.date().isoformat()),
+                  key=lambda r: (r["created"], r.get("id") if isinstance(r.get("id"), int) else 0),
+                  reverse=True)
+    chosen, window_unknown = [], not ci.get("complete")
+    for run in rows:
+        if run.get("scope") not in ("product", "process"):
+            window_unknown = True
+            continue
+        if run.get("scope") == "product":
+            chosen.append(run)
+        if len(chosen) == 20:
+            break
+    by_run, artifact_count = {}, 0
+    artifact_complete = not window_unknown and len(chosen) == 20
+    for run in chosen:
+        rid, sha = run.get("id"), run.get("sha")
+        if not isinstance(rid, int) or not measure.valid_sha(sha):
+            artifact_complete = False
+            continue
+        try:
+            items = measure._pages(fetch, f"actions/runs/{rid}/artifacts", "artifacts", limit=3)
+        except ERRORS:
+            artifact_complete = False
+            continue
+        total, count, valid_run = 0, 0, True
+        for item in items:
+            size = item.get("size_in_bytes")
+            source = item.get("workflow_run") or {}
+            if type(size) is not int or size < 0 or (
+                    source and (source.get("id") != rid or source.get("head_sha") != sha)):
+                valid_run = False
+                break
+            if not item.get("expired"):
+                total += size
+                count += 1
+        if not valid_run:
+            artifact_complete = False
+            continue
+        by_run[str(rid)] = {"sha": sha, "bytes": total}
+        artifact_count += count
+    if len(by_run) != len(chosen):
+        artifact_complete = False
     current = {"at": stamp(now), "cache_bytes": sum(x["size_in_bytes"] for x in caches) if cache_full else None,
                "cache_count": len(caches) if cache_full else None,
-               "artifact_bytes": sum(x["size_in_bytes"] for x in artifacts if not x.get("expired"))
-               if artifact_full else None, "artifact_count": sum(not x.get("expired") for x in artifacts)
-               if artifact_full else None}
+               "artifact_bytes": sum(entry["bytes"] for entry in by_run.values())
+               if artifact_complete else None,
+               "artifact_count": artifact_count if artifact_complete else None}
     history = [r for r in old.get("history", []) if r.get("at") != current["at"]
                and r.get("at", "") >= stamp(now - timedelta(days=91))]
     history.append(current)
-    by_run = {}
-    if artifact_full:
-        for item in artifacts:
-            run = item.get("workflow_run") or {}
-            rid, sha = run.get("id"), run.get("head_sha")
-            if not isinstance(rid, int) or not measure.valid_sha(sha):
-                if not item.get("expired"):
-                    artifact_full = False
-                continue
-            entry = by_run.setdefault(str(rid), {"sha": sha, "bytes": 0})
-            if entry["sha"] != sha:
-                raise ValueError("Artifact source mismatch")
-            if not item.get("expired"):
-                entry["bytes"] += item["size_in_bytes"]
-    return {"current": current, "history": history, "by_run": by_run, "artifact_complete": artifact_full,
-            "complete": cache_full and artifact_full,
+    return {"current": current, "history": history, "by_run": by_run, "artifact_complete": artifact_complete,
+            "complete": cache_full and artifact_complete,
             "through": stamp(now)}
 
 
@@ -836,6 +869,8 @@ def update(stream, previous, fetch, now, download=None, ci_data=None, pr_data=No
             fresh = collect_owners(fetch, data, now, download, ci_data or {})
         elif stream == "lifecycle":
             fresh = collect_lifecycle(fetch, data, now, pr_data or {})
+        elif stream == "resources":
+            fresh = collect_resources(fetch, data, now, ci_data or {})
         else:
             fresh = COLLECTORS[stream](fetch, data, now)
         partial = fresh.get("complete") is False or (
@@ -917,7 +952,7 @@ def main():
     client = flow.GitHubClient(timeout=20)
     try:
         ci_data = {}
-        if args.stream == "owners":
+        if args.stream in ("owners", "resources"):
             ci_path = args.data_dir / contracts.filename("ci")
             if not ci_path.exists():
                 ci_path = args.data_dir.parent / "v1" / "ci.json"

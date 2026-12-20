@@ -38,7 +38,7 @@ The browser withholds improvement comparisons for retained or failed streams.
 | dependencies | 3 hours | Cargo.lock and deny.toml at the same SHA |
 | lifecycle | 3 hours | PR and issue timeline events |
 | owners | 2 hours | Source-bound build owner artifacts for recent product PRs |
-| resources | 6 hours | Repository cache and retained artifact inventories |
+| resources | 6 hours | Repository cache inventory and retained artifacts for the latest 20 product PR runs |
 | local | 6 hours | Opt-in, source-bound public local measurement receipts |
 
 Each file has a schema, stream name, status, attempt time, last complete success
@@ -63,6 +63,10 @@ requests are independent of process outcomes.
 
 The product PR CI target uses the latest 20 classified product runs. Unknown scope,
 incomplete inventory, retries or missing successful durations prevent verification.
+Retained artifacts use the same scope: the collector reads artifacts per run for
+those 20 runs only, and completeness means that window was fully read. The
+artifact total in the resources history is that window's sum, not a
+repository-wide total, which no fixed page cap could ever finish reading.
 The paired configuration target requires the same source SHA, workflow set and
 matching validation scope. Each comparison links to its source runs.
 

@@ -242,7 +242,7 @@ test("outcomes follow the selected window and separate excluded conclusions", ()
   assert.equal(core.outcomeCounts(runs, "2026-12-10", "2026-12-16").success, 1);
 });
 
-test("artifact absence is zero only for an exhaustive inventory with no matching row", () => {
+test("artifact absence is zero only for a complete per-run scope with no matching row", () => {
   const run = { id: 1, sha: "abc" }, data = { artifact_complete: true, by_run: {} };
   assert.equal(core.artifactBytes(data, run), 0);
   assert.equal(core.artifactBytes({ ...data, artifact_complete: false }, run), null);
