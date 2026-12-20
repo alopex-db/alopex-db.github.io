@@ -9,7 +9,8 @@
   // its own publication path, so an older collector cannot overwrite it.
   const definitions = {
     ci: "1", prs: "1", reviews: "1", routing: "1-cdbff6bdf87197b3d033f0fd62cd8727c0dca0a739259e46019206f7cf704aa1",
-    interventions: "2", dependencies: "1", resources: "2", local: "1", owners: "1", lifecycle: "1"
+    interventions: "2", dependencies: "1", resources: "2", local: "1", owners: "1", lifecycle: "1",
+    tokens: "1"
   };
   const filename = name => Object.hasOwn(definitions, name) ? name + "-" + definitions[name] + ".json" : null;
   const day = (date, offset = 0) => {
@@ -27,10 +28,53 @@
     return a.length ? a.slice().sort((x, y) => x - y)[Math.ceil(a.length * .9) - 1] : null;
   }
   function envelope(e, name) {
+    const statuses = name === "tokens" ? ["complete", "partial", "failed"] : ["ok", "partial", "error"];
     return !!e && Object.hasOwn(definitions, name) && e.schema === "flow-live-v2" &&
       e.stream === name && e.definition === definitions[name] &&
-      ["ok", "partial", "error"].includes(e.status) && e.data && typeof e.data === "object" &&
-      (!e.last_success_at || Number.isFinite(Date.parse(e.last_success_at)));
+      statuses.includes(e.status) && e.data && typeof e.data === "object" &&
+      (!e.last_success_at || Number.isFinite(Date.parse(e.last_success_at))) &&
+      (!e.last_complete_success_at || Number.isFinite(Date.parse(e.last_complete_success_at)));
+  }
+  const tokenCount = value => Array.isArray(value) ? value.length :
+    Number.isInteger(value) && value >= 0 ? value : null;
+  const tokenDay = row => row && /^\d{4}-\d{2}-\d{2}$/.test(row.date || "") &&
+    valid(row.work) && Number.isInteger(row.turns) && row.turns >= 0;
+  function tokenData(snapshot) {
+    if (!envelope(snapshot, "tokens") || snapshot.status === "failed") return null;
+    const data = snapshot.data, coverage = data?.coverage;
+    if (data?.scope !== "alopexDB" || !Number.isFinite(Date.parse(data.generated_at)) ||
+        !coverage || !["turns", "measured_turns", "total_work", "attributed_work", "unattributed_work"]
+          .every(key => valid(coverage[key]))) return null;
+    const issues = (Array.isArray(data.issues) ? data.issues : []).filter(issue =>
+      Number.isInteger(issue?.number) && issue.number > 0 && typeof issue.title === "string" &&
+      typeof issue.state === "string" && ["work", "estimated_work", "landed_work", "unlanded_work", "turns"]
+        .every(key => valid(issue[key])) && tokenCount(issue.prs) !== null && tokenCount(issue.commits) !== null &&
+      issue.tiers && ["confirmed", "allocated", "estimated"].every(key => valid(issue.tiers[key])));
+    const commits = (Array.isArray(data.commits) ? data.commits : []).filter(commit =>
+      /^[0-9a-f]{7,40}$/i.test(commit?.sha || "") && typeof commit.subject === "string" &&
+      Array.isArray(commit.issues) && commit.issues.every(Number.isInteger) && valid(commit.work) &&
+      Number.isInteger(commit.turns) && commit.turns >= 0 && ["confirmed", "allocated", "estimated"].includes(commit.tier) &&
+      ["hook", "github"].includes(commit.source) && Number.isFinite(Date.parse(commit.committed_at)));
+    const daily = (Array.isArray(data.daily) ? data.daily : []).filter(row => tokenDay(row) &&
+      Number.isInteger(row.measured_turns) && row.measured_turns >= 0);
+    return { ...data, coverage: { ...coverage }, daily, issues: issues.map(issue => ({ ...issue,
+      daily: (Array.isArray(issue.daily) ? issue.daily : []).filter(tokenDay) })), commits };
+  }
+  function tokenIssueRows(data, range = "30d", today = new Date().toISOString().slice(0, 10)) {
+    if (!data || !Array.isArray(data.issues)) return [];
+    const cutoff = day(today, -29);
+    return data.issues.map(issue => {
+      if (range !== "30d") return { ...issue, display_work: issue.work, display_turns: issue.turns };
+      const points = issue.daily.filter(row => row.date >= cutoff && row.date <= today);
+      if (!points.length) return null;
+      return { ...issue, display_work: points.reduce((sum, row) => sum + row.work, 0),
+        display_turns: points.reduce((sum, row) => sum + row.turns, 0) };
+    }).filter(Boolean).sort((a, b) => b.display_work - a.display_work || a.number - b.number);
+  }
+  function tokenCommits(data, issueNumber = null) {
+    if (!data || !Array.isArray(data.commits)) return [];
+    return data.commits.filter(commit => issueNumber === null || commit.issues.includes(Number(issueNumber)))
+      .slice().sort((a, b) => b.committed_at.localeCompare(a.committed_at) || a.sha.localeCompare(b.sha));
   }
   // Match the same completed attempt, preserving the live inventory and timestamps.
   function restoreEvidence(live, archive) {
@@ -463,5 +507,5 @@
       improved: sufficient && a !== b ? (low ? b < a : b > a) : null,
       achieved: sufficient && goal !== null ? (low ? b <= goal : b >= goal) : null };
   }
-  return { issueComparison, issueRange, issueValueScale, issueTimeScale, issueFlags, issueSeries, restoreEvidence, finalFailureBucket, failureBreakdown, definitions, filename, legacyEnvelope, routingDays, versionReason, outcomeCounts, artifactBytes, failureGroups, routeCategory, day, valid, median, p90, envelope, join, windowValue, series, ciTarget, effortMix, interventionGroups };
+  return { issueComparison, issueRange, issueValueScale, issueTimeScale, issueFlags, issueSeries, restoreEvidence, finalFailureBucket, failureBreakdown, definitions, filename, legacyEnvelope, routingDays, versionReason, outcomeCounts, artifactBytes, failureGroups, routeCategory, day, valid, median, p90, envelope, tokenData, tokenIssueRows, tokenCommits, join, windowValue, series, ciTarget, effortMix, interventionGroups };
 });

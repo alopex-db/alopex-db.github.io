@@ -12,7 +12,7 @@ SCHEMA = "flow-live-v2"
 REVISIONS = {
     "ci": "1", "prs": "1", "reviews": "1", "routing": "1",
     "interventions": "2", "dependencies": "1", "resources": "2",
-    "local": "1", "owners": "1", "lifecycle": "1",
+    "local": "1", "owners": "1", "lifecycle": "1", "tokens": "1",
 }
 
 

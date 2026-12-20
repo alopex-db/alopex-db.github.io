@@ -66,7 +66,26 @@ async function verify(browser, origin, viewport) {
     interventions: { events: [4, 3, 2, 1].map((n, i) => ({ number: 900 + i, title: "Change " + i,
       merged: day(-n) + "T00:00:00Z", targets: ["effort", "routing"], target_basis: "declared", target_issues: [900 + i] })) },
     dependencies: { history: [] }, resources: { history: [], artifact_complete: true, by_run: {} },
-    local: { records: [] }, owners: { runs: {} }, lifecycle: { prs: {}, issues: {}, complete: true }
+    local: { records: [] }, owners: { runs: {} }, lifecycle: { prs: {}, issues: {}, complete: true },
+    tokens: { scope: "alopexDB", generated_at: new Date().toISOString(),
+      coverage: { turns: 20, measured_turns: 18, total_work: 2000, attributed_work: 1600, unattributed_work: 400 },
+      daily: [{ date: day(-2), work: 900, turns: 8, measured_turns: 8 }],
+      issues: [
+        { number: 42, title: "Token attribution", state: "open", work: 900, estimated_work: 100,
+          landed_work: 600, unlanded_work: 400, turns: 9, prs: 2, commits: 2,
+          tiers: { confirmed: 700, allocated: 200, estimated: 100 }, last_activity_at: day(-1) + "T00:00:00Z",
+          daily: [{ date: day(-2), work: 800, turns: 8 }] },
+        { number: 43, title: "Older token work", state: "closed", work: 1000, estimated_work: 0,
+          landed_work: 1000, unlanded_work: 0, turns: 10, prs: 1, commits: 1,
+          tiers: { confirmed: 1000, allocated: 0, estimated: 0 }, last_activity_at: day(-40) + "T00:00:00Z",
+          daily: [{ date: day(-40), work: 1000, turns: 10 }] }
+      ],
+      commits: [
+        { sha: "a".repeat(40), subject: "Measure token attribution", pr: 55, issues: [42], work: 600, turns: 5,
+          tier: "confirmed", source: "hook", committed_at: day(-1) + "T01:00:00Z" },
+        { sha: "b".repeat(40), subject: "Allocate shared work", pr: 56, issues: [42, 43], work: 300, turns: 3,
+          tier: "allocated", source: "github", committed_at: day(-2) + "T01:00:00Z" }
+      ], unattributed: { work: 400, turns: 2 } }
   };
   let unavailable = new Set(), legacyStreams = new Set();
   await context.route("**/*", async route => {
@@ -78,8 +97,10 @@ async function verify(browser, origin, viewport) {
       if (legacyStreams.has(name)) return route.fulfill({ status: 404, headers: { "access-control-allow-origin": "*" } });
       return route.fulfill({ status: 200, contentType: "application/json", headers: { "access-control-allow-origin": "*" },
         body: JSON.stringify({ schema: "flow-live-v2", stream: name, definition: require("../docs/assets/javascripts/flow-live-core.js").definitions[name],
-          status: name === "owners" ? "partial" : "ok",
-          attempted_at: new Date().toISOString(), last_success_at: name === "owners" ? null : new Date().toISOString(),
+          status: name === "tokens" ? "complete" : name === "owners" ? "partial" : "ok",
+          attempted_at: new Date().toISOString(),
+          ...(name === "tokens" ? { last_complete_success_at: new Date().toISOString() } :
+            { last_success_at: name === "owners" ? null : new Date().toISOString() }),
           data: data[name] }) });
     }
     if (u.hostname === "raw.githubusercontent.com" && u.pathname.includes("/live/v1/")) {
@@ -320,6 +341,31 @@ async function verify(browser, origin, viewport) {
     assert.equal(await page.locator(".flow-details-table tbody tr").count(), 1);
     assert.equal(await page.locator(".flow-details-table a").getAttribute("href"), "https://github.com/alopex-db/alopex/pull/131");
     await page.getByRole("link", { name: "← Dashboard" }).click();
+    await live.locator(".flow-live-card").first().waitFor();
+    await page.goto(url + "&view=effects");
+    const tokenPanel = live.locator("#token-work");
+    await tokenPanel.getByRole("heading", { name: "Work by issue and commit" }).waitFor();
+    await page.screenshot({ path: path.join(previewDir, "effects-" + (viewport.width > 700 ? "desktop" : "mobile") + ".png"), fullPage: true });
+    assert.match(await tokenPanel.innerText(), /Total work[\s\S]*2,000[\s\S]*Attribution rate[\s\S]*80%[\s\S]*Coverage[\s\S]*90%/);
+    assert.equal(await tokenPanel.locator(".token-issue-table tbody tr").count(), 1);
+    assert.match(await tokenPanel.locator(".token-issue-table tbody tr").first().innerText(), /#42 · Token attribution[\s\S]*800/);
+    await tokenPanel.getByRole("button", { name: "All" }).click();
+    await tokenPanel.locator(".token-issue-table tbody tr").first().getByText("#43 · Older token work").waitFor();
+    assert.match(await tokenPanel.locator(".token-issue-table tbody tr").first().innerText(), /#43 · Older token work[\s\S]*1,000/);
+    await tokenPanel.locator(".token-issue-table a[href*='token_issue=42']").click();
+    await tokenPanel.locator(".token-daily-bars").waitFor();
+    assert.equal(await tokenPanel.locator(".token-daily-bar").count(), 1);
+    assert.match(await tokenPanel.locator(".token-commits tbody").innerText(), /aaaaaaaa[\s\S]*Measure token attribution[\s\S]*#55[\s\S]*confirmed[\s\S]*hook/);
+    assert.equal(await tokenPanel.locator(".token-prs a[href$='/pull/55']").count(), 1);
+    if (viewport.width < 700) assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), viewport.width);
+    unavailable.add("tokens");
+    await page.goto(url + "&view=effects");
+    await tokenPanel.locator(".token-unavailable").waitFor();
+    assert.match(await tokenPanel.innerText(), /Token measurements are unavailable/);
+    await live.locator(".effect-card").first().waitFor();
+    assert.ok(await live.locator(".effect-card").count() > 0, "existing effect cards survive a missing token stream");
+    unavailable.delete("tokens");
+    await page.goto(url);
     await live.locator(".flow-live-card").first().waitFor();
     await page.getByRole("button", { name: "日本語" }).click();
     await live.getByRole("heading", { name: "開発プロセスの改善度" }).waitFor();

@@ -12,8 +12,9 @@ class StreamContractTests(unittest.TestCase):
         js = (Path(__file__).resolve().parents[1] / "docs/assets/javascripts/flow-live-core.js").read_text(encoding="utf-8")
         block = re.search(r"const definitions = \{(.*?)\};", js, re.S).group(1)
         definitions = dict(re.findall(r'(\w+):\s*"([^"]+)"', block))
-        self.assertEqual(set(definitions), set(collect.STREAMS))
-        self.assertEqual(definitions, {name: contracts.definition(name) for name in collect.STREAMS})
+        self.assertEqual(set(definitions), set(collect.STREAMS) | {"tokens"})
+        self.assertEqual(definitions, {name: contracts.definition(name) for name in definitions})
+        self.assertEqual(contracts.filename("tokens"), "tokens-1.json")
 
     def test_legacy_history_is_imported_but_new_output_is_versioned(self):
         now = datetime(2026, 12, 18, tzinfo=timezone.utc)
