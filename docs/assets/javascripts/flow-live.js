@@ -199,30 +199,31 @@
       figure.append(el("div", tr("No verified observations", "検証済みの観測なし"), "effect-missing"));
       return figure;
     }
-    const left = 52, right = 405;
+    const width = Math.max(280, Math.min(1200, (host?.clientWidth || window.innerWidth) - 48));
+    const left = width < 600 ? 52 : 70, right = width - 18;
     const scale = core.issueTimeScale(dates, left, right);
     const { start, end } = scale;
     const flags = core.issueFlags(events, start, end, left, right, scale.position);
     const lanes = flags.length ? Math.max(...flags.map(f => f.lane)) + 1 : 0;
-    const top = 18 + lanes * 15, bottom = top + 118, height = bottom + 30;
+    const top = 22 + lanes * 20, bottom = top + (width < 600 ? 170 : 250), height = bottom + 38;
     const target = spec.target === "100%" ? 100 : ["0%", "0 件"].includes(spec.target) ? 0 : null;
-    const values = points.map(p => p.value).concat(target === null ? [] : [target]);
-    let low = Math.min(0, ...values), high = Math.max(0, ...values);
-    if (low === high) high = low + 1;
+    const values = points.map(p => p.value);
+    const valueScale = core.issueValueScale(values, target, spec.kind === "product-jobs");
+    const { low, high, transform } = valueScale;
     const x = d => scale.position(Date.parse(d));
-    const y = v => bottom - (bottom - top) * (v - low) / (high - low);
+    const y = v => bottom - (bottom - top) * (transform(v) - transform(low)) / (transform(high) - transform(low));
     const number = v => new Intl.NumberFormat(document.documentElement.lang || "en",
       { maximumSignificantDigits: 4 }).format(v);
-    const chart = svg("svg", { viewBox: "0 0 420 " + height, role: "group", "aria-label": spec.label });
+    const chart = svg("svg", { viewBox: "0 0 " + width + " " + height, role: "group", "aria-label": spec.label });
     if (points.length) {
-      [low, (low + high) / 2, high].forEach(v => {
+      valueScale.ticks.forEach(v => {
         chart.append(svg("path", { d: "M " + left + " " + y(v) + " H " + right, class: "issue-grid" }),
           svg("text", { x: left - 5, y: y(v) + 4, "text-anchor": "end", class: "issue-tick" }, number(v)));
       });
       if (target !== null) chart.append(svg("path", { d: "M " + left + " " + y(target) + " H " + right, class: "issue-target" }));
     }
     flags.forEach(f => {
-      const fy = 8 + f.lane * 15;
+      const fy = 10 + f.lane * 20;
       chart.append(svg("path", { d: "M " + f.x + " " + (fy + 8) + " V " + bottom, class: "issue-merge" }));
     });
     series.forEach((s, index) => {
@@ -242,7 +243,7 @@
       }
     });
     flags.forEach(f => {
-      const fy = 8 + f.lane * 15, direction = f.forward ? 1 : -1;
+      const fy = 10 + f.lane * 20, direction = f.forward ? 1 : -1;
       const label = "PR #" + f.event.number + " · " + dateLabel(f.event.merged) + " · " + (f.event.title || "");
       const a = svg("a", { href: repo + "/pull/" + Number(f.event.number), target: "_blank", rel: "noopener",
         "aria-label": label, tabindex: "0", class: "issue-flag" });
@@ -251,8 +252,8 @@
         svg("text", { x: f.labelX, y: fy + 7, "text-anchor": f.forward ? "start" : "end", class: "issue-flag-label" }, "#" + f.event.number));
       chart.append(a);
     });
-    chart.append(svg("text", { x: left, y: bottom + 21, class: "issue-tick" }, new Date(start).toISOString().slice(0, 10)),
-      svg("text", { x: right, y: bottom + 21, "text-anchor": "end", class: "issue-tick" }, new Date(end).toISOString().slice(0, 10)));
+    chart.append(svg("text", { x: left, y: bottom + 27, class: "issue-tick" }, new Date(start).toISOString().slice(0, 10)),
+      svg("text", { x: right, y: bottom + 27, "text-anchor": "end", class: "issue-tick" }, new Date(end).toISOString().slice(0, 10)));
     scale.breaks.forEach(gap => {
       const mark = svg("text", { x: gap.x, y: bottom + 8, "text-anchor": "middle", class: "issue-break" }, "//");
       mark.append(svg("title", {}, new Date(gap.start).toISOString().slice(0, 10) + " – " + new Date(gap.end).toISOString().slice(0, 10)));
@@ -267,6 +268,7 @@
     });
     if (flags.length) legend.append(el("span", tr("⚑ PR merge", "⚑ PR マージ"), "issue-legend-flag"));
     if (scale.breaks.length) legend.append(el("span", tr("// Long gaps compressed", "// 長い空白期間を圧縮")));
+    if (valueScale.base) legend.append(el("span", "log(1 + y / " + number(valueScale.base) + ") · " + tr("Vertical scale", "縦軸目盛")));
     if (target !== null && points.length) legend.append(el("span", tr("Dashed goal", "破線はゴール") + " " + spec.target));
     figure.append(legend);
     return figure;
@@ -1459,6 +1461,7 @@
     body = el("div", undefined, "flow-live-body"); host.append(status, empty, body);
     dialog = el("dialog", undefined, "flow-live-dialog"); host.append(dialog);
     document.addEventListener("flowlanguagechange", () => { if (active) queueRender(); updateStatus(); });
+    window.addEventListener("resize", () => { if (active) queueRender(true); });
     document.addEventListener("visibilitychange", () => { if (!document.hidden) refresh(); });
     updateStatus(); refresh();
   }

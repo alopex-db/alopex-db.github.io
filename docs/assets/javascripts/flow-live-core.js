@@ -298,6 +298,28 @@
       return { ...row, n, startedRate: n ? row.heavy / n : null, missingRate: n ? row.missing / n : null };
     });
   }
+  function issueValueScale(values, target, allowLog = false) {
+    const all = values.filter(Number.isFinite).concat(target === null ? [] : [target]);
+    let low = Math.min(0, ...all), high = Math.max(0, ...all);
+    if (low === high) high = low + 1;
+    const center = median(values.filter(v => Number.isFinite(v) && v > 0));
+    if (allowLog && low === 0 && center && high > center * 6) {
+      const base = 10 ** Math.floor(Math.log10(center / 2));
+      const transform = v => Math.log1p(v / base);
+      const ceiling = transform(high), ticks = [0];
+      for (let power = base; power < high; power *= 10) {
+        for (const multiplier of [1, 2, 5]) {
+          const v = power * multiplier;
+          if (v < high && transform(v) - transform(ticks.at(-1)) >= ceiling * .12 &&
+              ceiling - transform(v) >= ceiling * .12) ticks.push(v);
+        }
+      }
+      ticks.push(high);
+      return { low, high, transform, ticks, base };
+    }
+    return { low, high, transform: v => v, ticks: [low, (low + high) / 2, high], base: null };
+  }
+
   // Compress long periods without observations or merge events and mark the breaks.
   function issueTimeScale(times, left, right) {
     const sorted = [...new Set(times.filter(Number.isFinite))].sort((a, b) => a - b);
@@ -330,7 +352,7 @@
       .sort((a, b) => Date.parse(a.merged) - Date.parse(b.merged) || a.number - b.number)
       .map(event => {
         const x = position ? position(Date.parse(event.merged)) : left + (right - left) * (Date.parse(event.merged) - start) / (end - start);
-        const labelWidth = 8 + String(event.number).length * 7 + 7;
+        const labelWidth = 20 + String(event.number).length * 9;
         const forward = x + labelWidth <= right;
         const labelLeft = forward ? x : Math.max(left, x - labelWidth);
         let lane = lanes.findIndex(ranges => ranges.every(([a, b]) => labelLeft >= b + 4 || labelLeft + labelWidth <= a - 4));
@@ -377,5 +399,5 @@
     }
     return [{ name: "", points: points.sort((a, b) => a.date.localeCompare(b.date)) }];
   }
-  return { issueTimeScale, issueFlags, issueSeries, restoreEvidence, finalFailureBucket, failureBreakdown, definitions, filename, legacyEnvelope, routingDays, versionReason, outcomeCounts, artifactBytes, failureGroups, routeCategory, day, valid, median, p90, envelope, join, windowValue, series, ciTarget, effortMix, interventionGroups };
+  return { issueValueScale, issueTimeScale, issueFlags, issueSeries, restoreEvidence, finalFailureBucket, failureBreakdown, definitions, filename, legacyEnvelope, routingDays, versionReason, outcomeCounts, artifactBytes, failureGroups, routeCategory, day, valid, median, p90, envelope, join, windowValue, series, ciTarget, effortMix, interventionGroups };
 });

@@ -2,6 +2,16 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const core = require("../docs/assets/javascripts/flow-live-core.js");
 
+test("outlier-heavy job durations remain readable with a labeled log scale", () => {
+  const scale = core.issueValueScale([100, 150, 200, 250, 2090], null, true);
+  assert.ok(scale.base > 0);
+  assert.equal(scale.ticks[0], 0);
+  assert.equal(scale.ticks.at(-1), 2090);
+  assert.ok(scale.transform(250) / scale.transform(2090) > 250 / 2090);
+  assert.equal(core.issueValueScale([100, 120], null, true).base, null);
+  assert.equal(core.issueValueScale([-1, 100], null, true).base, null);
+});
+
 test("long empty periods are marked and flags share the time scale", () => {
   const times = ["2026-08-01", "2026-12-01", "2026-12-02"].map(Date.parse);
   const scale = core.issueTimeScale(times, 52, 405);
