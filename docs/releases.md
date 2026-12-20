@@ -24,6 +24,45 @@ for <a href="https://github.com/alopex-db/alopex/releases">Alopex DB</a>,
 
 <script src="../assets/javascripts/family-releases.js" defer></script>
 
+## Alopex DB v0.8.11–v0.8.17
+
+### [v0.8.17](https://github.com/alopex-db/alopex/releases/tag/v0.8.17) — December 12, 2026
+
+- Improved WAL capacity handling, bounded overflow and recovery, including Windows persistence.
+- Added VECTOR Parquet interchange and optional Japanese full-text analysis; fixed CSV round trips, SQL transaction behavior and scoped KV scan continuation.
+- Improved HNSW cache handling and query performance, and updated security-sensitive dependencies. See the release notes for the complete change list.
+
+### [v0.8.16](https://github.com/alopex-db/alopex/releases/tag/v0.8.16) — October 19, 2026
+
+- Improved SQL execution visibility, Python KV scans, parameterized HNSW settings and transaction graph reuse.
+- New writes use V3 segments; older V2 segments remain readable. Earlier versions cannot read new V3 writes. Review the release notes for migration details and SQL compatibility changes.
+
+### [v0.8.15](https://github.com/alopex-db/alopex/releases/tag/v0.8.15) — September 24, 2026
+
+- Release preparation and vector and SQL performance work. See the linked changelog for the exact changes.
+
+### [v0.8.14](https://github.com/alopex-db/alopex/releases/tag/v0.8.14) — September 24, 2026
+
+- Added transactional COPY over server SQL and included vector batch-upsert and release verification changes.
+
+### [v0.8.13](https://github.com/alopex-db/alopex/releases/tag/v0.8.13) — September 17, 2026
+
+- Added atomic vector batch upsert, updated rustls and strengthened release verification and Python wheel provenance.
+
+### [v0.8.12](https://github.com/alopex-db/alopex/releases/tag/v0.8.12) — September 12, 2026
+
+- Improved Python release permissions, package verification and independent Python release tags; removed unused CLI test features.
+
+### [v0.8.11](https://github.com/alopex-db/alopex/releases/tag/v0.8.11) — September 7, 2026
+
+- Hardened release artifact publication and verification, and exposed JSON and temporal local-only catalog rows.
+
+## Chirps v0.7.0
+
+### [v0.7.0](https://github.com/alopex-db/alopex-chirps/releases/tag/chirps-v0.7.0) — September 29, 2026
+
+- Added durable recovery validation and fault and production server-backed end-to-end evidence, alongside release verification tooling.
+
 ## Historical highlights
 
 The following notes are a historical selection; consult the release links above
