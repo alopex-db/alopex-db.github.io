@@ -11,7 +11,7 @@
     dependencies: 180, resources: 360, local: 360, owners: 120, lifecycle: 180 };
   const streams = {}, pending = new Set(), timers = {}, failures = {}, issueViews = new Map();
   let host, fallback, body, status, empty, dialog, templates, context, redrawTimer, active = false, ownerChoice = "all", waitOS = "all", period = "rolling";
-  let effortScope = "all", showCandidates = false;
+  let effortScope = "all", showCandidates = false, routeSelectedDate = null;
   const tr = (en, ja) => document.documentElement.lang === "ja" ? ja : en;
   function el(tag, text, cls) {
     const n = document.createElement(tag);
@@ -1078,11 +1078,15 @@
     const next = button("›", () => select(slider.valueAsNumber + 1));
     prev.setAttribute("aria-label", tr("Previous day", "前日"));
     next.setAttribute("aria-label", tr("Next day", "翌日"));
+    prev.dataset.liveFocus = "route-prev";
+    slider.dataset.liveFocus = "route-date";
+    next.dataset.liveFocus = "route-next";
     controls.append(prev, slider, next);
     slider.addEventListener("input", () => select(slider.valueAsNumber));
     function select(i) {
       const d = days[i];
       if (!d) return;
+      routeSelectedDate = d.date;
       slider.value = i;
       const description = describe(d);
       slider.setAttribute("aria-valuetext", d.date + " UTC");
@@ -1233,7 +1237,8 @@
     }
     chart.append(axis, controls, summary, markerAction, readout);
     const latest = days.findLast(d => d.n) || days.findLast(d => total(d)) || days.at(-1);
-    select(days.indexOf(latest));
+    const selected = days.findIndex(d => d.date === routeSelectedDate);
+    select(selected >= 0 ? selected : days.indexOf(latest));
     return chart;
   }
   function routingPanel(today) {
