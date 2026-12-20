@@ -190,10 +190,41 @@
     });
   }
 
+  function issueSummary(spec, changes, series) {
+    const panel = el("div", undefined, "issue-comparison");
+    const date = t => new Date(t).toISOString().slice(0, 10);
+    series.forEach(s => {
+      const c = core.issueComparison(s.points, changes, spec.kind, spec.target);
+      if (!c) { panel.append(el("small", tr("No intervention date", "施策日が未確認です"))); return; }
+      const row = el("div", undefined, "issue-comparison-row");
+      if (s.name) row.append(el("strong", s.name === "read_overhead_pct" ? "Read" : "Write"));
+      row.append(el("small", date(c.start) + " – " + date(c.boundary) + " / " + date(c.boundary) + " – " + date(c.end) + " · UTC · " +
+        (c.rate ? tr("Weighted rate", "件数加重の率") : tr("Median", "中央値"))));
+      const max = Math.max(Math.abs(c.before || 0), Math.abs(c.after || 0), 1);
+      for (const [label, value, n, cls] of [[tr("Before", "施策前"), c.before, c.nBefore, "before"], [tr("After", "施策後"), c.after, c.nAfter, "after"]]) {
+        const line = el("div", undefined, "issue-comparison-bar");
+        const bar = el("span", undefined, "issue-comparison-fill " + cls);
+        bar.style.width = (100 * Math.abs(value || 0) / max) + "%";
+        line.append(el("span", label), bar, el("span", (value == null ? "—" : fmt(value, spec.unit)) + " · n=" + n));
+        row.append(line);
+      }
+      const improvement = c.change == null ? null : (c.low ? -c.change : c.change);
+      const delta = improvement == null ? "—" : (improvement > 0 ? "+" : "") + fmt(improvement, c.rate ? " pp" : "%");
+      const verdict = !c.sufficient ? tr("Insufficient samples", "件数不足で判定保留") :
+        c.improved === null ? tr("Unchanged", "変化なし") : c.improved ? tr("Improved", "改善方向") : tr("Worsened", "悪化方向");
+      row.append(el("strong", (c.rate ? tr("Improvement ", "改善幅 ") : tr("Improvement ", "改善率 ")) + delta + " · " + verdict));
+      if (c.goal !== null) row.append(el("small", tr("Goal ", "ゴール ") + spec.target + " · " +
+        (c.achieved === null ? tr("Unconfirmed", "未判定") : c.achieved ? tr("Met", "達成") : tr("Not met", "未達"))));
+      panel.append(row);
+    });
+    return panel;
+  }
+
   function issueChart(spec, changes, sharedDates, range, compress) {
     const figure = el("figure", undefined, "effect-measure issue-chart");
     figure.append(el("figcaption", spec.label + " · " + spec.unit));
     const series = core.issueSeries(spec.kind, context, streams, issueHistory);
+    figure.append(issueSummary(spec, changes, series));
     const inRange = date => {
       const t = Date.parse(date);
       return Number.isFinite(t) && (!range || (t >= range.start && t <= range.end));
