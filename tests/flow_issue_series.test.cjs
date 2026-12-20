@@ -2,6 +2,34 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const core = require("../docs/assets/javascripts/flow-live-core.js");
 
+test("long empty periods are marked and flags share the time scale", () => {
+  const times = ["2026-08-01", "2026-12-01", "2026-12-02"].map(Date.parse);
+  const scale = core.issueTimeScale(times, 52, 405);
+  assert.equal(scale.breaks.length, 1);
+  assert.equal(scale.position(times[0]), 52);
+  assert.equal(scale.position(times[2]), 405);
+  const flags = core.issueFlags([{ number: 1, merged: "2026-12-01" }],
+    scale.start, scale.end, 52, 405, scale.position);
+  assert.equal(flags[0].x, scale.position(times[1]));
+  assert.equal(core.issueTimeScale([], 52, 405), null);
+});
+
+test("merge flags retain timestamps and separate nearby labels", () => {
+  const changes = [
+    { number: 2, merged: "2026-12-01T00:00:00Z" },
+    { number: 1, merged: "2026-12-01T00:00:00Z" },
+    { number: 3, merged: "2026-12-03T00:00:00Z" },
+    { number: 4, merged: "invalid" }
+  ];
+  const flags = core.issueFlags(changes, Date.parse("2026-12-01"), Date.parse("2026-12-03"), 52, 405);
+  assert.deepEqual(flags.map(f => f.event.number), [1, 2, 3]);
+  assert.equal(flags[0].x, 52);
+  assert.equal(flags[2].x, 405);
+  assert.notEqual(flags[0].lane, flags[1].lane);
+  assert.equal(flags[2].forward, false);
+  assert.deepEqual(core.issueFlags(changes, 1, 1, 52, 405), []);
+});
+
 test("issue measurements keep missing evidence out of the series", () => {
   const context = { runs: {
     a: { id: 1, event: "pull_request", scope: "product", status: "completed", created: "2026-12-01", facts: { job_minutes: 20 } },

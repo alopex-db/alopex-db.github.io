@@ -298,6 +298,48 @@
       return { ...row, n, startedRate: n ? row.heavy / n : null, missingRate: n ? row.missing / n : null };
     });
   }
+  // Compress long periods without observations or merge events and mark the breaks.
+  function issueTimeScale(times, left, right) {
+    const sorted = [...new Set(times.filter(Number.isFinite))].sort((a, b) => a - b);
+    if (!sorted.length) return null;
+    if (sorted.length === 1) { sorted.unshift(sorted[0] - 43200000); sorted.push(sorted.at(-1) + 43200000); }
+    const dayMs = 86400000, segments = [];
+    let total = 0;
+    for (let i = 1; i < sorted.length; i++) {
+      const start = sorted[i - 1], end = sorted[i], duration = end - start;
+      const length = duration > 14 * dayMs ? 7 * dayMs : duration;
+      segments.push({ start, end, offset: total, length, compressed: length !== duration });
+      total += length;
+    }
+    const position = time => {
+      const segment = segments.find(s => time <= s.end) || segments.at(-1);
+      const offset = segment.offset + segment.length * (time - segment.start) / (segment.end - segment.start);
+      return left + (right - left) * offset / total;
+    };
+    const breaks = segments.filter(s => s.compressed).map(s => ({
+      x: left + (right - left) * (s.offset + s.length / 2) / total, start: s.start, end: s.end
+    }));
+    return { position, breaks, start: sorted[0], end: sorted.at(-1) };
+  }
+
+  // Place merge labels in separate lanes while keeping each stem at its timestamp.
+  function issueFlags(changes, start, end, left, right, position = null) {
+    if (!(end > start)) return [];
+    const lanes = [];
+    return changes.filter(e => Number.isFinite(Date.parse(e.merged)))
+      .sort((a, b) => Date.parse(a.merged) - Date.parse(b.merged) || a.number - b.number)
+      .map(event => {
+        const x = position ? position(Date.parse(event.merged)) : left + (right - left) * (Date.parse(event.merged) - start) / (end - start);
+        const labelWidth = 8 + String(event.number).length * 7 + 7;
+        const forward = x + labelWidth <= right;
+        const labelLeft = forward ? x : Math.max(left, x - labelWidth);
+        let lane = lanes.findIndex(ranges => ranges.every(([a, b]) => labelLeft >= b + 4 || labelLeft + labelWidth <= a - 4));
+        if (lane < 0) { lane = lanes.length; lanes.push([]); }
+        lanes[lane].push([labelLeft, labelLeft + labelWidth]);
+        return { event, x, lane, forward, labelX: x + (forward ? 9 : -9) };
+      }).filter(flag => flag.x >= left && flag.x <= right);
+  }
+
   // Each point represents an observed run or a daily aggregate of eligible runs.
   function issueSeries(kind, context, streams) {
     const evidence = streams.interventions?.data?.issue_evidence || {};
@@ -335,5 +377,5 @@
     }
     return [{ name: "", points: points.sort((a, b) => a.date.localeCompare(b.date)) }];
   }
-  return { issueSeries, restoreEvidence, finalFailureBucket, failureBreakdown, definitions, filename, legacyEnvelope, routingDays, versionReason, outcomeCounts, artifactBytes, failureGroups, routeCategory, day, valid, median, p90, envelope, join, windowValue, series, ciTarget, effortMix, interventionGroups };
+  return { issueTimeScale, issueFlags, issueSeries, restoreEvidence, finalFailureBucket, failureBreakdown, definitions, filename, legacyEnvelope, routingDays, versionReason, outcomeCounts, artifactBytes, failureGroups, routeCategory, day, valid, median, p90, envelope, join, windowValue, series, ciTarget, effortMix, interventionGroups };
 });

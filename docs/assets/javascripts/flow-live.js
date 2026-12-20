@@ -187,121 +187,48 @@
       parent.append(table);
     });
   }
-  function effectTimeline(changes) {
-    const figure = el("figure", undefined, "effect-timeline");
-    if (!changes.length) {
-      figure.append(el("figcaption", tr("No merged changes found", "マージ済み変更なし")));
-      return figure;
-    }
-    const ordered = changes.slice().sort((a, b) => a.merged.localeCompare(b.merged));
-    const times = ordered.map(e => Date.parse(e.merged));
-    const first = times[0], last = times.at(-1);
-    const chart = svg("svg", { viewBox: "0 0 360 42", role: "img",
-      "aria-label": tr("Merge dates of linked pull requests", "関連 PR のマージ日時") });
-    chart.append(svg("path", { d: "M 12 21 H 348", class: "effect-axis" }));
-    ordered.forEach((e, i) => {
-      const x = last === first ? 180 : 12 + 336 * (times[i] - first) / (last - first);
-      const dot = svg("circle", { cx: x, cy: 21, r: 5, class: "effect-dot" });
-      dot.append(svg("title", {}, "#" + e.number + " · " + dateLabel(e.merged)));
-      chart.append(dot);
-    });
-    const caption = el("figcaption", undefined, "effect-dates");
-    caption.append(el("span", dateLabel(ordered[0].merged)), el("span", dateLabel(ordered.at(-1).merged)));
-    figure.append(chart, caption);
-    const chips = el("div", undefined, "effect-chips");
-    ordered.forEach(e => {
-      const a = link("pull/" + Number(e.number), "#" + e.number);
-      a.title = dateLabel(e.merged) + " · " + e.title;
-      chips.append(a);
-    });
-    figure.append(chips);
-    return figure;
-  }
-  function effectMeasure(kind, changes) {
-    const block = el("figure", undefined, "effect-measure");
-    const label = kind === "routing" ? tr("Heavy job starts", "重いジョブ起動") : metrics[kind]();
-    block.append(el("figcaption", label));
-    const ordered = changes.slice().sort((a, b) => a.merged.localeCompare(b.merged));
-    const first = dateLabel(ordered[0].merged), last = dateLabel(ordered.at(-1).merged);
-    const today = new Date().toISOString().slice(0, 10);
-    const days = Math.min(14, Math.max(0, Math.floor((Date.parse(today) - Date.parse(last)) / 86400000) - 1));
-    const start = core.day(first, -Math.max(days, 1)), end = core.day(last, Math.max(days, 1));
-    let values = null, unit = units[kind], counts = null;
-    if (days && kind === "routing") {
-      const a = routeWindow(start, core.day(first, -1)), b = routeWindow(core.day(last, 1), end);
-      if (a?.n && b?.n && !a.unknown && !b.unknown &&
-          ["ok", "partial"].includes(streams.routing?.status) && !streams.routing.retained) {
-        values = [100 * a.heavy / a.n, 100 * b.heavy / b.n]; unit = "%"; counts = [a.n, b.n];
-      }
-    } else if (days) {
-      const source = kind === "merge" ? streams.prs : streams.ci;
-      const a = core.windowValue(kind, { ...context, runner: "all", effortScope: "all" }, start, core.day(first, -1));
-      const b = core.windowValue(kind, { ...context, runner: "all", effortScope: "all" }, core.day(last, 1), end);
-      if (["ok", "partial"].includes(source?.status) && !source.retained &&
-          a.complete && b.complete && a.value !== null && b.value !== null) {
-        values = [a.value, b.value]; counts = [a.n, b.n];
-      }
-    }
-    if (!values) {
-      const missing = el("div", tr("Comparison unavailable", "比較未確定"), "effect-missing");
-      missing.title = tr("Insufficient comparable observations or follow-up", "比較可能な観測値または追跡期間が不足");
-      block.append(missing);
-      return block;
-    }
-    const max = Math.max(...values, 1e-9);
-    values.forEach((v, i) => {
-      const row = el("div", undefined, "effect-bar-row");
-      const name = i ? tr("After", "後") : tr("Before", "前");
-      row.append(el("span", name + " · " + fmt(v, unit) + " · n=" + counts[i]));
-      const chart = svg("svg", { viewBox: "0 0 320 18", role: "img",
-        "aria-label": name + " · " + fmt(v, unit) });
-      chart.append(svg("rect", { x: 0, y: 0, width: 320, height: 18, rx: 3, class: "effect-track" }),
-        svg("rect", { x: 0, y: 0, width: 320 * v / max, height: 18, rx: 3,
-          class: i ? "effect-after" : "effect-before" }));
-      row.append(chart); block.append(row);
-    });
-    const delta = values[0] - values[1];
-    const change = kind === "failure" || kind === "routing" ? signed(delta, "pp") :
-      values[0] > 0 ? signed(100 * delta / values[0], "%") : "—";
-    block.append(el("strong", tr("Reduction", "減少幅") + " · " + change, "effect-delta"),
-      el("small", start + " – " + core.day(first, -1) + " / " + core.day(last, 1) + " – " + end + " UTC"));
-    return block;
-  }
-  function issueChart(spec, changes) {
+
+  function issueChart(spec, changes, sharedDates) {
     const figure = el("figure", undefined, "effect-measure issue-chart");
     figure.append(el("figcaption", spec.label + " · " + spec.unit));
     const series = core.issueSeries(spec.kind, context, streams);
-    const points = series.flatMap(s => s.points);
-    if (!points.length) {
+    const points = series.flatMap(s => s.points).filter(p => Number.isFinite(Date.parse(p.date)));
+    const events = changes.filter(e => Number.isFinite(Date.parse(e.merged)));
+    const dates = sharedDates.concat(events.map(e => Date.parse(e.merged)));
+    if (!dates.length) {
       figure.append(el("div", tr("No verified observations", "検証済みの観測なし"), "effect-missing"));
       return figure;
     }
-    const width = 420, height = 160, left = 52, right = 405, top = 12, bottom = 130;
-    const dates = points.map(p => Date.parse(p.date)).filter(Number.isFinite);
-    let start = Math.min(...dates), end = Math.max(...dates);
-    if (start === end) { start -= 43200000; end += 43200000; }
+    const left = 52, right = 405;
+    const scale = core.issueTimeScale(dates, left, right);
+    const { start, end } = scale;
+    const flags = core.issueFlags(events, start, end, left, right, scale.position);
+    const lanes = flags.length ? Math.max(...flags.map(f => f.lane)) + 1 : 0;
+    const top = 18 + lanes * 15, bottom = top + 118, height = bottom + 30;
     const target = spec.target === "100%" ? 100 : ["0%", "0 件"].includes(spec.target) ? 0 : null;
     const values = points.map(p => p.value).concat(target === null ? [] : [target]);
     let low = Math.min(0, ...values), high = Math.max(0, ...values);
     if (low === high) high = low + 1;
-    const x = d => left + (right - left) * (Date.parse(d) - start) / (end - start);
+    const x = d => scale.position(Date.parse(d));
     const y = v => bottom - (bottom - top) * (v - low) / (high - low);
     const number = v => new Intl.NumberFormat(document.documentElement.lang || "en",
       { maximumSignificantDigits: 4 }).format(v);
-    const chart = svg("svg", { viewBox: "0 0 " + width + " " + height, role: "img", "aria-label": spec.label });
-    [low, (low + high) / 2, high].forEach(v => {
-      chart.append(svg("path", { d: "M " + left + " " + y(v) + " H " + right, class: "issue-grid" }),
-        svg("text", { x: left - 5, y: y(v) + 4, "text-anchor": "end", class: "issue-tick" }, number(v)));
-    });
-    if (target !== null) chart.append(svg("path", { d: "M " + left + " " + y(target) + " H " + right, class: "issue-target" }));
-    changes.forEach(e => {
-      const t = Date.parse(e.merged);
-      if (t >= start && t <= end) chart.append(svg("path", { d: "M " + x(e.merged) + " " + top + " V " + bottom,
-        class: "issue-merge" }));
+    const chart = svg("svg", { viewBox: "0 0 420 " + height, role: "group", "aria-label": spec.label });
+    if (points.length) {
+      [low, (low + high) / 2, high].forEach(v => {
+        chart.append(svg("path", { d: "M " + left + " " + y(v) + " H " + right, class: "issue-grid" }),
+          svg("text", { x: left - 5, y: y(v) + 4, "text-anchor": "end", class: "issue-tick" }, number(v)));
+      });
+      if (target !== null) chart.append(svg("path", { d: "M " + left + " " + y(target) + " H " + right, class: "issue-target" }));
+    }
+    flags.forEach(f => {
+      const fy = 8 + f.lane * 15;
+      chart.append(svg("path", { d: "M " + f.x + " " + (fy + 8) + " V " + bottom, class: "issue-merge" }));
     });
     series.forEach((s, index) => {
       const color = index ? "issue-series-alt" : "issue-series";
-      const sorted = s.points.slice().sort((a, b) => Date.parse(a.date) - Date.parse(b.date));
+      const sorted = s.points.filter(p => Number.isFinite(Date.parse(p.date))).slice()
+        .sort((a, b) => Date.parse(a.date) - Date.parse(b.date));
       for (let i = 0; i < sorted.length; i++) {
         const p = sorted[i], previous = sorted[i - 1];
         if (previous && Date.parse(p.date) - Date.parse(previous.date) <= 3 * 86400000)
@@ -314,15 +241,33 @@
         } else chart.append(dot);
       }
     });
-    chart.append(svg("text", { x: left, y: 151, class: "issue-tick" }, new Date(start).toISOString().slice(0, 10)),
-      svg("text", { x: right, y: 151, "text-anchor": "end", class: "issue-tick" }, new Date(end).toISOString().slice(0, 10)));
+    flags.forEach(f => {
+      const fy = 8 + f.lane * 15, direction = f.forward ? 1 : -1;
+      const label = "PR #" + f.event.number + " · " + dateLabel(f.event.merged) + " · " + (f.event.title || "");
+      const a = svg("a", { href: repo + "/pull/" + Number(f.event.number), target: "_blank", rel: "noopener",
+        "aria-label": label, tabindex: "0", class: "issue-flag" });
+      a.append(svg("title", {}, label),
+        svg("path", { d: "M " + f.x + " " + (fy + 10) + " V " + fy + " L " + (f.x + direction * 7) + " " + (fy + 3) + " L " + f.x + " " + (fy + 6), class: "issue-flag-shape" }),
+        svg("text", { x: f.labelX, y: fy + 7, "text-anchor": f.forward ? "start" : "end", class: "issue-flag-label" }, "#" + f.event.number));
+      chart.append(a);
+    });
+    chart.append(svg("text", { x: left, y: bottom + 21, class: "issue-tick" }, new Date(start).toISOString().slice(0, 10)),
+      svg("text", { x: right, y: bottom + 21, "text-anchor": "end", class: "issue-tick" }, new Date(end).toISOString().slice(0, 10)));
+    scale.breaks.forEach(gap => {
+      const mark = svg("text", { x: gap.x, y: bottom + 8, "text-anchor": "middle", class: "issue-break" }, "//");
+      mark.append(svg("title", {}, new Date(gap.start).toISOString().slice(0, 10) + " – " + new Date(gap.end).toISOString().slice(0, 10)));
+      chart.append(mark);
+    });
     figure.append(chart);
+    if (!points.length) figure.append(el("small", tr("No verified observations", "検証済みの観測なし")));
     const legend = el("div", undefined, "issue-legend");
     series.forEach((s, i) => {
       const name = s.name === "read_overhead_pct" ? "Read" : s.name === "write_overhead_pct" ? "Write" : spec.label;
       legend.append(el("span", "● " + name, i ? "issue-legend-alt" : "issue-legend-main"));
     });
-    if (target !== null) legend.append(el("span", tr("Dashed goal", "破線はゴール") + " " + spec.target));
+    if (flags.length) legend.append(el("span", tr("⚑ PR merge", "⚑ PR マージ"), "issue-legend-flag"));
+    if (scale.breaks.length) legend.append(el("span", tr("// Long gaps compressed", "// 長い空白期間を圧縮")));
+    if (target !== null && points.length) legend.append(el("span", tr("Dashed goal", "破線はゴール") + " " + spec.target));
     figure.append(legend);
     return figure;
   }
@@ -349,15 +294,16 @@
       const heading = el("h2");
       heading.append(detail("effects", { issue: issue.number }, "#" + issue.number), " · ", issue.title || "—");
       card.append(heading);
-      const flow = el("div", undefined, "effect-flow");
-      const changesPanel = el("section", undefined, "effect-panel");
-      changesPanel.append(el("h3", tr("Merged changes", "施策の投入")), effectTimeline(changes));
       const measures = el("section", undefined, "effect-panel");
       measures.append(el("h3", tr("Observed outcomes", "観測された変化")));
       const plan = issue.measurement_plan;
       if (plan) {
         measures.append(el("p", plan.goal, "issue-goal"));
-        plan.charts.forEach(spec => measures.append(issueChart(spec, changes)));
+        const charts = el("div", undefined, "issue-charts");
+        const dates = plan.charts.flatMap(spec => core.issueSeries(spec.kind, context, streams)
+          .flatMap(s => s.points.map(p => Date.parse(p.date)))).filter(Number.isFinite);
+        plan.charts.forEach(spec => charts.append(issueChart(spec, changes, dates)));
+        measures.append(charts);
         measures.append(el("small", plan.source, "issue-source"));
         if (Number(issue.number) === 76) measures.append(el("small",
           tr("Public records omit environment fingerprints. Cross-environment comparisons remain unverified.",
@@ -365,7 +311,7 @@
       } else {
         measures.append(el("div", tr("Measurement plan not yet defined", "測定計画が未定義"), "effect-missing"));
       }
-      flow.append(changesPanel, measures); card.append(flow);
+      card.append(measures);
       if (selected) {
         const evidence = el("details", undefined, "effect-evidence");
         evidence.append(el("summary", tr("Sources and details", "根拠と詳細")));
