@@ -67,8 +67,10 @@ async function verify(browser, origin, viewport) {
       merged: day(-n) + "T00:00:00Z", targets: ["effort", "routing"], target_basis: "declared", target_issues: [900 + i] })) },
     dependencies: { history: [] }, resources: { history: [], artifact_complete: true, by_run: {} },
     local: { records: [] }, owners: { runs: {} }, lifecycle: { prs: {}, issues: {}, complete: true },
-    tokens: { scope: "alopexDB", generated_at: new Date().toISOString(),
-      coverage: { turns: 20, measured_turns: 18, total_work: 2000, attributed_work: 1600, unattributed_work: 400 },
+    tokens: { scope: "alopex-db", generated_at: new Date().toISOString(),
+      coverage: { turns: 40, measured_turns: 36, total_work: 4000, attributed_work: 3600,
+        issue_work: 2000, category_work: 1600, unattributed_work: 400,
+        repository_work: 3600, repository_unassigned_work: 400, attribution_rate: .9 },
       daily: [{ date: day(-2), work: 900, turns: 8, measured_turns: 8 }],
       issues: [
         { number: 42, title: "Token attribution", state: "open", work: 900, estimated_work: 100,
@@ -85,7 +87,29 @@ async function verify(browser, origin, viewport) {
           tier: "confirmed", source: "hook", committed_at: day(-1) + "T01:00:00Z" },
         { sha: "b".repeat(40), subject: "Allocate shared work", pr: 56, issues: [42, 43], work: 300, turns: 3,
           tier: "allocated", source: "github", committed_at: day(-2) + "T01:00:00Z" }
-      ], unattributed: { work: 400, turns: 2 } }
+      ],
+      categories: [
+        { key: "shared", work: 400, estimated_work: 0, turns: 4,
+          tiers: { confirmed: 300, allocated: 100, estimated: 0 } },
+        { key: "investigation", work: 200, estimated_work: 50, turns: 2,
+          tiers: { confirmed: 50, allocated: 100, estimated: 50 } },
+        { key: "design", work: 250, estimated_work: 0, turns: 3,
+          tiers: { confirmed: 200, allocated: 50, estimated: 0 } },
+        { key: "visualization", work: 200, estimated_work: 0, turns: 2,
+          tiers: { confirmed: 200, allocated: 0, estimated: 0 } },
+        { key: "release", work: 250, estimated_work: 0, turns: 3,
+          tiers: { confirmed: 250, allocated: 0, estimated: 0 } },
+        { key: "ci", work: 150, estimated_work: 0, turns: 2,
+          tiers: { confirmed: 150, allocated: 0, estimated: 0 } },
+        { key: "review", work: 150, estimated_work: 0, turns: 2,
+          tiers: { confirmed: 150, allocated: 0, estimated: 0 } }
+      ],
+      repositories: [
+        { repo: "alopex", work: 2400, estimated_work: 100, turns: 24 },
+        { repo: "alopex-db.github.io", work: 900, estimated_work: 50, turns: 8 },
+        { repo: "docs", work: 300, estimated_work: 0, turns: 3 }
+      ],
+      repository_unassigned: { work: 400, turns: 5 }, unattributed: { work: 400, turns: 4 } }
   };
   let unavailable = new Set(), legacyStreams = new Set();
   await context.route("**/*", async route => {
@@ -344,9 +368,23 @@ async function verify(browser, origin, viewport) {
     await live.locator(".flow-live-card").first().waitFor();
     await page.goto(url + "&view=effects");
     const tokenPanel = live.locator("#token-work");
-    await tokenPanel.getByRole("heading", { name: "Work by issue and commit" }).waitFor();
+    await tokenPanel.getByRole("heading", { name: "Organization work token allocation" }).waitFor();
     await page.screenshot({ path: path.join(previewDir, "effects-" + (viewport.width > 700 ? "desktop" : "mobile") + ".png"), fullPage: true });
-    assert.match(await tokenPanel.innerText(), /Total work[\s\S]*2,000[\s\S]*Attribution rate[\s\S]*80%[\s\S]*Coverage[\s\S]*90%/);
+    assert.match(await tokenPanel.innerText(), /Organization total · alopex-db[\s\S]*Total work[\s\S]*4,000[\s\S]*Allocated work[\s\S]*3,600[\s\S]*Attribution rate[\s\S]*90%[\s\S]*Coverage[\s\S]*90%/);
+    assert.equal(await tokenPanel.locator(".token-allocation tbody tr").count(), 9);
+    assert.match(await tokenPanel.locator(".token-allocation tbody").innerText(),
+      /Issue allocation[\s\S]*Shared \/ cross-cutting[\s\S]*Pre-issue investigation[\s\S]*Design & documents[\s\S]*Visualization & reporting[\s\S]*Release & certification[\s\S]*CI & development infrastructure[\s\S]*Review & acceptance[\s\S]*Unattributed residual/);
+    assert.equal(await tokenPanel.locator(".token-repositories tbody tr").count(), 4);
+    assert.match(await tokenPanel.locator(".token-repositories tbody").innerText(),
+      /alopex[\s\S]*alopex-db\.github\.io[\s\S]*docs[\s\S]*Repository unassigned/);
+    assert.equal(await tokenPanel.evaluate(panel => {
+      const allocation = panel.querySelector(".token-allocation"), repositories = panel.querySelector(".token-repositories");
+      const issues = panel.querySelector(".token-range"), commits = panel.querySelector(".token-commits");
+      return !!(allocation.compareDocumentPosition(repositories) & Node.DOCUMENT_POSITION_FOLLOWING) &&
+        !!(repositories.compareDocumentPosition(issues) & Node.DOCUMENT_POSITION_FOLLOWING) &&
+        !!(issues.compareDocumentPosition(commits) & Node.DOCUMENT_POSITION_FOLLOWING);
+    }), true, "organization, allocation, repositories, issues, and commits stay in top-down order");
+    assert.doesNotMatch(await tokenPanel.innerText(), /alopexDB|Alopex 暗号化 PoC/);
     assert.equal(await tokenPanel.locator(".token-issue-table tbody tr").count(), 1);
     assert.match(await tokenPanel.locator(".token-issue-table tbody tr").first().innerText(), /#42 · Token attribution[\s\S]*800/);
     await tokenPanel.getByRole("button", { name: "All" }).click();
@@ -358,6 +396,19 @@ async function verify(browser, origin, viewport) {
     assert.match(await tokenPanel.locator(".token-commits tbody").innerText(), /aaaaaaaa[\s\S]*Measure token attribution[\s\S]*#55[\s\S]*confirmed[\s\S]*hook/);
     assert.equal(await tokenPanel.locator(".token-prs a[href$='/pull/55']").count(), 1);
     if (viewport.width < 700) assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), viewport.width);
+    const categories = data.tokens.categories, repositories = data.tokens.repositories;
+    const repositoryUnassigned = data.tokens.repository_unassigned;
+    delete data.tokens.categories;
+    delete data.tokens.repositories;
+    delete data.tokens.repository_unassigned;
+    await page.goto(url + "&view=effects");
+    assert.match(await tokenPanel.innerText(), /Allocation categories are not available in this snapshot/);
+    assert.match(await tokenPanel.innerText(), /Repository allocation is not available in this snapshot/);
+    assert.equal(await tokenPanel.locator(".token-issue-table tbody tr").count(), 1,
+      "issue and commit tables survive snapshots without new breakdowns");
+    data.tokens.categories = categories;
+    data.tokens.repositories = repositories;
+    data.tokens.repository_unassigned = repositoryUnassigned;
     unavailable.add("tokens");
     await page.goto(url + "&view=effects");
     await tokenPanel.locator(".token-unavailable").waitFor();
@@ -368,6 +419,11 @@ async function verify(browser, origin, viewport) {
     await page.goto(url);
     await live.locator(".flow-live-card").first().waitFor();
     await page.getByRole("button", { name: "日本語" }).click();
+    await live.getByRole("heading", { name: "開発プロセスの改善度" }).waitFor();
+    await page.goto(origin + "/development/flow/?lang=ja&view=effects");
+    await tokenPanel.getByRole("heading", { name: "組織の作業トークン配分" }).waitFor();
+    assert.match(await tokenPanel.innerText(), /組織総量 · alopex-db[\s\S]*配分内訳[\s\S]*共有・横断[\s\S]*リポジトリ内訳[\s\S]*リポジトリ未配分/);
+    await page.goto(origin + "/development/flow/?lang=ja");
     await live.getByRole("heading", { name: "開発プロセスの改善度" }).waitFor();
     assert.match(await live.locator("#routing-impact > h2").innerText(), /工程の main 更新/);
     assert.match(await judgments.nth(0).innerText(), /1\/2[\s\S]*製品検証を起動 · 30日/);

@@ -9,6 +9,7 @@
 .token-panel { display: grid; gap: 1rem; min-width: 0; padding: 1.1rem 1.3rem; border: 1px solid var(--md-default-fg-color--lightest); border-radius: .45rem; }
 .token-panel > *, .token-detail > *, .token-commits { min-width: 0; }
 .token-panel > h2 { margin: 0; font-size: 1.25rem; }
+.token-panel > h3, .token-allocation h3, .token-repositories h3 { margin: 0 0 .45rem; font-size: .9rem; }
 .token-summary { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .65rem; }
 .token-stat { display: grid; gap: .15rem; align-content: start; min-width: 0; padding: .7rem; background: var(--md-default-fg-color--lightest); border-radius: .35rem; }
 .token-stat small, .token-stat span, .token-range-note, .token-generated { color: var(--md-default-fg-color--light); font-size: .72rem; }
@@ -19,6 +20,11 @@
 .token-range button[aria-pressed="true"] { color: var(--md-accent-fg-color); border-color: var(--md-accent-fg-color); font-weight: 700; }
 .token-table-wrap { width: 100%; min-width: 0; max-width: 100%; overflow-x: auto; }
 .md-typeset .token-table { min-width: 62rem; margin: 0; font-size: .75rem; }
+.md-typeset .token-breakdown-table { width: 100%; margin: 0; font-size: .78rem; }
+.token-breakdown-table th:not(:first-child), .token-breakdown-table td:not(:first-child) { text-align: right; font-variant-numeric: tabular-nums; }
+.token-breakdown-table .token-residual { border-top: 1px solid var(--md-default-fg-color--light); font-weight: 650; }
+.token-allocation, .token-repositories { display: grid; gap: .55rem; min-width: 0; }
+.token-repository-table { min-width: 36rem; }
 .token-table th, .token-table td { white-space: nowrap; vertical-align: top; font-variant-numeric: tabular-nums; }
 .token-table td:nth-child(2) { white-space: normal; min-width: 12rem; }
 .token-issue-table td:first-child { white-space: normal; min-width: 13rem; }

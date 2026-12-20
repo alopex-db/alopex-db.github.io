@@ -387,6 +387,72 @@
     });
     return grid;
   }
+  const tokenCategoryLabels = {
+    shared: () => tr("Shared / cross-cutting", "共有・横断"),
+    investigation: () => tr("Pre-issue investigation", "Issue 前の調査"),
+    design: () => tr("Design & documents", "設計・文書"),
+    visualization: () => tr("Visualization & reporting", "可視化・レポート"),
+    release: () => tr("Release & certification", "リリース・認証"),
+    ci: () => tr("CI & development infrastructure", "CI・開発基盤"),
+    review: () => tr("Review & acceptance", "レビュー・受入")
+  };
+  function tokenAllocationSection(data) {
+    const section = el("section", undefined, "token-allocation");
+    section.append(el("h3", tr("Allocation breakdown", "配分内訳")));
+    if (!core.valid(data.coverage.issue_work) || !Array.isArray(data.categories)) {
+      section.append(el("p", tr("Allocation categories are not available in this snapshot.",
+        "このスナップショットには配分カテゴリがありません。"), "token-empty"));
+      return section;
+    }
+    const categories = new Map(data.categories.map(row => [row.key, row]));
+    const rows = [{ label: tr("Issue allocation", "Issue 配分"), work: data.coverage.issue_work }];
+    Object.entries(tokenCategoryLabels).forEach(([key, label]) =>
+      rows.push({ label: label(), work: categories.get(key)?.work || 0 }));
+    rows.push({ label: tr("Unattributed residual", "未帰属の残差"),
+      work: data.unattributed?.work ?? data.coverage.unattributed_work, residual: true });
+    const wrap = el("div", undefined, "token-table-wrap"), table = el("table", undefined, "token-breakdown-table"), head = el("tr");
+    [tr("Allocation", "配分先"), tr("Work", "作業量"), tr("Share of total", "総量比")]
+      .forEach(label => head.append(el("th", label)));
+    const tbody = el("tbody");
+    rows.forEach(item => {
+      const row = el("tr");
+      if (item.residual) row.classList.add("token-residual");
+      row.append(el("td", item.label), el("td", fmt(item.work)),
+        el("td", fmt(data.coverage.total_work ? 100 * item.work / data.coverage.total_work : null, "%")));
+      tbody.append(row);
+    });
+    table.append(el("thead"), tbody); table.firstElementChild.append(head); wrap.append(table);
+    section.append(wrap, el("small", tr(
+      "The organization total is measured first, then partitioned once across issues, categories, and the unattributed residual.",
+      "組織総量を先に計測し、その総量を Issue、各カテゴリ、未帰属の残差へ一度だけ配分します。"), "token-range-note"));
+    return section;
+  }
+  function tokenRepositorySection(data) {
+    const section = el("section", undefined, "token-repositories");
+    section.append(el("h3", tr("Repository breakdown", "リポジトリ内訳")));
+    if (!Array.isArray(data.repositories) && !data.repository_unassigned) {
+      section.append(el("p", tr("Repository allocation is not available in this snapshot.",
+        "このスナップショットにはリポジトリ配分がありません。"), "token-empty"));
+      return section;
+    }
+    const rows = (data.repositories || []).map(row => ({ ...row, label: row.repo }));
+    if (data.repository_unassigned) rows.push({ ...data.repository_unassigned,
+      label: tr("Repository unassigned", "リポジトリ未配分"), estimated_work: null, residual: true });
+    const wrap = el("div", undefined, "token-table-wrap"), table = el("table", undefined, "token-breakdown-table token-repository-table"), head = el("tr");
+    [tr("Repository", "リポジトリ"), tr("Work", "作業量"), tr("Estimated", "推計"),
+      tr("Turns", "ターン"), tr("Share of total", "総量比")].forEach(label => head.append(el("th", label)));
+    const tbody = el("tbody");
+    rows.forEach(item => {
+      const row = el("tr");
+      if (item.residual) row.classList.add("token-residual");
+      row.append(el("td", item.label), el("td", fmt(item.work)), el("td", fmt(item.estimated_work)),
+        el("td", fmt(item.turns)),
+        el("td", fmt(data.coverage.total_work ? 100 * item.work / data.coverage.total_work : null, "%")));
+      tbody.append(row);
+    });
+    table.append(el("thead"), tbody); table.firstElementChild.append(head); wrap.append(table); section.append(wrap);
+    return section;
+  }
   function tokenCommitTable(commits, title) {
     const block = el("section", undefined, "token-commits");
     block.append(el("h3", title));
@@ -462,7 +528,7 @@
   }
   function tokenPanel() {
     const panel = el("section", undefined, "token-panel"); panel.id = "token-work";
-    panel.append(el("h2", tr("Work by issue and commit", "Issue別・コミット別の作業量")));
+    panel.append(el("h2", tr("Organization work token allocation", "組織の作業トークン配分")));
     const snapshot = streams.tokens, data = core.tokenData(snapshot);
     if (!data) {
       panel.append(el("div", tr("Token measurements are unavailable. Other effect evidence remains available below.",
@@ -474,12 +540,12 @@
         "最新のトークン取得結果は一部のみです。計測済みの範囲は以下の coverage で示します。"), "token-partial"));
     const coverage = data.coverage, attributedRate = coverage.total_work ? 100 * coverage.attributed_work / coverage.total_work : null;
     const measuredRate = coverage.turns ? 100 * coverage.measured_turns / coverage.turns : null;
-    panel.append(tokenStats([
+    panel.append(el("h3", tr("Organization total", "組織総量") + " · " + data.scope), tokenStats([
       [tr("Total work", "総作業量"), fmt(coverage.total_work), tr("work tokens", "作業トークン")],
+      [tr("Allocated work", "配分済み作業量"), fmt(coverage.attributed_work), tr("work tokens", "作業トークン")],
       [tr("Attribution rate", "帰属率"), fmt(attributedRate, "%"), fmt(coverage.attributed_work) + " / " + fmt(coverage.total_work)],
-      [tr("Unattributed", "未帰属"), fmt(coverage.unattributed_work), tr("work tokens", "作業トークン")],
       [tr("Coverage", "カバレッジ"), fmt(measuredRate, "%"), fmt(coverage.measured_turns) + " / " + fmt(coverage.turns) + " turns"]
-    ]));
+    ]), tokenAllocationSection(data), tokenRepositorySection(data));
     const selected = new URL(location.href).searchParams.get("token_issue");
     if (selected) panel.append(tokenDetail(data, selected));
     else {
@@ -515,8 +581,10 @@
     definitions.append(el("h3", tr("Definitions", "定義")), el("p",
       tr("Work = (turn input − cached input) + output. Only complete turn usage is summed; missing or snapshot usage appears only in coverage.",
         "作業量 =（ターン入力 − キャッシュ入力）+ 出力です。complete のターン実績だけを合計し、欠損や snapshot は coverage にのみ反映します。")),
-      el("p", tr("Issue work is confirmed + allocated. Estimated work is separate. Unlanded includes investigation, review, CI waiting and failed work.",
-        "Issue 作業量は confirmed + allocated です。estimated は分けて表示します。未反映には調査、レビュー、CI 待ち、失敗した作業を含みます。")));
+      el("p", tr("The organization total is the independently measured whole. Issue, category, repository, commit, and residual figures allocate that work; they do not define the total.",
+        "組織総量は独立して計測した全体です。Issue、カテゴリ、リポジトリ、コミット、残差はその作業の配分であり、総量を定義する合算ではありません。")),
+      el("p", tr("Issue allocation includes confirmed, allocated, and estimated work. An issue allocation is divided into landed commits and unlanded work.",
+        "Issue 配分には confirmed、allocated、estimated を含みます。Issue 配分はコミットに反映済みの作業と未反映の作業に分かれます。")));
     panel.append(definitions, el("small", tr("Generated ", "生成日時 ") + data.generated_at, "token-generated"));
     return panel;
   }

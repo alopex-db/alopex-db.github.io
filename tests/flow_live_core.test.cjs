@@ -84,8 +84,10 @@ test("validates envelopes and UTC boundaries", () => {
 test("parses token snapshots and keeps the 30-day issue window distinct", () => {
   const snapshot = { schema: "flow-live-v2", stream: "tokens", definition: "1", status: "complete",
     attempted_at: "2026-12-21T00:00:00Z", last_complete_success_at: "2026-12-21T00:00:00Z", data: {
-      scope: "alopexDB", generated_at: "2026-12-21T00:00:00Z",
-      coverage: { turns: 12, measured_turns: 10, total_work: 1000, attributed_work: 800, unattributed_work: 200 },
+      scope: "alopex-db", generated_at: "2026-12-21T00:00:00Z",
+      coverage: { turns: 12, measured_turns: 10, total_work: 1700, attributed_work: 1500,
+        issue_work: 1250, category_work: 250, unattributed_work: 200,
+        repository_work: 1400, repository_unassigned_work: 300, attribution_rate: 1500 / 1700 },
       daily: [{ date: "2026-12-20", work: 400, turns: 4, measured_turns: 4 }],
       issues: [
         { number: 7, title: "Recent", state: "open", work: 500, estimated_work: 50, landed_work: 300,
@@ -100,16 +102,51 @@ test("parses token snapshots and keeps the 30-day issue window distinct", () => 
           tier: "confirmed", source: "hook", committed_at: "2026-12-20T02:00:00Z" },
         { sha: "not-a-sha", subject: "Rejected", pr: null, issues: [7], work: 1, turns: 1,
           tier: "confirmed", source: "hook", committed_at: "2026-12-20T01:00:00Z" }
-      ], unattributed: { work: 200, turns: 2 }
+      ],
+      categories: [
+        { key: "design", work: 250, estimated_work: 50, turns: 2,
+          tiers: { confirmed: 100, allocated: 100, estimated: 50 } },
+        { key: "other", work: 999, estimated_work: 0, turns: 1,
+          tiers: { confirmed: 999, allocated: 0, estimated: 0 } }
+      ],
+      repositories: [
+        { repo: "alopex", work: 1100, estimated_work: 50, turns: 8 },
+        { repo: "alopex-db.github.io", work: 300, estimated_work: 0, turns: 2 },
+        { repo: "folder/name", work: 999, estimated_work: 0, turns: 1 }
+      ],
+      repository_unassigned: { work: 300, turns: 2 }, unattributed: { work: 200, turns: 2 }
     } };
   assert.equal(core.envelope(snapshot, "tokens"), true);
   const data = core.tokenData(snapshot);
   assert.equal(data.commits.length, 1, "malformed public rows are not rendered");
+  assert.deepEqual(data.categories.map(row => row.key), ["design"], "only public allocation categories are rendered");
+  assert.deepEqual(data.repositories.map(row => row.repo), ["alopex", "alopex-db.github.io"],
+    "repository labels cannot expose paths");
+  assert.equal(data.repository_unassigned.work, 300);
+  assert.equal(data.coverage.issue_work + data.categories.reduce((sum, row) => sum + row.work, 0) +
+    data.unattributed.work, data.coverage.total_work, "allocation fixture reconciles to the measured whole");
+  assert.equal(data.repositories.reduce((sum, row) => sum + row.work, 0) + data.repository_unassigned.work,
+    data.coverage.total_work, "repository fixture reconciles to the measured whole");
   assert.deepEqual(core.tokenIssueRows(data, "30d", "2026-12-21").map(row => [row.number, row.display_work]), [[7, 200]]);
   assert.deepEqual(core.tokenIssueRows(data, "all", "2026-12-21").map(row => row.number), [8, 7]);
   assert.equal(core.tokenCommits(data, 7)[0].subject, "Recent commit");
   assert.equal(core.tokenCommits(data, 8).length, 0);
   assert.equal(core.tokenData({ ...snapshot, status: "failed" }), null);
+  assert.equal(core.tokenData({ ...snapshot, data: { ...snapshot.data, scope: "alopexDB" } }), null,
+    "folder project labels are not accepted as public scope");
+  const legacy = core.tokenData({ ...snapshot, data: { ...snapshot.data } });
+  delete snapshot.data.categories;
+  delete snapshot.data.repositories;
+  delete snapshot.data.repository_unassigned;
+  const withoutBreakdowns = core.tokenData(snapshot);
+  assert.equal(withoutBreakdowns.categories, null);
+  assert.equal(withoutBreakdowns.repositories, null);
+  assert.equal(withoutBreakdowns.repository_unassigned, null);
+  assert.equal(legacy.categories.length, 1);
+  const malformedBreakdowns = core.tokenData({ ...snapshot, data: { ...snapshot.data,
+    categories: {}, repositories: "alopex" } });
+  assert.equal(malformedBreakdowns.categories, null);
+  assert.equal(malformedBreakdowns.repositories, null);
   assert.equal(core.envelope({ ...snapshot, status: "ok" }, "tokens"), false);
 });
 

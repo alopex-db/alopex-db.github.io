@@ -39,17 +39,20 @@
     Number.isInteger(value) && value >= 0 ? value : null;
   const tokenDay = row => row && /^\d{4}-\d{2}-\d{2}$/.test(row.date || "") &&
     valid(row.work) && Number.isInteger(row.turns) && row.turns >= 0;
+  const tokenTiers = value => value && ["confirmed", "allocated", "estimated"].every(key => valid(value[key]));
+  const tokenAllocation = row => row && valid(row.work) && valid(row.estimated_work) &&
+    Number.isInteger(row.turns) && row.turns >= 0;
   function tokenData(snapshot) {
     if (!envelope(snapshot, "tokens") || snapshot.status === "failed") return null;
     const data = snapshot.data, coverage = data?.coverage;
-    if (data?.scope !== "alopexDB" || !Number.isFinite(Date.parse(data.generated_at)) ||
+    if (data?.scope !== "alopex-db" || !Number.isFinite(Date.parse(data.generated_at)) ||
         !coverage || !["turns", "measured_turns", "total_work", "attributed_work", "unattributed_work"]
           .every(key => valid(coverage[key]))) return null;
     const issues = (Array.isArray(data.issues) ? data.issues : []).filter(issue =>
       Number.isInteger(issue?.number) && issue.number > 0 && typeof issue.title === "string" &&
       typeof issue.state === "string" && ["work", "estimated_work", "landed_work", "unlanded_work", "turns"]
         .every(key => valid(issue[key])) && tokenCount(issue.prs) !== null && tokenCount(issue.commits) !== null &&
-      issue.tiers && ["confirmed", "allocated", "estimated"].every(key => valid(issue.tiers[key])));
+      tokenTiers(issue.tiers));
     const commits = (Array.isArray(data.commits) ? data.commits : []).filter(commit =>
       /^[0-9a-f]{7,40}$/i.test(commit?.sha || "") && typeof commit.subject === "string" &&
       Array.isArray(commit.issues) && commit.issues.every(Number.isInteger) && valid(commit.work) &&
@@ -57,8 +60,22 @@
       ["hook", "github"].includes(commit.source) && Number.isFinite(Date.parse(commit.committed_at)));
     const daily = (Array.isArray(data.daily) ? data.daily : []).filter(row => tokenDay(row) &&
       Number.isInteger(row.measured_turns) && row.measured_turns >= 0);
+    const categoryKeys = new Set(["shared", "investigation", "design", "visualization", "release", "ci", "review"]);
+    const categories = Array.isArray(data.categories) ? data.categories
+      .filter(row => categoryKeys.has(row?.key) && tokenAllocation(row) && tokenTiers(row.tiers))
+      .map(row => ({ ...row, tiers: { ...row.tiers } })) : null;
+    const repositories = Array.isArray(data.repositories) ? data.repositories
+      .filter(row => typeof row?.repo === "string" && /^[A-Za-z0-9._-]+$/.test(row.repo) && tokenAllocation(row))
+      .map(row => ({ ...row })) : null;
+    const repositoryUnassigned = data.repository_unassigned && valid(data.repository_unassigned.work) &&
+      Number.isInteger(data.repository_unassigned.turns) && data.repository_unassigned.turns >= 0
+      ? { ...data.repository_unassigned } : null;
+    const unattributed = data.unattributed && valid(data.unattributed.work) &&
+      Number.isInteger(data.unattributed.turns) && data.unattributed.turns >= 0
+      ? { ...data.unattributed } : null;
     return { ...data, coverage: { ...coverage }, daily, issues: issues.map(issue => ({ ...issue,
-      daily: (Array.isArray(issue.daily) ? issue.daily : []).filter(tokenDay) })), commits };
+      daily: (Array.isArray(issue.daily) ? issue.daily : []).filter(tokenDay) })), commits,
+      categories, repositories, repository_unassigned: repositoryUnassigned, unattributed };
   }
   function tokenIssueRows(data, range = "30d", today = new Date().toISOString().slice(0, 10)) {
     if (!data || !Array.isArray(data.issues)) return [];
