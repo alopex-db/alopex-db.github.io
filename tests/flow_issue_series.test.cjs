@@ -2,6 +2,25 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const core = require("../docs/assets/javascripts/flow-live-core.js");
 
+test("issue time ranges use inclusive UTC dates and reject invalid custom dates", () => {
+  const times = [Date.parse("2026-12-20T13:00:00Z")];
+  const week = core.issueRange(times, { preset: "7" });
+  assert.equal(new Date(week.start).toISOString(), "2026-12-14T00:00:00.000Z");
+  assert.equal(new Date(week.end).toISOString(), "2026-12-20T23:59:59.999Z");
+  assert.deepEqual(core.issueRange(times, { preset: "custom", from: "2026-12-01", to: "2026-12-01" }),
+    { start: Date.parse("2026-12-01"), end: Date.parse("2026-12-02") - 1 });
+  assert.equal(core.issueRange(times, { preset: "custom", from: "2026-02-30", to: "2026-03-01" }), null);
+  assert.equal(core.issueRange(times, { preset: "custom", from: "2026-12-20", to: "2026-12-01" }), null);
+  assert.equal(core.issueRange(times, { preset: "all" }), null);
+});
+
+test("linear time mode preserves elapsed time", () => {
+  const times = ["2026-08-01", "2026-12-01", "2026-12-02"].map(Date.parse);
+  const scale = core.issueTimeScale(times, 0, 100, false);
+  assert.equal(scale.breaks.length, 0);
+  assert.equal(scale.position(times[1]), 100 * (times[1] - times[0]) / (times[2] - times[0]));
+});
+
 test("outlier-heavy job durations remain readable with a labeled log scale", () => {
   const scale = core.issueValueScale([100, 150, 200, 250, 2090], null, true);
   assert.ok(scale.base > 0);

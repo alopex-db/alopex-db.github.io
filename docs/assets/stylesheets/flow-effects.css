@@ -5,6 +5,18 @@
 .effect-panel { min-width: 0; }
 .effect-panel h3, .issue-chart figcaption { font-size: .85rem; font-weight: 650; margin: 0 0 .5rem; }
 .issue-goal { font-size: .85rem; }
+.issue-time-controls { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem 1.2rem; margin: 1rem 0 1.4rem; }
+.issue-time-presets, .issue-time-mode, .issue-date-form { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; }
+.issue-time-controls button, .issue-time-controls select, .issue-time-controls input {
+  font: inherit; font-size: .8rem; color: var(--md-default-fg-color);
+  background: var(--md-default-bg-color); border: 1px solid var(--md-default-fg-color--light);
+  border-radius: .3rem; padding: .3rem .55rem;
+}
+.issue-time-controls button { cursor: pointer; }
+.issue-time-controls button[aria-pressed="true"] { color: var(--md-accent-fg-color); border-color: var(--md-accent-fg-color); font-weight: 700; }
+.issue-time-mode, .issue-date-form label { font-size: .8rem; }
+.issue-date-form { flex-basis: 100%; gap: .6rem; }
+.issue-date-form label { display: flex; align-items: center; gap: .35rem; }
 .issue-charts { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2rem; }
 .md-typeset .issue-chart { display: block; width: 100%; max-width: none; min-width: 0; margin: 0; font-style: normal; }
 .md-typeset .issue-chart figcaption { max-width: none; font-size: 1rem; font-style: normal; text-align: left; }

@@ -321,7 +321,24 @@
   }
 
   // Compress long periods without observations or merge events and mark the breaks.
-  function issueTimeScale(times, left, right) {
+  function issueRange(times, selection = {}) {
+    const validDate = s => {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(s || "")) return null;
+      const t = Date.parse(s + "T00:00:00Z");
+      return Number.isFinite(t) && new Date(t).toISOString().slice(0, 10) === s ? t : null;
+    };
+    if (selection.preset === "custom") {
+      const start = validDate(selection.from), last = validDate(selection.to);
+      return start !== null && last !== null && start <= last ? { start, end: last + 86400000 - 1 } : null;
+    }
+    const days = Number(selection.preset);
+    const observed = times.filter(Number.isFinite);
+    if (![7, 30, 90].includes(days) || !observed.length) return null;
+    const end = Math.floor(Math.max(...observed) / 86400000) * 86400000 + 86400000 - 1;
+    return { start: end - days * 86400000 + 1, end };
+  }
+
+  function issueTimeScale(times, left, right, compress = true) {
     const sorted = [...new Set(times.filter(Number.isFinite))].sort((a, b) => a - b);
     if (!sorted.length) return null;
     if (sorted.length === 1) { sorted.unshift(sorted[0] - 43200000); sorted.push(sorted.at(-1) + 43200000); }
@@ -329,7 +346,7 @@
     let total = 0;
     for (let i = 1; i < sorted.length; i++) {
       const start = sorted[i - 1], end = sorted[i], duration = end - start;
-      const length = duration > 14 * dayMs ? 7 * dayMs : duration;
+      const length = compress && duration > 14 * dayMs ? 7 * dayMs : duration;
       segments.push({ start, end, offset: total, length, compressed: length !== duration });
       total += length;
     }
@@ -399,5 +416,5 @@
     }
     return [{ name: "", points: points.sort((a, b) => a.date.localeCompare(b.date)) }];
   }
-  return { issueValueScale, issueTimeScale, issueFlags, issueSeries, restoreEvidence, finalFailureBucket, failureBreakdown, definitions, filename, legacyEnvelope, routingDays, versionReason, outcomeCounts, artifactBytes, failureGroups, routeCategory, day, valid, median, p90, envelope, join, windowValue, series, ciTarget, effortMix, interventionGroups };
+  return { issueRange, issueValueScale, issueTimeScale, issueFlags, issueSeries, restoreEvidence, finalFailureBucket, failureBreakdown, definitions, filename, legacyEnvelope, routingDays, versionReason, outcomeCounts, artifactBytes, failureGroups, routeCategory, day, valid, median, p90, envelope, join, windowValue, series, ciTarget, effortMix, interventionGroups };
 });
