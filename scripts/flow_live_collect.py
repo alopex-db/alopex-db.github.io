@@ -12,12 +12,13 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 try:
-    from . import development_flow as flow, flow_measurements as measure, flow_slices as slices, flow_stream_contracts as contracts
+    from . import development_flow as flow, flow_measurements as measure, flow_slices as slices, flow_stream_contracts as contracts, flow_issue_evidence as issue_evidence
 except ImportError:
     import development_flow as flow
     import flow_measurements as measure
     import flow_slices as slices
     import flow_stream_contracts as contracts
+    import flow_issue_evidence as issue_evidence
 
 SCHEMA = "flow-live-v1"
 STREAMS = ("ci", "prs", "reviews", "routing", "interventions", "dependencies", "resources", "local", "owners", "lifecycle")
@@ -273,6 +274,7 @@ def collect_interventions(fetch, old, now):
     if config.get("schema") != "flow-intervention-targets-v1":
         raise ValueError("Invalid intervention targets")
     targets = config["issues"]
+    plans = json.loads(Path(__file__).with_name("flow-issue-measures.json").read_text(encoding="utf-8"))["issues"]
     output = []
     for event in events:
         item = dict(event)
@@ -286,12 +288,17 @@ def collect_interventions(fetch, old, now):
                 body = next((p for p in paragraphs if p.strip() and not p.lstrip().startswith(("#", "<", "```"))), "")
                 summary = " ".join(body.replace("#", "").split())[:240]
                 refs.append({"number": number, "title": (issue.get("title") or "")[:160], "summary": summary,
+                             "development_process": any(x.get("name") == "development-process" for x in issue.get("labels", [])),
                              "url": f"https://github.com/alopex-db/alopex/issues/{number}"})
             except ERRORS:
                 refs.append({"number": number, "title": None,
                              "url": f"https://github.com/alopex-db/alopex/issues/{number}"})
         item["issues"] = refs
         matched = [n for n in event.get("references", []) if str(n) in targets]
+        labeled = [r["number"] for r in refs if r.get("development_process")]
+        declared = [t for t in item.get("declared_targets") or []
+                    if t in ("merge", "effort", "wait", "failure", "routing")]
+        issue_targets = {str(n): targets[str(n)] for n in matched}
         confirmed = {t for n in matched for t in targets[str(n)]
                      if t in ("merge", "effort", "wait", "failure", "routing")}
         confirmed.update(t for t in item.get("declared_targets") or []
@@ -299,9 +306,102 @@ def collect_interventions(fetch, old, now):
         item["targets"] = sorted(confirmed or set(item.get("suggested_targets") or []))
         item["target_basis"] = "declared" if confirmed else "candidate"
         item["target_issues"] = matched
+        if len(labeled) == 1 and declared and str(labeled[0]) not in issue_targets:
+            issue_targets[str(labeled[0])] = declared
+            item["target_issues"] = sorted(set(matched + labeled))
+        item["issue_targets"] = issue_targets
         output.append(item)
-    return {"events": output, "through": stamp(now)}
+    tracked = []
+    for page in range(1, 11):
+        rows = fetch(f"issues?state=all&labels=development-process&per_page=100&page={page}")
+        if not isinstance(rows, list):
+            raise ValueError("Development process issue inventory unavailable")
+        for issue in rows:
+            if "pull_request" not in issue:
+                number = issue["number"]
+                tracked.append({"number": number, "title": (issue.get("title") or "")[:160],
+                                "summary": issue_summary(issue.get("body") or ""),
+                                "reported_tables": reported_tables(issue.get("body") or ""),
+                                "url": f"https://github.com/alopex-db/alopex/issues/{number}"})
+        if len(rows) < 100:
+            break
+    else:
+        raise ValueError("Development process issue inventory exceeds collection limit")
+    for issue in tracked:
+        issue["measurement_plan"] = plans.get(str(issue["number"]))
+    evidence = issue_evidence.collect(fetch, old.get("issue_evidence", {}), now, inventory)
+    return {"events": enrich_issue_changes(fetch, tracked, output, targets), "tracked_issues": tracked,
+            "issue_evidence": evidence, "through": stamp(now)}
+def issue_summary(body):
+    paragraphs = body.strip().split("\n\n")
+    return next((" ".join(p.split())[:600] for p in paragraphs
+                 if p.strip() and not p.lstrip().startswith(("#", "<", "```", "|"))), "")
 
+
+def reported_tables(body):
+    """Preserve explicitly reported before/after tables from the issue."""
+    tables = []
+    lines = body.splitlines()
+    for index in range(len(lines) - 2):
+        header = lines[index].strip()
+        separator = lines[index + 1].strip()
+        if not (header.startswith("|") and separator.startswith("|")
+                and re.fullmatch(r"[\s|:-]+", separator)
+                and re.search(r"baseline|変更前|基準", header, re.I)):
+            continue
+        rows = [[cell.strip() for cell in header.strip("|").split("|")]]
+        for line in lines[index + 2:index + 10]:
+            if not line.strip().startswith("|"):
+                break
+            rows.append([cell.strip() for cell in line.strip().strip("|").split("|")])
+        if len(rows) > 1:
+            tables.append(rows)
+    return tables[:3]
+
+
+def enrich_issue_changes(fetch, tracked, events, targets):
+    """Follow labeled issues to their merged PRs, including older changes."""
+    by_number = {event["number"]: event for event in events}
+    for issue in tracked:
+        number = issue["number"]
+        timeline, complete = inventory(fetch, f"issues/{number}/timeline", limit=10)
+        if not complete:
+            raise ValueError("Incomplete issue timeline")
+        for entry in timeline:
+            source = (entry.get("source") or {}).get("issue") or {}
+            repository = source.get("repository_url")
+            if repository and repository.lower() != "https://api.github.com/repos/alopex-db/alopex":
+                continue
+            if "pull_request" not in source or not isinstance(source.get("number"), int):
+                continue
+            pr_number = source["number"]
+            pr = fetch(f"pulls/{pr_number}")
+            if not pr.get("merged_at"):
+                continue
+            body = pr.get("body") or ""
+            declaration = re.search(r"(?im)^Flow-Metrics:\s*([a-z, -]+)\s*$", body)
+            event_tables = reported_tables(body)
+            allowed = {"merge", "effort", "wait", "failure", "routing"}
+            declared = sorted(set(re.split(r"[ ,]+", declaration.group(1).lower().strip())) & allowed) if declaration else []
+            event = by_number.setdefault(pr_number, {
+                "number": pr_number, "sha": pr.get("merge_commit_sha"), "merged": pr["merged_at"],
+                "title": (pr.get("title") or "")[:160], "references": [], "issues": [],
+                "declared_targets": declared, "targets": [], "target_issues": [],
+                "issue_targets": {}, "target_basis": "candidate"})
+            event["summary"] = issue_summary(body)
+            if number not in event.setdefault("references", []):
+                event["references"].append(number)
+            if not any(i["number"] == number for i in event.setdefault("issues", [])):
+                event["issues"].append(issue)
+            metrics = targets.get(str(number), declared)
+            if metrics:
+                event.setdefault("issue_targets", {})[str(number)] = metrics
+                event["target_issues"] = sorted(set(event.get("target_issues", []) + [number]))
+                event["targets"] = sorted(set(event.get("targets", []) + metrics))
+                event["target_basis"] = "declared"
+            if event_tables:
+                event["reported_tables"] = event_tables
+    return sorted(by_number.values(), key=lambda e: e["merged"], reverse=True)
 
 def collect_dependencies(fetch, old, now):
     head = fetch("branches/main")["commit"]["sha"]

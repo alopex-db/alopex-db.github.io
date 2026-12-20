@@ -9,7 +9,7 @@
   // its own publication path, so an older collector cannot overwrite it.
   const definitions = {
     ci: "1", prs: "1", reviews: "1", routing: "1-cdbff6bdf87197b3d033f0fd62cd8727c0dca0a739259e46019206f7cf704aa1",
-    interventions: "1", dependencies: "1", resources: "2", local: "1", owners: "1", lifecycle: "1"
+    interventions: "2", dependencies: "1", resources: "2", local: "1", owners: "1", lifecycle: "1"
   };
   const filename = name => Object.hasOwn(definitions, name) ? name + "-" + definitions[name] + ".json" : null;
   const day = (date, offset = 0) => {
@@ -298,5 +298,146 @@
       return { ...row, n, startedRate: n ? row.heavy / n : null, missingRate: n ? row.missing / n : null };
     });
   }
-  return { restoreEvidence, finalFailureBucket, failureBreakdown, definitions, filename, legacyEnvelope, routingDays, versionReason, outcomeCounts, artifactBytes, failureGroups, routeCategory, day, valid, median, p90, envelope, join, windowValue, series, ciTarget, effortMix, interventionGroups };
+  function issueValueScale(values, target, allowLog = false) {
+    const all = values.filter(Number.isFinite).concat(target === null ? [] : [target]);
+    let low = Math.min(0, ...all), high = Math.max(0, ...all);
+    if (low === high) high = low + 1;
+    const center = median(values.filter(v => Number.isFinite(v) && v > 0));
+    if (allowLog && low === 0 && center && high > center * 6) {
+      const base = 10 ** Math.floor(Math.log10(center / 2));
+      const transform = v => Math.log1p(v / base);
+      const ceiling = transform(high), ticks = [0];
+      for (let power = base; power < high; power *= 10) {
+        for (const multiplier of [1, 2, 5]) {
+          const v = power * multiplier;
+          if (v < high && transform(v) - transform(ticks.at(-1)) >= ceiling * .12 &&
+              ceiling - transform(v) >= ceiling * .12) ticks.push(v);
+        }
+      }
+      ticks.push(high);
+      return { low, high, transform, ticks, base };
+    }
+    return { low, high, transform: v => v, ticks: [low, (low + high) / 2, high], base: null };
+  }
+
+  // Compress long periods without observations or merge events and mark the breaks.
+  function issueRange(times, selection = {}) {
+    const validDate = s => {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(s || "")) return null;
+      const t = Date.parse(s + "T00:00:00Z");
+      return Number.isFinite(t) && new Date(t).toISOString().slice(0, 10) === s ? t : null;
+    };
+    if (selection.preset === "custom") {
+      const start = validDate(selection.from), last = validDate(selection.to);
+      return start !== null && last !== null && start <= last ? { start, end: last + 86400000 - 1 } : null;
+    }
+    const days = Number(selection.preset);
+    const observed = times.filter(Number.isFinite);
+    if (![7, 30, 90].includes(days) || !observed.length) return null;
+    const end = Math.floor(Math.max(...observed) / 86400000) * 86400000 + 86400000 - 1;
+    return { start: end - days * 86400000 + 1, end };
+  }
+
+  function issueTimeScale(times, left, right, compress = true) {
+    const sorted = [...new Set(times.filter(Number.isFinite))].sort((a, b) => a - b);
+    if (!sorted.length) return null;
+    if (sorted.length === 1) { sorted.unshift(sorted[0] - 43200000); sorted.push(sorted.at(-1) + 43200000); }
+    const dayMs = 86400000, segments = [];
+    let total = 0;
+    for (let i = 1; i < sorted.length; i++) {
+      const start = sorted[i - 1], end = sorted[i], duration = end - start;
+      const length = compress && duration > 14 * dayMs ? 7 * dayMs : duration;
+      segments.push({ start, end, offset: total, length, compressed: length !== duration });
+      total += length;
+    }
+    const position = time => {
+      const segment = segments.find(s => time <= s.end) || segments.at(-1);
+      const offset = segment.offset + segment.length * (time - segment.start) / (segment.end - segment.start);
+      return left + (right - left) * offset / total;
+    };
+    const breaks = segments.filter(s => s.compressed).map(s => ({
+      x: left + (right - left) * (s.offset + s.length / 2) / total, start: s.start, end: s.end
+    }));
+    return { position, breaks, start: sorted[0], end: sorted.at(-1) };
+  }
+
+  // Place merge labels in separate lanes while keeping each stem at its timestamp.
+  function issueFlags(changes, start, end, left, right, position = null) {
+    if (!(end > start)) return [];
+    const lanes = [];
+    return changes.filter(e => Number.isFinite(Date.parse(e.merged)))
+      .sort((a, b) => Date.parse(a.merged) - Date.parse(b.merged) || a.number - b.number)
+      .map(event => {
+        const x = position ? position(Date.parse(event.merged)) : left + (right - left) * (Date.parse(event.merged) - start) / (end - start);
+        const labelWidth = 20 + String(event.number).length * 9;
+        const forward = x + labelWidth <= right;
+        const labelLeft = forward ? x : Math.max(left, x - labelWidth);
+        let lane = lanes.findIndex(ranges => ranges.every(([a, b]) => labelLeft >= b + 4 || labelLeft + labelWidth <= a - 4));
+        if (lane < 0) { lane = lanes.length; lanes.push([]); }
+        lanes[lane].push([labelLeft, labelLeft + labelWidth]);
+        return { event, x, lane, forward, labelX: x + (forward ? 9 : -9) };
+      }).filter(flag => flag.x >= left && flag.x <= right);
+  }
+
+  // Each point represents an observed run or a daily aggregate of eligible runs.
+  function issueSeries(kind, context, streams, history = null) {
+    const evidence = streams.interventions?.data?.issue_evidence || {};
+    const points = [];
+    const add = (date, value, href, n = 1) => {
+      if (date && Number.isFinite(value)) points.push({ date, value, href, n });
+    };
+    const runUrl = id => "https://github.com/alopex-db/alopex/actions/runs/" + Number(id);
+    const archive = history?.schema === "flow-issue-history-v1" && Array.isArray(history.records)
+      ? history.records.filter(r => r.method === "github-actions-v1" && Number.isSafeInteger(r.run)
+        && Number.isSafeInteger(r.attempt) && Number.isFinite(Date.parse(r.date))) : [];
+    if (kind === "scan" || kind === "read-write") {
+      const rows = new Map();
+      for (const r of history?.schema === "flow-issue-history-v1" ? history.performance || [] : []) {
+        if (/^[0-9]+-[0-9]+$/.test(r.run) && Number.isFinite(Date.parse(r.date))) rows.set(r.run, r);
+      }
+      for (const r of evidence.performance?.records || []) rows.set(r.run, r);
+      const keys = kind === "scan" ? ["scan_overhead_ms"] : ["read_overhead_pct", "write_overhead_pct"];
+      return keys.map(key => ({ name: key, points: [...rows.values()].filter(r => Number.isFinite(r.metrics?.[key]))
+        .map(r => ({ date: r.date, value: r.metrics[key], href: runUrl(r.run.split("-")[0]), n: 1 }))
+        .sort((a, b) => a.date.localeCompare(b.date)) }));
+    }
+    if (kind === "route-heavy" || kind === "route-required") {
+      const runs = new Map();
+      archive.filter(r => r.kind === "route" && typeof r.heavy === "boolean" && typeof r.required === "boolean")
+        .sort((a, b) => a.attempt - b.attempt)
+        .forEach(r => runs.set(r.run, { date: r.date, heavy: r.heavy, required: r.required }));
+      Object.values(streams.routing?.data?.runs || {}).filter(r =>
+        r.created && ["process", "heavy"].includes(routeCategory(r))).forEach(r =>
+        runs.set(r.id, { date: r.created, heavy: routeCategory(r) === "heavy", required: !r.missing_required.length }));
+      const days = new Map();
+      for (const r of runs.values()) {
+        const date = r.date.slice(0, 10);
+        const d = days.get(date) || { n: 0, heavy: 0, required: 0 };
+        d.n++; d.heavy += Number(r.heavy); d.required += Number(r.required);
+        days.set(date, d);
+      }
+      for (const [date, d] of days) add(date, 100 * (kind === "route-heavy" ? d.heavy : d.required) / d.n, null, d.n);
+    } else {
+      const runs = new Map();
+      archive.filter(r => r.kind === kind && Number.isFinite(r.value)).sort((a, b) => a.attempt - b.attempt)
+        .forEach(r => runs.set(r.run, { date: r.date, value: r.value }));
+      const record = (id, date, value) => { if (Number.isFinite(value)) runs.set(id, { date, value }); };
+      if (kind === "release-gates") {
+        Object.values(evidence.release?.runs || {}).filter(r => r.verified && valid(r.direct_gates))
+          .forEach(r => record(r.id, r.date, r.direct_gates));
+      } else if (kind === "qualification" || kind === "release-source") {
+        const rows = evidence[kind === "qualification" ? "qualification" : "release"]?.runs || {};
+        Object.values(rows).filter(r => r.verified && r.required > 0)
+          .forEach(r => record(r.id, r.date, 100 * r.success / r.required));
+      } else if (kind === "product-jobs") {
+        Object.values(context?.runs || {}).filter(r => r.event === "pull_request" && r.scope === "product"
+          && r.status === "completed").forEach(r => {
+          if (valid(r.facts?.job_minutes)) record(r.id, r.created, r.facts.job_minutes);
+        });
+      }
+      for (const [id, r] of runs) add(r.date, r.value, runUrl(id));
+    }
+    return [{ name: "", points: points.sort((a, b) => a.date.localeCompare(b.date)) }];
+  }
+  return { issueRange, issueValueScale, issueTimeScale, issueFlags, issueSeries, restoreEvidence, finalFailureBucket, failureBreakdown, definitions, filename, legacyEnvelope, routingDays, versionReason, outcomeCounts, artifactBytes, failureGroups, routeCategory, day, valid, median, p90, envelope, join, windowValue, series, ciTarget, effortMix, interventionGroups };
 });

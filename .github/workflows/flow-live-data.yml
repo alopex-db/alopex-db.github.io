@@ -8,6 +8,8 @@ on:
       - scripts/flow_live_plan.py
       - scripts/flow_stream_contracts.py
       - scripts/flow-intervention-targets.json
+      - scripts/flow-issue-measures.json
+      - scripts/flow_issue_evidence.py
       - scripts/flow-routing-contract.json
       - scripts/flow_measurements.py
       - scripts/flow_slices.py

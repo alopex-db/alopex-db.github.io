@@ -2,14 +2,16 @@
 (function () {
   "use strict";
   const core = window.FlowLiveCore;
+  const historyUrl = document.currentScript?.src ? new URL("../data/flow-issue-history.json", document.currentScript.src).href : null;
+  let issueHistory = null;
   const ns = "http://www.w3.org/2000/svg";
   const repo = "https://github.com/alopex-db/alopex";
   const source = "https://raw.githubusercontent.com/alopex-db/alopex-db.github.io/development-flow-data/live/v2/";
   const intervals = { ci: 15, prs: 30, reviews: 30, routing: 60, interventions: 60,
     dependencies: 180, resources: 360, local: 360, owners: 120, lifecycle: 180 };
-  const streams = {}, pending = new Set(), timers = {}, failures = {};
+  const streams = {}, pending = new Set(), timers = {}, failures = {}, issueViews = new Map();
   let host, fallback, body, status, empty, dialog, templates, context, redrawTimer, active = false, ownerChoice = "all", waitOS = "all", period = "rolling";
-  let effortScope = "all", showCandidates = false;
+  let effortScope = "all", showCandidates = false, routeSelectedDate = null;
   const tr = (en, ja) => document.documentElement.lang === "ja" ? ja : en;
   function el(tag, text, cls) {
     const n = document.createElement(tag);
@@ -154,6 +156,7 @@
         title.append(link("issues/" + Number(issue.number), "#" + issue.number),
           " · " + (issue.title || tr("Title unavailable", "タイトル取得待ち")));
         item.append(title);
+        item.append(detail("effects", { issue: issue.number }, tr("Issue effects", "Issue の効果")));
         if (issue.summary) {
           const full = issue.summary, brief = full.length > 120 ? full.slice(0, 120).replace(/\s+\S*$/, "") + "…" : full;
           if (full.length > 120) {
@@ -172,6 +175,243 @@
       dialog.append(section);
     }
     if (!dialog.open) dialog.showModal();
+  }
+  function reportedEvidence(parent, tables, label) {
+    (tables || []).forEach(rows => {
+      if (!rows.length) return;
+      parent.append(el("h3", label));
+      const table = el("table", undefined, "flow-details-table");
+      rows.forEach((cells, index) => {
+        const row = el("tr");
+        cells.forEach(cell => row.append(el(index ? "td" : "th", cell)));
+        table.append(row);
+      });
+      parent.append(table);
+    });
+  }
+
+  function issueChart(spec, changes, sharedDates, range, compress) {
+    const figure = el("figure", undefined, "effect-measure issue-chart");
+    figure.append(el("figcaption", spec.label + " · " + spec.unit));
+    const series = core.issueSeries(spec.kind, context, streams, issueHistory);
+    const inRange = date => {
+      const t = Date.parse(date);
+      return Number.isFinite(t) && (!range || (t >= range.start && t <= range.end));
+    };
+    const points = series.flatMap(s => s.points).filter(p => inRange(p.date));
+    const events = changes.filter(e => inRange(e.merged));
+    const dates = range ? [range.start, ...sharedDates.filter(t => t >= range.start && t <= range.end),
+      ...events.map(e => Date.parse(e.merged)), range.end] : sharedDates.concat(events.map(e => Date.parse(e.merged)));
+    if (!dates.length) {
+      figure.append(el("div", tr("No verified observations", "検証済みの観測なし"), "effect-missing"));
+      return figure;
+    }
+    const width = Math.max(280, Math.min(1200, (host?.clientWidth || window.innerWidth) - 48));
+    const left = width < 600 ? 52 : 70, right = width - 18;
+    const scale = core.issueTimeScale(dates, left, right, compress);
+    const { start, end } = scale;
+    const flags = core.issueFlags(events, start, end, left, right, scale.position);
+    const lanes = flags.length ? Math.max(...flags.map(f => f.lane)) + 1 : 0;
+    const top = 22 + lanes * 20, bottom = top + (width < 600 ? 170 : 250), height = bottom + 38;
+    const target = spec.target === "100%" ? 100 : ["0%", "0 件"].includes(spec.target) ? 0 : null;
+    const values = points.map(p => p.value);
+    const valueScale = core.issueValueScale(values, target, spec.kind === "product-jobs");
+    const { low, high, transform } = valueScale;
+    if (valueScale.base) figure.firstElementChild.append(el("small",
+      " · log(1 + y / " + new Intl.NumberFormat(document.documentElement.lang || "en").format(valueScale.base) + ")", "issue-scale-note"));
+    const x = d => scale.position(Date.parse(d));
+    const y = v => bottom - (bottom - top) * (transform(v) - transform(low)) / (transform(high) - transform(low));
+    const number = v => new Intl.NumberFormat(document.documentElement.lang || "en",
+      { maximumSignificantDigits: 4 }).format(v);
+    const chart = svg("svg", { viewBox: "0 0 " + width + " " + height, role: "group", "aria-label": spec.label });
+    if (points.length) {
+      valueScale.ticks.forEach(v => {
+        chart.append(svg("path", { d: "M " + left + " " + y(v) + " H " + right, class: "issue-grid" }),
+          svg("text", { x: left - 5, y: y(v) + 4, "text-anchor": "end", class: "issue-tick" }, number(v)));
+      });
+      if (target !== null) chart.append(svg("path", { d: "M " + left + " " + y(target) + " H " + right, class: "issue-target" }));
+    }
+    flags.forEach(f => {
+      const fy = 10 + f.lane * 20;
+      chart.append(svg("path", { d: "M " + f.x + " " + (fy + 8) + " V " + bottom, class: "issue-merge" }));
+    });
+    series.forEach((s, index) => {
+      const color = index ? "issue-series-alt" : "issue-series";
+      const sorted = s.points.filter(p => inRange(p.date)).slice()
+        .sort((a, b) => Date.parse(a.date) - Date.parse(b.date));
+      for (let i = 0; i < sorted.length; i++) {
+        const p = sorted[i], previous = sorted[i - 1];
+        if (previous && Date.parse(p.date) - Date.parse(previous.date) <= 3 * 86400000)
+          chart.append(svg("path", { d: "M " + x(previous.date) + " " + y(previous.value) + " L " + x(p.date) + " " + y(p.value), class: color + " issue-line" }));
+        const dot = svg("circle", { cx: x(p.date), cy: y(p.value), r: 3.5, class: color });
+        dot.append(svg("title", {}, dateLabel(p.date) + " · " + (s.name ? s.name + " · " : "") + number(p.value) + " " + spec.unit + " · n=" + p.n));
+        if (p.href) {
+          const a = svg("a", { href: p.href, target: "_blank", rel: "noopener" });
+          a.append(dot); chart.append(a);
+        } else chart.append(dot);
+      }
+    });
+    flags.forEach(f => {
+      const fy = 10 + f.lane * 20, direction = f.forward ? 1 : -1;
+      const label = "PR #" + f.event.number + " · " + dateLabel(f.event.merged) + " · " + (f.event.title || "");
+      const a = svg("a", { href: repo + "/pull/" + Number(f.event.number), target: "_blank", rel: "noopener",
+        "aria-label": label, tabindex: "0", class: "issue-flag" });
+      a.append(svg("title", {}, label),
+        svg("path", { d: "M " + f.x + " " + (fy + 10) + " V " + fy + " L " + (f.x + direction * 7) + " " + (fy + 3) + " L " + f.x + " " + (fy + 6), class: "issue-flag-shape" }),
+        svg("text", { x: f.labelX, y: fy + 7, "text-anchor": f.forward ? "start" : "end", class: "issue-flag-label" }, "#" + f.event.number));
+      chart.append(a);
+    });
+    chart.append(svg("text", { x: left, y: bottom + 27, class: "issue-tick" }, new Date(start).toISOString().slice(0, 10)),
+      svg("text", { x: right, y: bottom + 27, "text-anchor": "end", class: "issue-tick" }, new Date(end).toISOString().slice(0, 10)));
+    scale.breaks.forEach(gap => {
+      const mark = svg("text", { x: gap.x, y: bottom + 8, "text-anchor": "middle", class: "issue-break" }, "//");
+      mark.append(svg("title", {}, new Date(gap.start).toISOString().slice(0, 10) + " – " + new Date(gap.end).toISOString().slice(0, 10)));
+      chart.append(mark);
+    });
+    figure.append(chart);
+    if (!points.length) figure.append(el("small", tr("No verified observations", "検証済みの観測なし")));
+    const legend = el("div", undefined, "issue-legend");
+    series.forEach((s, i) => {
+      const name = s.name === "read_overhead_pct" ? "Read" : s.name === "write_overhead_pct" ? "Write" : spec.label;
+      legend.append(el("span", "● " + name, i ? "issue-legend-alt" : "issue-legend-main"));
+    });
+    if (flags.length) legend.append(el("span", tr("⚑ PR merge", "⚑ PR マージ"), "issue-legend-flag"));
+    if (scale.breaks.length) legend.append(el("span", tr("// Long gaps compressed", "// 長い空白期間を圧縮")));
+    if (target !== null && points.length) legend.append(el("span", tr("Dashed goal", "破線はゴール") + " " + spec.target));
+    figure.append(legend);
+    return figure;
+  }
+  function issueViewControls(number, times, view) {
+    const bar = el("div", undefined, "issue-time-controls");
+    const presets = el("div", undefined, "issue-time-presets");
+    presets.setAttribute("role", "group");
+    presets.setAttribute("aria-label", tr("Time range", "表示期間"));
+    [["all", tr("All", "全期間")], ["7", tr("7 days", "7日")], ["30", tr("30 days", "30日")],
+      ["90", tr("90 days", "90日")], ["custom", tr("Custom", "指定")]].forEach(([key, label]) => {
+      const b = button(label, () => {
+        if (key === "custom") {
+          view.customOpen = true;
+          if (!view.draftFrom || !view.draftTo) {
+            const range = core.issueRange(times, { preset: view.preset, from: view.from, to: view.to })
+              || core.issueRange(times.length ? times : [Date.now()], { preset: "30" });
+            view.draftFrom = new Date(range.start).toISOString().slice(0, 10);
+            view.draftTo = new Date(range.end).toISOString().slice(0, 10);
+          }
+        } else {
+          view.preset = key;
+          view.customOpen = false;
+        }
+        queueRender(true);
+      });
+      b.dataset.liveFocus = "issue-" + number + "-range-" + key;
+      b.setAttribute("aria-pressed", String(key === "custom" ? view.customOpen : !view.customOpen && view.preset === key));
+      presets.append(b);
+    });
+    bar.append(presets);
+    const modeLabel = el("label", tr("Time axis", "時間軸"), "issue-time-mode");
+    const mode = el("select");
+    [["compressed", tr("Compress long gaps", "長い空白を圧縮")], ["linear", tr("Linear", "等間隔")]].forEach(([key, label]) => {
+      const option = el("option", label); option.value = key; mode.append(option);
+    });
+    mode.value = view.mode;
+    mode.dataset.liveFocus = "issue-" + number + "-mode";
+    mode.addEventListener("change", () => { view.mode = mode.value; queueRender(true); });
+    modeLabel.append(mode); bar.append(modeLabel);
+    if (view.customOpen) {
+      const form = el("form", undefined, "issue-date-form");
+      const input = (label, key, value) => {
+        const wrap = el("label", label);
+        const field = el("input"); field.type = "date"; field.required = true; field.value = value || "";
+        field.dataset.liveFocus = "issue-" + number + "-" + key;
+        field.addEventListener("input", () => { view[key] = field.value; field.setCustomValidity(""); });
+        wrap.append(field); form.append(wrap); return field;
+      };
+      const from = input(tr("Start", "開始日"), "draftFrom", view.draftFrom);
+      const to = input(tr("End", "終了日"), "draftTo", view.draftTo);
+      const apply = el("button", tr("Apply", "適用")); apply.type = "submit";
+      apply.dataset.liveFocus = "issue-" + number + "-apply"; form.append(apply);
+      form.addEventListener("submit", e => {
+        e.preventDefault();
+        const range = core.issueRange(times, { preset: "custom", from: from.value, to: to.value });
+        if (!range) {
+          to.setCustomValidity(tr("Choose an end date on or after the start date", "終了日は開始日以降を指定してください"));
+          to.reportValidity(); return;
+        }
+        view.from = from.value; view.to = to.value; view.preset = "custom";
+        queueRender(true);
+      });
+      bar.append(form);
+    }
+    return bar;
+  }
+
+  function effectsPage() {
+    const root = el("section", undefined, "flow-details-view effect-page");
+    root.append(detail(null, {}, tr("← Dashboard", "← ダッシュボード")),
+      el("h1", tr("Development interventions", "開発プロセスの改善")));
+    const selected = new URL(location.href).searchParams.get("issue");
+    if (selected) root.append(detail("effects", {}, tr("All issues", "すべての Issue")));
+    const groups = new Map();
+    (issueHistory?.issues || []).forEach(issue => groups.set(issue.number, { issue, changes: [] }));
+    (streams.interventions?.data?.tracked_issues || []).forEach(issue =>
+      groups.set(issue.number, { issue, changes: [] }));
+    const issueChanges = new Map((issueHistory?.changes || []).map(event => [event.number, event]));
+    events().forEach(event => issueChanges.set(event.number, event));
+    [...issueChanges.values()].forEach(event => (event.issues || []).forEach(issue => {
+      if (Array.isArray(streams.interventions?.data?.tracked_issues) && !groups.has(issue.number)) return;
+      if (!groups.has(issue.number)) groups.set(issue.number, { issue, changes: [] });
+      groups.get(issue.number).issue = { ...groups.get(issue.number).issue, ...issue };
+      groups.get(issue.number).changes.push(event);
+    }));
+    const entries = [...groups.values()].filter(g => !selected || String(g.issue.number) === selected)
+      .sort((a, b) => (b.changes[0]?.merged || "").localeCompare(a.changes[0]?.merged || "") || a.issue.number - b.issue.number);
+    if (!entries.length) root.append(el("p", tr("Issue evidence unavailable", "Issue の根拠は取得できません")));
+    entries.forEach(({ issue, changes }) => {
+      const card = el("article", undefined, "flow-outcome-card effect-card");
+      const heading = el("h2");
+      heading.append(detail("effects", { issue: issue.number }, "#" + issue.number), " · ", issue.title || "—");
+      card.append(heading);
+      const measures = el("section", undefined, "effect-panel");
+      measures.append(el("h3", tr("Observed outcomes", "観測された変化")));
+      const plan = issue.measurement_plan;
+      if (plan) {
+        measures.append(el("p", plan.goal, "issue-goal"));
+        const charts = el("div", undefined, "issue-charts");
+        const dates = plan.charts.flatMap(spec => core.issueSeries(spec.kind, context, streams, issueHistory)
+          .flatMap(s => s.points.map(p => Date.parse(p.date)))).filter(Number.isFinite);
+        const times = dates.concat(changes.map(e => Date.parse(e.merged))).filter(Number.isFinite);
+        if (!issueViews.has(issue.number)) issueViews.set(issue.number, { preset: "all", mode: "compressed", customOpen: false });
+        const view = issueViews.get(issue.number);
+        const range = core.issueRange(times, view);
+        measures.append(issueViewControls(issue.number, times, view));
+        plan.charts.forEach(spec => charts.append(issueChart(spec, changes, dates, range, view.mode === "compressed")));
+        measures.append(charts);
+        measures.append(el("small", plan.source, "issue-source"));
+        if (Number(issue.number) === 76) measures.append(el("small",
+          tr("Public records omit environment fingerprints. Cross-environment comparisons remain unverified.",
+             "公開記録には環境指紋が含まれません。環境をまたぐ比較は未検証です。"), "issue-source"));
+      } else {
+        measures.append(el("div", tr("Measurement plan not yet defined", "測定計画が未定義"), "effect-missing"));
+      }
+      card.append(measures);
+      if (selected) {
+        const evidence = el("details", undefined, "effect-evidence");
+        evidence.append(el("summary", tr("Sources and details", "根拠と詳細")));
+        evidence.append(link("issues/" + Number(issue.number), tr("GitHub issue", "GitHub Issue")));
+        if (issue.summary) evidence.append(el("p", issue.summary));
+        reportedEvidence(evidence, issue.reported_tables, tr("Measurements reported in issue", "Issue 記載の測定値"));
+        changes.forEach(e => {
+          const section = el("section");
+          section.append(link("pull/" + Number(e.number), "#" + e.number), " · " + e.title);
+          if (e.summary) section.append(el("p", e.summary));
+          reportedEvidence(section, e.reported_tables, tr("Measurements reported in PR", "PR 記載の測定値"));
+          evidence.append(section);
+        });
+        card.append(evidence);
+      }
+      root.append(card);
+    });
+    return root;
   }
   function drawMetric(kind, today) {
     const metricContext = kind === "wait" ? { ...context, runner: waitOS } :
@@ -837,11 +1077,15 @@
     const next = button("›", () => select(slider.valueAsNumber + 1));
     prev.setAttribute("aria-label", tr("Previous day", "前日"));
     next.setAttribute("aria-label", tr("Next day", "翌日"));
+    prev.dataset.liveFocus = "route-prev";
+    slider.dataset.liveFocus = "route-date";
+    next.dataset.liveFocus = "route-next";
     controls.append(prev, slider, next);
     slider.addEventListener("input", () => select(slider.valueAsNumber));
     function select(i) {
       const d = days[i];
       if (!d) return;
+      routeSelectedDate = d.date;
       slider.value = i;
       const description = describe(d);
       slider.setAttribute("aria-valuetext", d.date + " UTC");
@@ -992,7 +1236,8 @@
     }
     chart.append(axis, controls, summary, markerAction, readout);
     const latest = days.findLast(d => d.n) || days.findLast(d => total(d)) || days.at(-1);
-    select(days.indexOf(latest));
+    const selected = days.findIndex(d => d.date === routeSelectedDate);
+    select(selected >= 0 ? selected : days.indexOf(latest));
     return chart;
   }
   function routingPanel(today) {
@@ -1150,7 +1395,9 @@
       "data-overview-version", "data-overview-label", "data-overview-dimension", "data-overview-value"]
       .find(name => focused.hasAttribute(name));
     const sliceValue = sliceFocus ? focused.getAttribute(sliceFocus) : null;
-    if ((!Object.keys(streams).length && window.FlowDetails.selected() !== "sources") || !window.FlowSlices || !templates) return;
+    const selectedView = window.FlowDetails.selected();
+    if ((!Object.keys(streams).length && selectedView !== "sources" && !(selectedView === "effects" && issueHistory?.issues?.length))
+        || !window.FlowSlices || !templates) return;
     if (dialog?.open) { redrawTimer = setTimeout(render, 1000); return; }
     const oldRoot = body.querySelector(".flow-slices"), state = oldRoot ? window.FlowSlices.state(oldRoot) : null;
     const open = new Set(Array.from(body.querySelectorAll("details[open][data-live-key]")).map(d => d.dataset.liveKey));
@@ -1162,8 +1409,11 @@
     const view = window.FlowDetails.selected();
     if (view) {
       status.hidden = true; host.insertBefore(status, empty);
-      body.append(window.FlowDetails.render(view, context, streams, failures, intervals, distribution));
-      active = true; fallback.hidden = true; host.hidden = false; updateStatus(); return;
+      body.append(view === "effects" ? effectsPage() : window.FlowDetails.render(view, context, streams, failures, intervals, distribution));
+      active = true; fallback.hidden = true; host.hidden = false;
+      if (focusKey) Array.from(body.querySelectorAll("[data-live-focus]"))
+        .find(node => node.dataset.liveFocus === focusKey)?.focus({ preventScroll: true });
+      updateStatus(); return;
     }
     status.hidden = false;
     const top = section("process-outcomes", tr("Development process improvement", "開発プロセスの改善度"));
@@ -1196,7 +1446,7 @@
       key.append(el("span", tr("Δ² change in Δ", "Δ² 改善幅の変化"), "flow-live-key-accel"));
     if (grid.querySelector(".flow-live-marker"))
       key.append(el("span", tr("Change PRs", "施策 PR"), "flow-live-key-marker"));
-    top.append(key, grid);
+    top.append(detail("effects", {}, tr("Effects by improvement issue ↗", "改善 Issue ごとの効果 ↗")), key, grid);
     body.append(top);
     const filtered = templates.filtered.cloneNode(true); body.append(filtered);
     const root = templates.slices.cloneNode(true); body.append(root);
@@ -1300,7 +1550,14 @@
     body = el("div", undefined, "flow-live-body"); host.append(status, empty, body);
     dialog = el("dialog", undefined, "flow-live-dialog"); host.append(dialog);
     document.addEventListener("flowlanguagechange", () => { if (active) queueRender(); updateStatus(); });
+    window.addEventListener("resize", () => { if (active) queueRender(true); });
     document.addEventListener("visibilitychange", () => { if (!document.hidden) refresh(); });
+    if (historyUrl) fetch(historyUrl).then(response => response.ok ? response.json() : null).then(data => {
+      if (data?.schema === "flow-issue-history-v1" && Array.isArray(data.records)) {
+        issueHistory = data;
+        if (window.FlowDetails.selected() === "effects") queueRender(true);
+      }
+    }).catch(() => {});
     updateStatus(); refresh();
   }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start);

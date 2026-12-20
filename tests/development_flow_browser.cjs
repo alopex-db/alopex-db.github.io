@@ -181,9 +181,17 @@ async function verify(browser, origin, viewport) {
     assert.match(await status.innerText(), /Total 1.*Product changes 0.*Legacy production route 0.*Unverified 1.*No verified process runs/);
     assert.deepEqual(await summary.locator("span").allTextContents(), ["Unverified 1"]);
     const cdp = await context.newCDPSession(page);
-    const { nodes } = await cdp.send("Accessibility.getFullAXTree");
-    const accessibleSlider = nodes.find(n => n.role.value === "slider" && n.name.value === "CI date (UTC)");
-    assert.equal(accessibleSlider.description.value, await status.innerText());
+    // Chromium can update its accessibility tree after the DOM input handler.
+    // Wait for the described-by text to reflect the selected date.
+    let accessibleSlider;
+    const expectedDescription = await status.innerText();
+    for (let attempt = 0; attempt < 50; attempt++) {
+      const { nodes } = await cdp.send("Accessibility.getFullAXTree");
+      accessibleSlider = nodes.find(n => n.role.value === "slider" && n.name.value === "CI date (UTC)");
+      if (accessibleSlider?.description?.value === expectedDescription) break;
+      await page.waitForTimeout(100);
+    }
+    assert.equal(accessibleSlider?.description?.value, expectedDescription);
     await cdp.detach();
     assert.ok(await next.isDisabled());
     await page.keyboard.press("Home");
