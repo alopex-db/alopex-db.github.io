@@ -1,3 +1,15 @@
+.md-typeset .effect-timeline,
+.md-typeset .effect-measure {
+  display: block;
+  width: 100%;
+  margin: 0;
+  text-align: left;
+  font-style: normal;
+}
+.effect-bar-row { margin: .45rem 0; }
+.effect-bar-row span { font-size: .75rem; }
+.effect-bar-row svg { height: 1rem; }
+
 .effect-page {
   display: grid;
   gap: 1rem;

@@ -249,21 +249,21 @@
       return block;
     }
     const max = Math.max(...values, 1e-9);
-    const chart = svg("svg", { viewBox: "0 0 320 56", role: "img",
-      "aria-label": label + ": " + values.map(v => fmt(v, unit)).join(" → ") });
     values.forEach((v, i) => {
-      const y = 4 + i * 28;
-      chart.append(svg("rect", { x: 0, y, width: 320, height: 18, rx: 3, class: "effect-track" }),
-        svg("rect", { x: 0, y, width: 320 * v / max, height: 18, rx: 3,
+      const row = el("div", undefined, "effect-bar-row");
+      const name = i ? tr("After", "後") : tr("Before", "前");
+      row.append(el("span", name + " · " + fmt(v, unit) + " · n=" + counts[i]));
+      const chart = svg("svg", { viewBox: "0 0 320 18", role: "img",
+        "aria-label": name + " · " + fmt(v, unit) });
+      chart.append(svg("rect", { x: 0, y: 0, width: 320, height: 18, rx: 3, class: "effect-track" }),
+        svg("rect", { x: 0, y: 0, width: 320 * v / max, height: 18, rx: 3,
           class: i ? "effect-after" : "effect-before" }));
+      row.append(chart); block.append(row);
     });
-    const labels = el("div", undefined, "effect-values");
-    [tr("Before", "前"), tr("After", "後")].forEach((name, i) =>
-      labels.append(el("span", name + " · " + fmt(values[i], unit) + " · n=" + counts[i])));
     const delta = values[0] - values[1];
     const change = kind === "failure" || kind === "routing" ? signed(delta, "pp") :
       values[0] > 0 ? signed(100 * delta / values[0], "%") : "—";
-    block.append(chart, labels, el("strong", change, "effect-delta"),
+    block.append(el("strong", tr("Reduction", "減少幅") + " · " + change, "effect-delta"),
       el("small", start + " – " + core.day(first, -1) + " / " + core.day(last, 1) + " – " + end + " UTC"));
     return block;
   }
