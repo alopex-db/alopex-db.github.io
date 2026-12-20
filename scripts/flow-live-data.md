@@ -132,6 +132,35 @@ share a marker. Markers open issue context and a comparison when sufficient
 observations exist. Comparisons do not establish causality. Product release work
 and process interventions remain separate.
 
+## Issue chart history
+
+The live collectors observe recent runs independently. To reconstruct older
+issue-chart observations from GitHub Actions, run the backfill from the site
+repository with an authenticated `gh` or `GITHUB_TOKEN` with repository read
+access.
+
+```sh
+python scripts/flow_issue_backfill.py --since 2026-06-01 --until 2026-12-20 --state /tmp/alopex-issue-state.json
+```
+
+Repeat with the same state file to continue after the request or run budget is
+reached. Use `--budget` and `--max-runs` to adjust each invocation. Use
+`--kind` to select PR, push, release push or release-dispatch inventory.
+Use `--performance-only` with a new checkpoint to refresh public performance
+records. Add `--include-issues` to refresh labeled issues and their merge flags.
+The state
+file is local and may contain branch and PR metadata. Never commit it. The
+public JSON at `docs/assets/data/flow-issue-history.json` contains only
+allowlisted run identifiers, source SHAs, timestamps and verified measurements.
+Commit that file with the site changes to publish it. The chart merges archived
+and live observations by run ID. Missing or expired evidence remains absent.
+The performance charts use the independent advisory-public-records archive.
+
+The backfill is a snapshot. Start a new checkpoint to discover a newer date
+range or retry previously unavailable evidence. Existing public records are
+retained when extending the archive. Review the printed coverage counts and
+inventory limits before interpreting the result.
+
 ## Operations
 
 Run "Collect development dashboard data" with a stream name to refresh it.

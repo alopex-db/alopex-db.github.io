@@ -19,6 +19,9 @@ on:
       - scripts/flow-intervention-targets.json
       - scripts/flow-issue-measures.json
       - scripts/flow_issue_evidence.py
+      - scripts/flow_issue_backfill.py
+      - tests/test_flow_issue_backfill.py
+      - docs/assets/data/flow-issue-history.json
       - scripts/preview_issue_data.py
       - scripts/preview_flow.py
       - tests/test_flow_issue_evidence.py

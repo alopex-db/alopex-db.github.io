@@ -380,39 +380,62 @@
   }
 
   // Each point represents an observed run or a daily aggregate of eligible runs.
-  function issueSeries(kind, context, streams) {
+  function issueSeries(kind, context, streams, history = null) {
     const evidence = streams.interventions?.data?.issue_evidence || {};
     const points = [];
     const add = (date, value, href, n = 1) => {
       if (date && Number.isFinite(value)) points.push({ date, value, href, n });
     };
     const runUrl = id => "https://github.com/alopex-db/alopex/actions/runs/" + Number(id);
+    const archive = history?.schema === "flow-issue-history-v1" && Array.isArray(history.records)
+      ? history.records.filter(r => r.method === "github-actions-v1" && Number.isSafeInteger(r.run)
+        && Number.isSafeInteger(r.attempt) && Number.isFinite(Date.parse(r.date))) : [];
     if (kind === "scan" || kind === "read-write") {
-      const rows = evidence.performance?.records || [];
+      const rows = new Map();
+      for (const r of history?.schema === "flow-issue-history-v1" ? history.performance || [] : []) {
+        if (/^[0-9]+-[0-9]+$/.test(r.run) && Number.isFinite(Date.parse(r.date))) rows.set(r.run, r);
+      }
+      for (const r of evidence.performance?.records || []) rows.set(r.run, r);
       const keys = kind === "scan" ? ["scan_overhead_ms"] : ["read_overhead_pct", "write_overhead_pct"];
-      return keys.map(key => ({ name: key, points: rows.filter(r => Number.isFinite(r.metrics?.[key]))
-        .map(r => ({ date: r.date, value: r.metrics[key], href: runUrl(r.run.split("-")[0]), n: 1 })) }));
+      return keys.map(key => ({ name: key, points: [...rows.values()].filter(r => Number.isFinite(r.metrics?.[key]))
+        .map(r => ({ date: r.date, value: r.metrics[key], href: runUrl(r.run.split("-")[0]), n: 1 }))
+        .sort((a, b) => a.date.localeCompare(b.date)) }));
     }
-    if (kind === "release-gates") {
-      Object.values(evidence.release?.runs || {}).filter(r => r.verified && valid(r.direct_gates))
-        .forEach(r => add(r.date, r.direct_gates, runUrl(r.id)));
-    } else if (kind === "qualification" || kind === "release-source") {
-      const rows = evidence[kind === "qualification" ? "qualification" : "release"]?.runs || {};
-      Object.values(rows).filter(r => r.verified && r.required > 0)
-        .forEach(r => add(r.date, 100 * r.success / r.required, runUrl(r.id)));
-    } else if (kind === "product-jobs") {
-      Object.values(context?.runs || {}).filter(r => r.event === "pull_request" && r.scope === "product"
-        && r.status === "completed").forEach(r => {
-        const v = r.facts?.job_minutes;
-        if (valid(v)) add(r.created, v, runUrl(r.id));
-      });
-    } else if (kind === "route-heavy" || kind === "route-required") {
-      const rows = Object.values(streams.routing?.data?.runs || {}).filter(r =>
-        r.created && ["process", "heavy"].includes(routeCategory(r)));
-      const days = routingDays(rows, rows.map(r => r.created.slice(0, 10)).sort()[0] || "9999-01-01",
-        rows.map(r => r.created.slice(0, 10)).sort().at(-1) || "0000-01-01");
-      days.filter(d => d.n).forEach(d => add(d.date, 100 * (kind === "route-heavy" ? d.heavy : d.n - d.missing) / d.n,
-        null, d.n));
+    if (kind === "route-heavy" || kind === "route-required") {
+      const runs = new Map();
+      archive.filter(r => r.kind === "route" && typeof r.heavy === "boolean" && typeof r.required === "boolean")
+        .sort((a, b) => a.attempt - b.attempt)
+        .forEach(r => runs.set(r.run, { date: r.date, heavy: r.heavy, required: r.required }));
+      Object.values(streams.routing?.data?.runs || {}).filter(r =>
+        r.created && ["process", "heavy"].includes(routeCategory(r))).forEach(r =>
+        runs.set(r.id, { date: r.created, heavy: routeCategory(r) === "heavy", required: !r.missing_required.length }));
+      const days = new Map();
+      for (const r of runs.values()) {
+        const date = r.date.slice(0, 10);
+        const d = days.get(date) || { n: 0, heavy: 0, required: 0 };
+        d.n++; d.heavy += Number(r.heavy); d.required += Number(r.required);
+        days.set(date, d);
+      }
+      for (const [date, d] of days) add(date, 100 * (kind === "route-heavy" ? d.heavy : d.required) / d.n, null, d.n);
+    } else {
+      const runs = new Map();
+      archive.filter(r => r.kind === kind && Number.isFinite(r.value)).sort((a, b) => a.attempt - b.attempt)
+        .forEach(r => runs.set(r.run, { date: r.date, value: r.value }));
+      const record = (id, date, value) => { if (Number.isFinite(value)) runs.set(id, { date, value }); };
+      if (kind === "release-gates") {
+        Object.values(evidence.release?.runs || {}).filter(r => r.verified && valid(r.direct_gates))
+          .forEach(r => record(r.id, r.date, r.direct_gates));
+      } else if (kind === "qualification" || kind === "release-source") {
+        const rows = evidence[kind === "qualification" ? "qualification" : "release"]?.runs || {};
+        Object.values(rows).filter(r => r.verified && r.required > 0)
+          .forEach(r => record(r.id, r.date, 100 * r.success / r.required));
+      } else if (kind === "product-jobs") {
+        Object.values(context?.runs || {}).filter(r => r.event === "pull_request" && r.scope === "product"
+          && r.status === "completed").forEach(r => {
+          if (valid(r.facts?.job_minutes)) record(r.id, r.created, r.facts.job_minutes);
+        });
+      }
+      for (const [id, r] of runs) add(r.date, r.value, runUrl(id));
     }
     return [{ name: "", points: points.sort((a, b) => a.date.localeCompare(b.date)) }];
   }

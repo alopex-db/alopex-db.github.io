@@ -2,6 +2,8 @@
 (function () {
   "use strict";
   const core = window.FlowLiveCore;
+  const historyUrl = document.currentScript?.src ? new URL("../data/flow-issue-history.json", document.currentScript.src).href : null;
+  let issueHistory = null;
   const ns = "http://www.w3.org/2000/svg";
   const repo = "https://github.com/alopex-db/alopex";
   const source = "https://raw.githubusercontent.com/alopex-db/alopex-db.github.io/development-flow-data/live/v2/";
@@ -191,7 +193,7 @@
   function issueChart(spec, changes, sharedDates, range, compress) {
     const figure = el("figure", undefined, "effect-measure issue-chart");
     figure.append(el("figcaption", spec.label + " · " + spec.unit));
-    const series = core.issueSeries(spec.kind, context, streams);
+    const series = core.issueSeries(spec.kind, context, streams, issueHistory);
     const inRange = date => {
       const t = Date.parse(date);
       return Number.isFinite(t) && (!range || (t >= range.start && t <= range.end));
@@ -350,9 +352,12 @@
     const selected = new URL(location.href).searchParams.get("issue");
     if (selected) root.append(detail("effects", {}, tr("All issues", "すべての Issue")));
     const groups = new Map();
+    (issueHistory?.issues || []).forEach(issue => groups.set(issue.number, { issue, changes: [] }));
     (streams.interventions?.data?.tracked_issues || []).forEach(issue =>
       groups.set(issue.number, { issue, changes: [] }));
-    events().forEach(event => (event.issues || []).forEach(issue => {
+    const issueChanges = new Map((issueHistory?.changes || []).map(event => [event.number, event]));
+    events().forEach(event => issueChanges.set(event.number, event));
+    [...issueChanges.values()].forEach(event => (event.issues || []).forEach(issue => {
       if (Array.isArray(streams.interventions?.data?.tracked_issues) && !groups.has(issue.number)) return;
       if (!groups.has(issue.number)) groups.set(issue.number, { issue, changes: [] });
       groups.get(issue.number).issue = { ...groups.get(issue.number).issue, ...issue };
@@ -372,7 +377,7 @@
       if (plan) {
         measures.append(el("p", plan.goal, "issue-goal"));
         const charts = el("div", undefined, "issue-charts");
-        const dates = plan.charts.flatMap(spec => core.issueSeries(spec.kind, context, streams)
+        const dates = plan.charts.flatMap(spec => core.issueSeries(spec.kind, context, streams, issueHistory)
           .flatMap(s => s.points.map(p => Date.parse(p.date)))).filter(Number.isFinite);
         const times = dates.concat(changes.map(e => Date.parse(e.merged))).filter(Number.isFinite);
         if (!issueViews.has(issue.number)) issueViews.set(issue.number, { preset: "all", mode: "compressed", customOpen: false });
@@ -1386,7 +1391,9 @@
       "data-overview-version", "data-overview-label", "data-overview-dimension", "data-overview-value"]
       .find(name => focused.hasAttribute(name));
     const sliceValue = sliceFocus ? focused.getAttribute(sliceFocus) : null;
-    if ((!Object.keys(streams).length && window.FlowDetails.selected() !== "sources") || !window.FlowSlices || !templates) return;
+    const selectedView = window.FlowDetails.selected();
+    if ((!Object.keys(streams).length && selectedView !== "sources" && !(selectedView === "effects" && issueHistory?.issues?.length))
+        || !window.FlowSlices || !templates) return;
     if (dialog?.open) { redrawTimer = setTimeout(render, 1000); return; }
     const oldRoot = body.querySelector(".flow-slices"), state = oldRoot ? window.FlowSlices.state(oldRoot) : null;
     const open = new Set(Array.from(body.querySelectorAll("details[open][data-live-key]")).map(d => d.dataset.liveKey));
@@ -1541,6 +1548,12 @@
     document.addEventListener("flowlanguagechange", () => { if (active) queueRender(); updateStatus(); });
     window.addEventListener("resize", () => { if (active) queueRender(true); });
     document.addEventListener("visibilitychange", () => { if (!document.hidden) refresh(); });
+    if (historyUrl) fetch(historyUrl).then(response => response.ok ? response.json() : null).then(data => {
+      if (data?.schema === "flow-issue-history-v1" && Array.isArray(data.records)) {
+        issueHistory = data;
+        queueRender(true);
+      }
+    }).catch(() => {});
     updateStatus(); refresh();
   }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start);

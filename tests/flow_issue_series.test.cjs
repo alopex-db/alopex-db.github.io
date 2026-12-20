@@ -2,6 +2,39 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const core = require("../docs/assets/javascripts/flow-live-core.js");
 
+test("historical observations merge with live runs without counting twice", () => {
+  const history = { schema: "flow-issue-history-v1", records: [
+    { kind: "product-jobs", run: 1, attempt: 1, date: "2026-01-01", value: 10, method: "github-actions-v1" },
+    { kind: "product-jobs", run: 1, attempt: 2, date: "2026-01-01", value: 15, method: "github-actions-v1" },
+    { kind: "product-jobs", run: 2, attempt: 1, date: "2026-01-02", value: 20, method: "github-actions-v1" },
+    { kind: "product-jobs", run: 3, attempt: 1, date: "2026-01-03", value: 30, method: "unknown" }
+  ] };
+  const context = { runs: { a: { id: 1, event: "pull_request", scope: "product", status: "completed",
+    created: "2026-01-01", facts: { job_minutes: 16 } } } };
+  assert.deepEqual(core.issueSeries("product-jobs", context, {}, history)[0].points.map(p => p.value), [16, 20]);
+});
+
+test("public performance history remains visible when live evidence is unavailable", () => {
+  const history = { schema: "flow-issue-history-v1", performance: [
+    { run: "42-1", date: "2026-01-01", metrics: { scan_overhead_ms: 2 } }
+  ] };
+  const live = { interventions: { data: { issue_evidence: { performance: { records: [
+    { run: "42-1", date: "2026-01-01", metrics: { scan_overhead_ms: 3 } }
+  ] } } } } };
+  assert.deepEqual(core.issueSeries("scan", {}, {}, history)[0].points.map(p => p.value), [2]);
+  assert.deepEqual(core.issueSeries("scan", {}, live, history)[0].points.map(p => p.value), [3]);
+});
+
+test("historical routing rates use unique runs per day", () => {
+  const history = { schema: "flow-issue-history-v1", records: [
+    { kind: "route", run: 1, attempt: 1, date: "2026-01-01", heavy: true, required: false, method: "github-actions-v1" },
+    { kind: "route", run: 2, attempt: 1, date: "2026-01-01", heavy: false, required: true, method: "github-actions-v1" }
+  ] };
+  const points = core.issueSeries("route-heavy", {}, {}, history)[0].points;
+  assert.equal(points[0].value, 50);
+  assert.equal(points[0].n, 2);
+});
+
 test("issue time ranges use inclusive UTC dates and reject invalid custom dates", () => {
   const times = [Date.parse("2026-12-20T13:00:00Z")];
   const week = core.issueRange(times, { preset: "7" });
