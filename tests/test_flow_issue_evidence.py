@@ -25,6 +25,18 @@ class IssueEvidenceTests(unittest.TestCase):
         fetch = lambda path: {"content": base64.b64encode(source).decode()}
         self.assertEqual(evidence.required_jobs(fetch, "a" * 40), {"A", "B"})
 
+    def test_candidate_uses_source_bound_ci_success(self):
+        sha = "a" * 40
+        run = {"id": 1, "head_sha": sha, "head_branch": "integration/v1-candidate",
+               "status": "completed", "run_attempt": 1, "created_at": "2026-12-01"}
+        def inventory(fetch, path, key, **kwargs):
+            if key == "workflow_runs":
+                return [run], True
+            return [{"name": "CI Success", "head_sha": sha, "conclusion": "success"}], True
+        result = evidence.workflow_evidence(None, "ci.yml", __import__("datetime").datetime.now(), {}, inventory, "qualification")
+        self.assertEqual(result["runs"]["1"]["measure"], "ci-success")
+        self.assertEqual(result["runs"]["1"]["success"], 1)
+
     def test_direct_gate_count_excludes_contract_checks(self):
         source = """
       - run: bash scripts/release/v07_gate.sh --workflow-contract-only

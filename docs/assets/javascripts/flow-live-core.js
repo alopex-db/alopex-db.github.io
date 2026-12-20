@@ -419,7 +419,7 @@
       for (const [date, d] of days) add(date, 100 * (kind === "route-heavy" ? d.heavy : d.required) / d.n, null, d.n);
     } else {
       const runs = new Map();
-      archive.filter(r => r.kind === kind && Number.isFinite(r.value)).sort((a, b) => a.attempt - b.attempt)
+      archive.filter(r => r.kind === kind && kind !== "qualification" && Number.isFinite(r.value)).sort((a, b) => a.attempt - b.attempt)
         .forEach(r => runs.set(r.run, { date: r.date, value: r.value }));
       const record = (id, date, value) => { if (Number.isFinite(value)) runs.set(id, { date, value }); };
       if (kind === "release-gates") {
@@ -427,7 +427,7 @@
           .forEach(r => record(r.id, r.date, r.direct_gates));
       } else if (kind === "qualification" || kind === "release-source") {
         const rows = evidence[kind === "qualification" ? "qualification" : "release"]?.runs || {};
-        Object.values(rows).filter(r => r.verified && r.required > 0)
+        Object.values(rows).filter(r => r.verified && r.required > 0 && (kind !== "qualification" || r.measure === "ci-success"))
           .forEach(r => record(r.id, r.date, 100 * r.success / r.required));
       } else if (kind === "product-jobs") {
         Object.values(context?.runs || {}).filter(r => r.event === "pull_request" && r.scope === "product"
