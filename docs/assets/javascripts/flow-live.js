@@ -186,6 +186,7 @@
       groups.set(issue.number, { issue, changes: [] }));
 
     events().forEach(event => (event.issues || []).forEach(issue => {
+      if (Array.isArray(streams.interventions?.data?.tracked_issues) && !groups.has(issue.number)) return;
       if (!groups.has(issue.number)) groups.set(issue.number, { issue, changes: [] });
       if (issue.summary) groups.get(issue.number).issue = issue;
       groups.get(issue.number).changes.push(event);

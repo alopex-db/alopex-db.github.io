@@ -286,12 +286,17 @@ def collect_interventions(fetch, old, now):
                 body = next((p for p in paragraphs if p.strip() and not p.lstrip().startswith(("#", "<", "```"))), "")
                 summary = " ".join(body.replace("#", "").split())[:240]
                 refs.append({"number": number, "title": (issue.get("title") or "")[:160], "summary": summary,
+                             "development_process": any(x.get("name") == "development-process" for x in issue.get("labels", [])),
                              "url": f"https://github.com/alopex-db/alopex/issues/{number}"})
             except ERRORS:
                 refs.append({"number": number, "title": None,
                              "url": f"https://github.com/alopex-db/alopex/issues/{number}"})
         item["issues"] = refs
         matched = [n for n in event.get("references", []) if str(n) in targets]
+        labeled = [r["number"] for r in refs if r.get("development_process")]
+        declared = [t for t in item.get("declared_targets") or []
+                    if t in ("merge", "effort", "wait", "failure", "routing")]
+        issue_targets = {str(n): targets[str(n)] for n in matched}
         confirmed = {t for n in matched for t in targets[str(n)]
                      if t in ("merge", "effort", "wait", "failure", "routing")}
         confirmed.update(t for t in item.get("declared_targets") or []
@@ -299,17 +304,25 @@ def collect_interventions(fetch, old, now):
         item["targets"] = sorted(confirmed or set(item.get("suggested_targets") or []))
         item["target_basis"] = "declared" if confirmed else "candidate"
         item["target_issues"] = matched
-        item["issue_targets"] = {str(n): targets[str(n)] for n in matched}
+        if len(labeled) == 1 and declared and str(labeled[0]) not in issue_targets:
+            issue_targets[str(labeled[0])] = declared
+            item["target_issues"] = sorted(set(matched + labeled))
+        item["issue_targets"] = issue_targets
         output.append(item)
     tracked = []
-    for number in targets:
-        try:
-            issue = fetch(f"issues/{number}")
+    for page in range(1, 11):
+        rows = fetch(f"issues?state=all&labels=development-process&per_page=100&page={page}")
+        if not isinstance(rows, list):
+            raise ValueError("Development process issue inventory unavailable")
+        for issue in rows:
             if "pull_request" not in issue:
-                tracked.append({"number": int(number), "title": (issue.get("title") or "")[:160],
+                number = issue["number"]
+                tracked.append({"number": number, "title": (issue.get("title") or "")[:160],
                                 "url": f"https://github.com/alopex-db/alopex/issues/{number}"})
-        except ERRORS:
-            tracked.append({"number": int(number), "title": None})
+        if len(rows) < 100:
+            break
+    else:
+        raise ValueError("Development process issue inventory exceeds collection limit")
     return {"events": output, "tracked_issues": tracked, "through": stamp(now)}
 
 
