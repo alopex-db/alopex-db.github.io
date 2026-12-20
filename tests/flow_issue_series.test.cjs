@@ -47,6 +47,20 @@ test("issue time ranges use inclusive UTC dates and reject invalid custom dates"
   assert.equal(core.issueRange(times, { preset: "all" }), null);
 });
 
+test("comparison uses bounded windows, sample counts and weighted goals", () => {
+  const changes = [{ merged: "2026-12-10T00:00:00Z" }];
+  const points = [1, 2, 3, 4, 5, 6].map((v, i) => ({
+    date: "2026-12-" + String(7 + i).padStart(2, "0"), value: i < 3 ? 100 : 0, n: i < 3 ? 1 : 2
+  }));
+  const c = core.issueComparison(points, changes, "qualification", "100%");
+  assert.equal(c.before, 100);
+  assert.equal(c.after, 0);
+  assert.equal(c.change, -100);
+  assert.equal(c.achieved, false);
+  assert.equal(c.improved, false);
+  assert.equal(core.issueComparison(points.slice(0, 2), changes, "qualification", "100%").sufficient, false);
+});
+
 test("linear time mode preserves elapsed time", () => {
   const times = ["2026-08-01", "2026-12-01", "2026-12-02"].map(Date.parse);
   const scale = core.issueTimeScale(times, 0, 100, false);

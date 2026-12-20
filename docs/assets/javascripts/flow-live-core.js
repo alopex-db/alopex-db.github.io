@@ -439,5 +439,29 @@
     }
     return [{ name: "", points: points.sort((a, b) => a.date.localeCompare(b.date)) }];
   }
-  return { issueRange, issueValueScale, issueTimeScale, issueFlags, issueSeries, restoreEvidence, finalFailureBucket, failureBreakdown, definitions, filename, legacyEnvelope, routingDays, versionReason, outcomeCounts, artifactBytes, failureGroups, routeCategory, day, valid, median, p90, envelope, join, windowValue, series, ciTarget, effortMix, interventionGroups };
+  function issueComparison(points, changes, kind, target) {
+    const times = changes.map(c => Date.parse(c.merged)).filter(Number.isFinite);
+    if (!times.length) return null;
+    const boundary = Math.min(...times), span = 7 * 86400000;
+    const validPoints = points.filter(p => Number.isFinite(p.value) && Number.isFinite(Date.parse(p.date)));
+    const before = validPoints.filter(p => Date.parse(p.date) >= boundary - span && Date.parse(p.date) < boundary);
+    const after = validPoints.filter(p => Date.parse(p.date) >= boundary && Date.parse(p.date) < boundary + span);
+    const rate = ["qualification", "release-source", "route-heavy", "route-required"].includes(kind);
+    const aggregate = rows => {
+      if (!rows.length) return null;
+      if (!rate) return median(rows.map(p => p.value));
+      const n = rows.reduce((sum, p) => sum + (p.n || 1), 0);
+      return rows.reduce((sum, p) => sum + p.value * (p.n || 1), 0) / n;
+    };
+    const low = !["qualification", "release-source", "route-required"].includes(kind);
+    const goal = typeof target === "string" && /^\d+(?:\.\d+)?(?:%| 件)$/.test(target) ? parseFloat(target) : null;
+    const a = aggregate(before), b = aggregate(after);
+    const sufficient = before.length >= 3 && after.length >= 3;
+    return { boundary, start: boundary - span, end: boundary + span, before: a, after: b,
+      nBefore: before.length, nAfter: after.length, sufficient, goal,
+      rate, low, change: sufficient ? (rate ? b - a : a !== 0 ? 100 * (b - a) / Math.abs(a) : null) : null,
+      improved: sufficient && a !== b ? (low ? b < a : b > a) : null,
+      achieved: sufficient && goal !== null ? (low ? b <= goal : b >= goal) : null };
+  }
+  return { issueComparison, issueRange, issueValueScale, issueTimeScale, issueFlags, issueSeries, restoreEvidence, finalFailureBucket, failureBreakdown, definitions, filename, legacyEnvelope, routingDays, versionReason, outcomeCounts, artifactBytes, failureGroups, routeCategory, day, valid, median, p90, envelope, join, windowValue, series, ciTarget, effortMix, interventionGroups };
 });
