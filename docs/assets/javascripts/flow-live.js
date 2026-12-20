@@ -1551,7 +1551,7 @@
     if (historyUrl) fetch(historyUrl).then(response => response.ok ? response.json() : null).then(data => {
       if (data?.schema === "flow-issue-history-v1" && Array.isArray(data.records)) {
         issueHistory = data;
-        queueRender(true);
+        if (window.FlowDetails.selected() === "effects") queueRender(true);
       }
     }).catch(() => {});
     updateStatus(); refresh();
