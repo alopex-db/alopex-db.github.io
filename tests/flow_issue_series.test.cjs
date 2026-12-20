@@ -103,7 +103,7 @@ test("issue measurements keep missing evidence out of the series", () => {
 
 test("qualification and performance only use published evidence", () => {
   const streams = { interventions: { data: { issue_evidence: {
-    qualification: { runs: { a: { id: 1, verified: true, date: "2026-12-01", success: 12, required: 13 },
+    qualification: { runs: { a: { id: 1, verified: true, measure: "ci-success", date: "2026-12-01", success: 1, required: 1 },
       b: { id: 2, verified: false } } },
     performance: { records: [{ date: "2026-12-01", run: "3-1", metrics: { scan_overhead_ms: -0.01 } }] }
   } } } };

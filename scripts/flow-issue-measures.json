@@ -48,12 +48,12 @@
         },
         {
           "kind": "qualification",
-          "label": "候補統合の必須 job 成功率",
+          "label": "候補統合 CI Success 成功率",
           "unit": "%",
           "target": "100%"
         }
       ],
-      "source": "ci.yml の run と同一 SHA の jobs、scripts/ci/check_qualification.py の REQUIRED。PR と候補統合を別系列にする。"
+      "source": "候補統合の同一 SHA の CI Success 判定。実行範囲に応じた必須ジョブの結果を集約する。成功・失敗を記録し、未完了や未検証は除外する。"
     },
     "1014": {
       "goal": "実際の push diff が工程専用なら focused checks のみを実行し、製品・混在・不明は製品経路に送る。",

@@ -107,20 +107,21 @@ def workflow_evidence(fetch, workflow, now, previous, inventory, kind):
         key = str(rid)
         old = previous.get(key, {})
         if (old.get("sha") == sha and old.get("attempt") == attempt and old.get("verified")
-                and (kind != "release" or "direct_gates" in old)):
+                and (kind != "release" or "direct_gates" in old)
+                and (kind != "qualification" or old.get("measure") == "ci-success")):
             result[key] = old
             continue
         row = {"sha": sha, "id": rid, "attempt": attempt, "date": run.get("created_at"),
                "verified": False, "conclusion": run.get("conclusion")}
         if run.get("status") == "completed":
             try:
-                required = required_jobs(fetch, sha) if kind == "qualification" else None
                 jobs, full = inventory(fetch, f"actions/runs/{rid}/attempts/{attempt}/jobs", "jobs", limit=5)
                 if full and jobs and all(j.get("head_sha") == sha for j in jobs):
                     if kind == "qualification":
-                        counts = qualification(required, jobs, sha)
-                        if counts:
-                            row.update(success=counts[0], required=counts[1], verified=True)
+                        gates = [j for j in jobs if j.get("name") == "CI Success"]
+                        if len(gates) == 1 and gates[0].get("conclusion") in ("success", "failure"):
+                            row.update(success=int(gates[0]["conclusion"] == "success"), required=1,
+                                       verified=True, measure="ci-success")
                     else:
                         matches = [j for j in jobs if j.get("name") == "Approved source evidence"]
                         if len(matches) == 1:
