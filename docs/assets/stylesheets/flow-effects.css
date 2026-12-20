@@ -9,6 +9,7 @@
 .md-typeset .issue-chart { display: block; width: 100%; max-width: none; min-width: 0; margin: 0; font-style: normal; }
 .md-typeset .issue-chart figcaption { max-width: none; font-size: 1rem; font-style: normal; text-align: left; }
 .issue-chart svg { display: block; width: 100%; overflow: visible; }
+.issue-scale-note { font-size: .75rem; font-weight: 400; color: var(--md-default-fg-color--light); }
 .issue-grid { stroke: var(--md-default-fg-color--lightest); stroke-width: 1; }
 .issue-tick { fill: var(--md-default-fg-color--light); font-size: 14px; }
 .issue-break { fill: var(--md-default-fg-color); font-size: 12px; font-weight: 700; }

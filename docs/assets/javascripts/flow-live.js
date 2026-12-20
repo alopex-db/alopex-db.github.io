@@ -210,6 +210,8 @@
     const values = points.map(p => p.value);
     const valueScale = core.issueValueScale(values, target, spec.kind === "product-jobs");
     const { low, high, transform } = valueScale;
+    if (valueScale.base) figure.firstElementChild.append(el("small",
+      " · log(1 + y / " + new Intl.NumberFormat(document.documentElement.lang || "en").format(valueScale.base) + ")", "issue-scale-note"));
     const x = d => scale.position(Date.parse(d));
     const y = v => bottom - (bottom - top) * (transform(v) - transform(low)) / (transform(high) - transform(low));
     const number = v => new Intl.NumberFormat(document.documentElement.lang || "en",
@@ -268,7 +270,6 @@
     });
     if (flags.length) legend.append(el("span", tr("⚑ PR merge", "⚑ PR マージ"), "issue-legend-flag"));
     if (scale.breaks.length) legend.append(el("span", tr("// Long gaps compressed", "// 長い空白期間を圧縮")));
-    if (valueScale.base) legend.append(el("span", "log(1 + y / " + number(valueScale.base) + ") · " + tr("Vertical scale", "縦軸目盛")));
     if (target !== null && points.length) legend.append(el("span", tr("Dashed goal", "破線はゴール") + " " + spec.target));
     figure.append(legend);
     return figure;
