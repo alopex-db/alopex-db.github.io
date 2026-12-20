@@ -55,11 +55,23 @@ estimate from job eligibility to first step start.
 Cancelled and unknown waits are retained separately. CI failure rates exclude
 cancellations from the denominator and show the outcome distribution alongside it.
 
-PR merge time includes draft time. Version and issue-label views use current
-attribution and preserve explicit tracker and closing relationships. Timeline
-events are collected separately for historical inspection. Ready-to-review and
-ready-to-merge intervals require explicit ready events. Release gates and review
-requests are independent of process outcomes.
+PR merge time includes draft time, so the creation-to-merge card is labelled
+total residence and is only a reference for process speed. Version and
+issue-label views use current attribution and preserve explicit tracker and
+closing relationships. Timeline events are collected separately for historical
+inspection. Ready-to-review and ready-to-merge intervals require explicit ready
+events. Release gates and review requests are independent of process outcomes.
+
+Process speed is read from ready onwards over the last 28 days: pickup (ready
+to first review), review (first review to approval), merge (approval to merge)
+and their total, each as median and P90 with its sample size, withheld below
+five samples. The lifecycle collection also records each PR's changed lines
+and files from the detail response it already fetches, and ready-to-merge is
+stratified by size band (XS <10, S 10-99, M 100-399, L 400-999, XL 1000+
+lines) next to the band's share of merged PRs, so a change in the size mix is
+not read as a change in efficiency. Per-PR points keep slow cases visible.
+Cached lifecycle entries without a size are collected again within the usual
+per-run budget, so historical sizes backfill gradually.
 
 The product PR CI target uses the latest 20 classified product runs. Unknown scope,
 incomplete inventory, retries or missing successful durations prevent verification.

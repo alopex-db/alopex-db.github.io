@@ -266,7 +266,7 @@ def collect(fetch, previous=None, now=None, job_budget=400, known_runs=()):
             "merge_sha": pr.get("merge_commit_sha") if pr.get("merged_at") else None,
             "requested": (bool(pr.get("requested_reviewers") or pr.get("requested_teams"))
                           if "requested_reviewers" in pr or "requested_teams" in pr else None),
-            "pr_labels": labels(pr), **attr}
+            **attr}
         if pr.get("state") == "open":
             result["prs"][str(n)]["review"] = review_state(pr, fetch)
     by_sha = {}
