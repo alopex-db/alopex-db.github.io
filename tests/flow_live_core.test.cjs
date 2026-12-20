@@ -78,6 +78,39 @@ test("validates envelopes and UTC boundaries", () => {
   assert.equal(core.envelope({ schema: "flow-live-v2", stream: "ci", definition: "old", status: "ok", data: {} }, "ci"), false);
   assert.equal(core.envelope({ schema: "flow-live-v2", stream: "prs", definition: core.definitions.prs, status: "ok", data: {} }, "ci"), false);
   assert.equal(core.filename("ci"), "ci-1.json");
+  assert.equal(core.filename("tokens"), "tokens-1.json");
+});
+
+test("parses token snapshots and keeps the 30-day issue window distinct", () => {
+  const snapshot = { schema: "flow-live-v2", stream: "tokens", definition: "1", status: "complete",
+    attempted_at: "2026-12-21T00:00:00Z", last_complete_success_at: "2026-12-21T00:00:00Z", data: {
+      scope: "alopexDB", generated_at: "2026-12-21T00:00:00Z",
+      coverage: { turns: 12, measured_turns: 10, total_work: 1000, attributed_work: 800, unattributed_work: 200 },
+      daily: [{ date: "2026-12-20", work: 400, turns: 4, measured_turns: 4 }],
+      issues: [
+        { number: 7, title: "Recent", state: "open", work: 500, estimated_work: 50, landed_work: 300,
+          unlanded_work: 250, turns: 5, prs: 2, commits: 3, tiers: { confirmed: 300, allocated: 200, estimated: 50 },
+          daily: [{ date: "2026-12-20", work: 200, turns: 2 }] },
+        { number: 8, title: "Old", state: "closed", work: 700, estimated_work: 0, landed_work: 700,
+          unlanded_work: 0, turns: 7, prs: 1, commits: 1, tiers: { confirmed: 700, allocated: 0, estimated: 0 },
+          daily: [{ date: "2026-10-01", work: 700, turns: 7 }] }
+      ],
+      commits: [
+        { sha: "a".repeat(40), subject: "Recent commit", pr: 11, issues: [7], work: 300, turns: 2,
+          tier: "confirmed", source: "hook", committed_at: "2026-12-20T02:00:00Z" },
+        { sha: "not-a-sha", subject: "Rejected", pr: null, issues: [7], work: 1, turns: 1,
+          tier: "confirmed", source: "hook", committed_at: "2026-12-20T01:00:00Z" }
+      ], unattributed: { work: 200, turns: 2 }
+    } };
+  assert.equal(core.envelope(snapshot, "tokens"), true);
+  const data = core.tokenData(snapshot);
+  assert.equal(data.commits.length, 1, "malformed public rows are not rendered");
+  assert.deepEqual(core.tokenIssueRows(data, "30d", "2026-12-21").map(row => [row.number, row.display_work]), [[7, 200]]);
+  assert.deepEqual(core.tokenIssueRows(data, "all", "2026-12-21").map(row => row.number), [8, 7]);
+  assert.equal(core.tokenCommits(data, 7)[0].subject, "Recent commit");
+  assert.equal(core.tokenCommits(data, 8).length, 0);
+  assert.equal(core.tokenData({ ...snapshot, status: "failed" }), null);
+  assert.equal(core.envelope({ ...snapshot, status: "ok" }, "tokens"), false);
 });
 
 test("legacy routing is visible only as retained evidence and rejects old contracts", () => {
