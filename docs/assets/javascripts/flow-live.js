@@ -888,7 +888,8 @@
     };
     const units = {
       tokens: tr("tokens", "トークン"), requests: tr("requests", "リクエスト"),
-      messages: tr("messages", "メッセージ"), credits: tr("credits", "クレジット")
+      messages: tr("messages", "メッセージ"), credits: tr("credits", "クレジット"),
+      percent: "%"
     };
     const unknown = tr("Unknown", "不明");
     const number = value => value === null ? unknown : tokenAmount(value);
