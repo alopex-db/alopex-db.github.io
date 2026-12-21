@@ -50,6 +50,7 @@
   const tokenWindowUnits = ["tokens", "requests", "messages", "credits", "percent"];
   const tokenLimitEventKinds = ["usage_drop", "reset_shift", "window_change"];
   const tokenLimitEventCauses = ["early_reset", "extra_grant", "campaign"];
+  const tokenTransitionKinds = ["reassign", "handover", "reserve"];
   const tokenInstructionActions = ["implement", "coordinate", "advise", "handover", "pause", "resume"];
   const tokenEffectKeys = ["merge", "effort", "wait", "failure", "routing", "work_per_token"];
   const tokenTimestamp = value => typeof value === "string" && /^\d{4}-\d{2}-\d{2}T/.test(value) &&
@@ -101,12 +102,27 @@
     return rows.flatMap(row => {
       const at = tokenTimestamp(row?.observed_at);
       if (!at || !tokenLimitEventKinds.includes(row.kind)) return [];
-      return [{ at, provider, kind: row.kind, windowId: tokenWindowId(row.window_id),
+      return [{ at, provider, kind: row.kind, id: tokenWindowId(row.id), recovered: row.recovered === true,
+        windowId: tokenWindowId(row.window_id),
         windowKind: tokenWindowKinds.includes(row.window_kind) ? row.window_kind : null,
         unit: tokenWindowUnits.includes(row.unit) ? row.unit : null,
         shared: typeof row.shared === "boolean" ? row.shared : null,
         cause: tokenLimitEventCauses.includes(row.cause) ? row.cause : null,
         before: tokenLimitState(row.before), after: tokenLimitState(row.after) }];
+    }).sort((a, b) => b.at.localeCompare(a.at));
+  }
+  function tokenWorkTransitions(rows) {
+    if (!Array.isArray(rows)) return null;
+    return rows.flatMap(row => {
+      const at = tokenTimestamp(row?.at);
+      if (!at || !tokenTransitionKinds.includes(row.kind) || !tokenProviderKeys.includes(row.from_provider)) return [];
+      const to = row.kind === "reserve" ? null : row.to_provider;
+      if (row.kind !== "reserve" && (!tokenProviderKeys.includes(to) || to === row.from_provider)) return [];
+      const resumed = tokenTimestamp(row.resumed_at);
+      return [{ at, kind: row.kind, from: row.from_provider, to, resumedAt: to && resumed && resumed >= at ? resumed : null,
+        issue: issueNumber(row.issue) ? row.issue : null,
+        repo: tokenRepository(row.repo) && row.repo !== "." && row.repo !== ".." ? row.repo : null,
+        category: tokenCategoryKeys.includes(row.category) ? row.category : null, limitEventId: tokenWindowId(row.limit_event_id) }];
     }).sort((a, b) => b.at.localeCompare(a.at));
   }
   function tokenProviderData(entries) {
@@ -215,7 +231,7 @@
       daily: (Array.isArray(issue.daily) ? issue.daily : []).filter(row =>
         tokenDay(row) && (row.estimated_work == null || valid(row.estimated_work))) })), commits,
       categories, repositories, repository_unassigned: repositoryUnassigned, unattributed,
-      providers: tokenProviderData(data.providers), efficiencyEvents };
+      providers: tokenProviderData(data.providers), efficiencyEvents, workTransitions: tokenWorkTransitions(data.work_transitions) };
   }
   function tokenSplit(row) {
     const amounts = [row.issue_work, row.category_work, row.residual_work];

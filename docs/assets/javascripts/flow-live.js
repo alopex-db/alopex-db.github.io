@@ -820,33 +820,38 @@
     early_reset: () => tr("Early reset", "早期リセット"), extra_grant: () => tr("Additional grant", "追加付与"),
     campaign: () => tr("Provider campaign", "提供元のキャンペーン")
   };
+  const tokenTransitionKinds = {
+    reassign: () => tr("Reassigned", "振り替え"), handover: () => tr("Handed over", "引継ぎ"),
+    reserve: () => tr("Capacity reserved", "利用枠を温存")
+  };
   const tokenTime = iso => iso ? iso.slice(0, 16).replace("T", " ") + " UTC" : tokenUnavailable();
   const tokenOutputNumber = value => new Intl.NumberFormat(document.documentElement.lang, { maximumSignificantDigits: 3 }).format(value);
   const tokenOutputUnit = () => tr("per million work tokens", "100 万作業トークン当たり");
   const tokenRecordedChange = change => change.kind === "process" || change.skillsChanged !== 0 || change.skillNames?.length > 0;
   function tokenLimitEventLabel(event) {
-    return tokenWorkerNames[event.provider] + " · " + tokenLimitEventKinds[event.kind]() +
+    return tokenWorkerNames[event.provider] + " · " + (event.recovered ? tr("Capacity recovery observed", "利用枠の回復を観測") + " · " : "") +
+      tokenLimitEventKinds[event.kind]() +
       (event.cause ? " · " + tokenLimitEventCauses[event.cause]() : "");
+  }
+  function tokenLimitEventItem(event) {
+    const item = el("li");
+    const parts = [tokenTime(event.at), tokenLimitEventLabel(event)];
+    if (event.windowKind) parts.push(tokenWindowKinds[event.windowKind]());
+    if (event.shared) parts.push(tr("Shared", "共有枠"));
+    item.append(el("strong", parts.join(" · ")));
+    const unit = tokenLimitUnits[event.unit]?.() ?? tr("unit unknown", "単位不明");
+    const amount = value => value === null ? tokenUnavailable() : tokenAmount(value) + " " + unit;
+    const duration = value => value === null ? tokenUnavailable() : tokenAmount(value) + tr(" min", " 分");
+    [[tr("Used", "使用量"), "used", amount], [tr("Limit", "上限"), "limit", amount],
+      [tr("Reported reset", "リセット予定"), "resetsAt", tokenTime],
+      [tr("Window duration", "枠の長さ"), "duration", duration]].forEach(([label, key, format]) => {
+      if (event.before[key] !== event.after[key]) item.append(el("small", label + " · " + format(event.before[key]) + " → " + format(event.after[key])));
+    });
+    return item;
   }
   function tokenLimitEventList(events) {
     const list = el("ul", undefined, "token-limit-events");
-    events.forEach(event => {
-      const item = el("li");
-      const parts = [tokenTime(event.at), tokenLimitEventLabel(event)];
-      if (event.windowKind) parts.push(tokenWindowKinds[event.windowKind]());
-      if (event.shared) parts.push(tr("Shared", "共有枠"));
-      item.append(el("strong", parts.join(" · ")));
-      const unit = tokenLimitUnits[event.unit]?.() ?? tr("unit unknown", "単位不明");
-      const amount = value => value === null ? tokenUnavailable() : tokenAmount(value) + " " + unit;
-      const duration = value => value === null ? tokenUnavailable() : tokenAmount(value) + tr(" min", " 分");
-      [[tr("Used", "使用量"), "used", amount], [tr("Limit", "上限"), "limit", amount],
-        [tr("Reported reset", "リセット予定"), "resetsAt", tokenTime],
-        [tr("Window duration", "枠の長さ"), "duration", duration]].forEach(([label, key, format]) => {
-        if (event.before[key] === event.after[key]) return;
-        item.append(el("small", label + " · " + format(event.before[key]) + " → " + format(event.after[key])));
-      });
-      list.append(item);
-    });
+    list.append(...events.map(tokenLimitEventItem));
     return list;
   }
   function tokenScopeLimitEvents(data, provider) {
@@ -1131,7 +1136,7 @@
     return section;
   }
   function tokenWorkerLimits(windows, limitEvents) {
-    const section = el("section"); section.append(el("h4", tr("Usage limits and pace", "使用量制限と消費ペース")));
+    const section = el("section"); section.append(el("h4", tr("Last observed limits and pace", "直近に観測した制限枠とペース")));
     if (!windows?.length) {
       section.append(el("p", tr("Limit windows and usage are unavailable.", "上限の計測窓と消費量のデータ未取得。")));
       return section;
@@ -1163,22 +1168,64 @@
         tokenTime(new Date(exhaustAt).toISOString()), "token-worker-alert"));
       list.append(item);
     });
-    section.append(list, el("small", tr("Forecasts assume the observed pace and last reported reset hold.",
-      "見込みは、観測したペースとリセット予定が続いた場合の値です。")));
+    section.append(list, el("small", tr("Forecasts apply if the observed pace and reported reset hold. Provider recoveries become known when observed.",
+      "見込みは観測時点のペースとリセット予定が続く場合の値です。提供元による回復は観測して初めて分かります。")));
     return section;
   }
-  function tokenWorkerLimitEvents(events) {
-    const section = el("section"); section.append(el("h4", tr("Observed limit changes", "観測された制限枠の変化")));
+  function tokenWorkTransitionItem(change, limitById) {
+    const item = el("li", undefined, "token-work-transition");
+    const direction = tokenWorkerNames[change.from] + (change.to ? " → " + tokenWorkerNames[change.to] : "");
+    item.append(el("strong", tokenTime(change.at) + " · " + tokenTransitionKinds[change.kind]() + " · " + direction));
+    if (change.issue || change.category) {
+      const task = el("small", tr("Task", "対象作業") + " · ");
+      if (change.issue) {
+        const label = (change.repo ? change.repo + " " : "") + "#" + change.issue;
+        if (change.repo) {
+          const issue = el("a", label);
+          issue.href = "https://github.com/alopex-db/" + change.repo + "/issues/" + change.issue;
+          task.append(issue);
+        } else task.append(label);
+      }
+      if (change.category) task.append(change.issue ? " · " : "", tokenCategoryLabels[change.category]());
+      item.append(task);
+    }
+    if (change.to) item.append(el("small", tr("Work resumed at", "作業の再開時刻") + " · " + tokenTime(change.resumedAt)));
+    const related = limitById.get(change.limitEventId);
+    if (related) {
+      const label = related.at > change.at ? tr("Limit change observed later", "後から確認した制限枠の変化") :
+        tr("Linked limit observation", "対応する制限の観測");
+      item.append(el("small", label + " · " + tokenTime(related.at) + " · " + tokenLimitEventLabel(related)));
+    }
+    return item;
+  }
+  function tokenWorkerContinuity(data, provider, events) {
+    const section = el("section", undefined, "token-continuity");
+    section.append(el("h4", tr("Observed limit changes and work continuity", "制限枠の変化と作業継続の記録")));
+    const transitions = data?.workTransitions?.filter(change => change.from === provider || change.to === provider);
     if (!events?.length) {
       section.append(el("p", events ? tr("No limit changes recorded.", "制限枠の変化の記録はありません。") :
         tr("Limit change observations are unavailable.", "制限枠の変化の観測記録は未取得です。")));
-    } else {
-      section.append(tokenLimitEventList(events.slice(0, 5)));
-      if (events.length > 5) {
-        const earlier = el("details"); earlier.dataset.liveKey = "token-earlier-limits-" + events[0].provider;
-        earlier.append(el("summary", tr("Earlier limit changes", "それ以前の制限枠の変化")), tokenLimitEventList(events.slice(5)));
-        section.append(earlier);
-      }
+    }
+    if (!transitions?.length) {
+      section.append(el("p", transitions ? tr("No reassignments, handovers, or reservations recorded.", "振り替え・引継ぎ・利用枠温存の記録はありません。") :
+        tr("Reassignment, handover, and capacity reservation records are unavailable.",
+          "振り替え・引継ぎ・利用枠温存の実行記録は未取得です。")));
+    }
+    const allLimits = tokenScopeLimitEvents(data, null) ?? [];
+    const limitById = new Map(allLimits.filter(event => event.id).map(event => [event.id, event]));
+    const timeline = [...(events ?? []).map(event => ({ at: event.at, item: tokenLimitEventItem(event) })),
+      ...(transitions ?? []).map(change => ({ at: change.at, item: tokenWorkTransitionItem(change, limitById) }))]
+      .sort((a, b) => b.at.localeCompare(a.at));
+    if (timeline.length) {
+      const list = el("ul", undefined, "token-limit-events");
+      list.append(...timeline.slice(0, 6).map(entry => entry.item)); section.append(list);
+    }
+    if (timeline.length > 6) {
+      const earlier = el("details"), list = el("ul", undefined, "token-limit-events");
+      earlier.dataset.liveKey = "token-earlier-continuity-" + provider;
+      list.append(...timeline.slice(6).map(entry => entry.item));
+      earlier.append(el("summary", tr("Earlier observations and work transitions", "それ以前の観測・作業移管")), list);
+      section.append(earlier);
     }
     return section;
   }
@@ -1211,9 +1258,9 @@
       const outcomes = el("a", tr("View " + tokenWorkerNames[key] + " outcomes", tokenWorkerNames[key] + " の成果を見る"));
       outcomes.href = "#token-efficiency";
       outcomes.addEventListener("click", () => showOutcomes(key));
-      content.replaceChildren(heading, tokenWorkerAssignments(worker, issues), tokenWorkerInstructions(worker?.instructions, issues),
-        tokenWorkerLimits(worker?.windows, worker?.limitEvents), tokenWorkerLimitEvents(worker?.limitEvents),
-        tokenWorkerSessions(worker?.sessions), outcomes);
+      content.replaceChildren(heading, tokenWorkerLimits(worker?.windows, worker?.limitEvents),
+        tokenWorkerContinuity(data, key, worker?.limitEvents), tokenWorkerAssignments(worker, issues),
+        tokenWorkerInstructions(worker?.instructions, issues), tokenWorkerSessions(worker?.sessions), outcomes);
     };
     const buttons = new Map(Object.entries(tokenWorkerNames).map(([key, name]) => {
       const control = button(null, () => { selectedTokenProvider = key; renderWorker(key); });

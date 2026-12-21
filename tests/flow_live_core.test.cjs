@@ -259,6 +259,7 @@ test("optional worker measurements expose only approved identities and public ag
           window_id: "shared-short", duration_mins: 300, pace_started_at: "2026-12-21T01:00:00Z",
           observations: 3, pace_percent_per_hour: 0 }],
       limit_events: [{ observed_at: "2026-12-21T01:00:00Z", kind: "usage_drop", cause: "extra_grant", window_id: "shared-short",
+        id: "recovery-1", recovered: true,
         window_kind: "five_hour", unit: "percent", shared: true, before: { used: 65, machine: "private-host" }, after: { used: 32 } },
         { observed_at: "2026-12-21T01:00:00Z", kind: "unknown" }, { observed_at: "invalid", kind: "reset_shift" }],
       sessions: { context_used: 0, context_capacity: 100, handovers: 0, dead: -1, machine: "private-host",
@@ -268,12 +269,17 @@ test("optional worker measurements expose only approved identities and public ag
           landed_issue_refs: [{ repo: "alopex", number: 19, thread: "private-thread" }, { repo: "..", number: 5 }],
           landed_commit_refs: [{ repo: "alopex", sha: "a".repeat(40) }, { repo: "alopex", sha: "a".repeat(40) }] }] },
     { provider: "Muse", sessions: null }, { provider: "private-host", work: 700 }],
+    work_transitions: [{ at: "2026-12-20T23:30:00Z", kind: "handover", from_provider: "codex", to_provider: "muse",
+      issue: 19, repo: "alopex", category: "design", resumed_at: "2026-12-21T00:05:00Z", limit_event_id: "recovery-1", body: "private-thread" },
+    { at: "2026-12-20T23:00:00Z", kind: "reserve", from_provider: "codex" },
+    { at: "2026-12-20T23:00:00Z", kind: "reassign", from_provider: "codex", to_provider: "private-host" },
+    { at: "2026-12-20T23:01:00Z", kind: "handover", from_provider: "codex", to_provider: "codex" }],
     efficiency_events: [{ date: "2026-12-20", kind: "skill", provider: "codex", pr: 5, title: "private-thread",
       applied_date: "2026-12-21", changed_by_provider: "claude", skills_changed: 1, commits: 2, skill_names: ["verify", "../secret"],
       expected_effects: ["work_per_token", "private-thread"] },
       { date: "2026-12-20", kind: "skill", provider: "private-host" }, { date: "2026-12-20", kind: "other" }]
   } };
-  const { providers, efficiencyEvents } = core.tokenData(snapshot);
+  const { providers, efficiencyEvents, workTransitions } = core.tokenData(snapshot);
   assert.deepEqual(Object.keys(providers), ["codex", "muse"]);
   assert.deepEqual(providers.codex, { work: 0,
     issues: [{ number: 19, work: 20, tiers: { confirmed: 10, allocated: 8, estimated: 2 } }],
@@ -285,6 +291,7 @@ test("optional worker measurements expose only approved identities and public ag
       observedAt: "2026-12-21T02:00:00.000Z", resetsAt: "2026-12-21T05:00:00.000Z", observations: 3, pace: 0,
       id: "shared-short", duration: 300, paceStartedAt: "2026-12-21T01:00:00.000Z" }],
     limitEvents: [{ provider: "codex", kind: "usage_drop", at: "2026-12-21T01:00:00.000Z", cause: "extra_grant", windowId: "shared-short",
+      id: "recovery-1", recovered: true,
       windowKind: "five_hour", unit: "percent", shared: true, before: { used: 65, limit: null, resetsAt: null, duration: null },
       after: { used: 32, limit: null, resetsAt: null, duration: null } }],
     sessions: { contextUsed: 0, contextCapacity: 100, handovers: 0, dead: null, threads: 9, stopped: 1,
@@ -295,6 +302,13 @@ test("optional worker measurements expose only approved identities and public ag
   assert.deepEqual(providers.muse, { work: null, issues: null, categories: null, instructions: null, windows: [], limitEvents: null, sessions: null, daily: [] });
   assert.deepEqual(efficiencyEvents, [{ date: "2026-12-20", kind: "skill", provider: "codex", pr: 5,
     changedBy: "claude", appliedDate: "2026-12-21", skillsChanged: 1, skillCommits: 2, skillNames: ["verify"], expectedEffects: ["work_per_token"] }]);
+  assert.deepEqual(workTransitions, [
+    { at: "2026-12-20T23:30:00.000Z", kind: "handover", from: "codex", to: "muse", resumedAt: "2026-12-21T00:05:00.000Z",
+      issue: 19, repo: "alopex", category: "design", limitEventId: "recovery-1" },
+    { at: "2026-12-20T23:00:00.000Z", kind: "reserve", from: "codex", to: null, resumedAt: null, issue: null, repo: null,
+      category: null, limitEventId: null }
+  ]);
+  assert.equal(core.tokenData({ ...snapshot, data: { ...snapshot.data, work_transitions: undefined } }).workTransitions, null);
   assert.deepEqual(core.tokenData({ ...snapshot, data: { ...snapshot.data, providers: undefined } }).providers, {});
 });
 
