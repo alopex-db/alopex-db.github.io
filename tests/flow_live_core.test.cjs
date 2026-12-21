@@ -256,7 +256,11 @@ test("optional worker measurements expose only approved identities and public ag
       limit_windows: [{ kind: "weekly", unit: "credits", used: 30, limit: -2, machine: "private-host" },
         { kind: "five_hour", unit: "percent", used: 32, limit: 100, shared: true,
           started_at: "2026-12-21T00:00:00Z", observed_at: "2026-12-21T02:00:00Z", resets_at: "2026-12-21T05:00:00Z",
+          window_id: "shared-short", duration_mins: 300, pace_started_at: "2026-12-21T01:00:00Z",
           observations: 3, pace_percent_per_hour: 0 }],
+      limit_events: [{ observed_at: "2026-12-21T01:00:00Z", kind: "usage_drop", cause: "extra_grant", window_id: "shared-short",
+        window_kind: "five_hour", unit: "percent", shared: true, before: { used: 65, machine: "private-host" }, after: { used: 32 } },
+        { observed_at: "2026-12-21T01:00:00Z", kind: "unknown" }, { observed_at: "invalid", kind: "reset_shift" }],
       sessions: { context_used: 0, context_capacity: 100, handovers: 0, dead: -1, machine: "private-host",
         threads: 9, stopped: 1, active_24h: 0, observed_at: "2026-12-21T02:00:00Z" },
       daily: [{ date: "2026-12-20", total: 20, landed_issues: 0, landed_commits: -1, thread: "private-thread" },
@@ -275,16 +279,20 @@ test("optional worker measurements expose only approved identities and public ag
     issues: [{ number: 19, work: 20, tiers: { confirmed: 10, allocated: 8, estimated: 2 } }],
     categories: [{ key: "design", work: 30, tiers: null }],
     instructions: [{ at: "2026-12-21T01:30:00.000Z", action: "implement", issue: 19, category: null }],
-    windows: [{ kind: "weekly", unit: "credits", used: 30, limit: null, shared: false,
-      startedAt: null, resetsAt: null, observedAt: null, observations: null, pace: null },
+    windows: [{ kind: "weekly", id: null, unit: "credits", used: 30, limit: null, shared: false, duration: null,
+      startedAt: null, paceStartedAt: null, resetsAt: null, observedAt: null, observations: null, pace: null },
     { kind: "five_hour", unit: "percent", used: 32, limit: 100, shared: true, startedAt: "2026-12-21T00:00:00.000Z",
-      observedAt: "2026-12-21T02:00:00.000Z", resetsAt: "2026-12-21T05:00:00.000Z", observations: 3, pace: 0 }],
+      observedAt: "2026-12-21T02:00:00.000Z", resetsAt: "2026-12-21T05:00:00.000Z", observations: 3, pace: 0,
+      id: "shared-short", duration: 300, paceStartedAt: "2026-12-21T01:00:00.000Z" }],
+    limitEvents: [{ provider: "codex", kind: "usage_drop", at: "2026-12-21T01:00:00.000Z", cause: "extra_grant", windowId: "shared-short",
+      windowKind: "five_hour", unit: "percent", shared: true, before: { used: 65, limit: null, resetsAt: null, duration: null },
+      after: { used: 32, limit: null, resetsAt: null, duration: null } }],
     sessions: { contextUsed: 0, contextCapacity: 100, handovers: 0, dead: null, threads: 9, stopped: 1,
       active24h: 0, active7d: null, ready: null, archived: null, observedAt: "2026-12-21T02:00:00.000Z" },
     daily: [{ date: "2026-12-20", work: 20, landed_issues: 0, landed_commits: null, landed_issue_refs: [], landed_commit_refs: null },
       { date: "2026-12-21", work: 50, landed_issues: 1, landed_commits: 2,
         landed_issue_refs: [{ repo: "alopex", number: 19 }], landed_commit_refs: null }] });
-  assert.deepEqual(providers.muse, { work: null, issues: null, categories: null, instructions: null, windows: [], sessions: null, daily: [] });
+  assert.deepEqual(providers.muse, { work: null, issues: null, categories: null, instructions: null, windows: [], limitEvents: null, sessions: null, daily: [] });
   assert.deepEqual(efficiencyEvents, [{ date: "2026-12-20", kind: "skill", provider: "codex", pr: 5,
     changedBy: "claude", appliedDate: "2026-12-21", skillsChanged: 1, skillCommits: 2, skillNames: ["verify"], expectedEffects: ["work_per_token"] }]);
   assert.deepEqual(core.tokenData({ ...snapshot, data: { ...snapshot.data, providers: undefined } }).providers, {});
@@ -292,9 +300,10 @@ test("optional worker measurements expose only approved identities and public ag
 
 test("usage-window pacing can flag exhaustion before reset and preserves unknown measurements", () => {
   const now = Date.parse("2026-12-21T02:00:00Z");
-  const window = { unit: "messages", used: 60, limit: 100, startedAt: "2026-12-21T00:00:00Z",
+  const window = { id: "short", unit: "messages", used: 60, limit: 100, startedAt: "2026-12-21T00:00:00Z",
     observedAt: "2026-12-21T02:00:00Z", resetsAt: "2026-12-21T05:00:00Z", observations: 3, pace: 20 };
-  const unavailable = { perHour: null, expired: false, reached: false, projectedAtReset: null, exhaustAt: null };
+  const unavailable = { perHour: null, expired: false, needsNewSnapshot: false, needsNewPace: false, reached: false,
+    projectedAtReset: null, exhaustAt: null };
   assert.deepEqual(core.tokenWindowPace(window, now),
     { ...unavailable, perHour: 20, projectedAtReset: 120, exhaustAt: Date.parse("2026-12-21T04:00:00Z") });
   assert.deepEqual(core.tokenWindowPace({ ...window, used: 100, observations: 1 }, now), { ...unavailable, reached: true });
@@ -304,6 +313,14 @@ test("usage-window pacing can flag exhaustion before reset and preserves unknown
   assert.deepEqual(core.tokenWindowPace({ ...window, observedAt: null }, now), unavailable);
   assert.deepEqual(core.tokenWindowPace({ ...window, unit: null }, now), unavailable);
   assert.deepEqual(core.tokenWindowPace(window, Date.parse(window.resetsAt)), { ...unavailable, perHour: 20, expired: true });
+  const shifted = { windowId: "short", at: "2026-12-21T01:30:00Z" };
+  assert.deepEqual(core.tokenWindowPace(window, now, [shifted]), { ...unavailable, needsNewPace: true });
+  assert.deepEqual(core.tokenWindowPace({ ...window, observedAt: "2026-12-21T01:15:00Z", used: 100 }, now, [shifted]),
+    { ...unavailable, needsNewSnapshot: true, needsNewPace: true });
+  assert.deepEqual(core.tokenWindowPace({ ...window, paceStartedAt: shifted.at }, now, [shifted]),
+    { ...unavailable, perHour: 20, projectedAtReset: 120, exhaustAt: Date.parse("2026-12-21T04:00:00Z") });
+  assert.equal(core.tokenWindowPace(window, now, [{ ...shifted, windowId: "another" }]).projectedAtReset, 120);
+  assert.equal(core.tokenWindowPace(window, now, [{ ...shifted, at: "2026-12-21T03:00:00Z" }]).projectedAtReset, 120);
 });
 
 test("work per token pairs complete UTC daily observations and pools the numerator and denominator", () => {
@@ -330,7 +347,8 @@ test("work per token pairs complete UTC daily observations and pools the numerat
   });
   assert.deepEqual(core.tokenOutputEvidence([{ date: "2026-12-20", work: 500 }], generatedAt), { issues: null, commits: null });
   assert.deepEqual(core.tokenInterventionComparison(days, "2026-12-13"), {
-    issues: { count: 2, before: 1, after: 3 }, commits: { count: 1, before: 2 / 750000 * 1000000, after: 10 }
+    issues: { count: 2, before: 1, after: 3, from: "2026-12-10", through: "2026-12-15" },
+    commits: { count: 1, before: 2 / 750000 * 1000000, after: 10, from: "2026-12-11", through: "2026-12-15" }
   });
   assert.deepEqual(core.tokenInterventionComparison(days, "2026-12-20"), { issues: null, commits: null });
 });

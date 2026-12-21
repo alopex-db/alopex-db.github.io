@@ -82,14 +82,20 @@ async function verify(browser, origin, viewport) {
             landed_commit_refs: [{ repo: "alopex", sha: "a".repeat(40) }, { repo: "alopex-db.github.io", sha: "b".repeat(40) }] }],
         limit_windows: [{ kind: "five_hour", unit: "messages", used: 60, limit: 100,
           started_at: hour(-2), observed_at: hour(0), resets_at: hour(3), observations: 3, pace_per_hour: 30 },
-        { kind: "weekly", unit: "credits", used: 40, started_at: hour(-20), observed_at: hour(0), resets_at: hour(148), shared: true },
-        { kind: "monthly", unit: "percent", used: 32, limit: 100,
-          started_at: hour(-384), observed_at: hour(0), resets_at: hour(360), observations: 2, pace_percent_per_hour: .0833 },
+        { kind: "weekly", window_id: "shared", unit: "credits", used: 40, started_at: hour(-20), observed_at: hour(-2), resets_at: hour(148), shared: true },
+        { kind: "monthly", window_id: "monthly-primary", unit: "percent", used: 32, limit: 100,
+          started_at: hour(-384), pace_started_at: hour(-6), observed_at: hour(0), resets_at: hour(360), observations: 2, pace_percent_per_hour: .0833 },
         { kind: "daily", unit: "messages", used: 30, limit: 100,
           started_at: hour(-30), observed_at: hour(-26), resets_at: hour(-6) }],
+        limit_events: [{ kind: "usage_drop", observed_at: day(-3) + "T12:00:00Z", window_id: "monthly-primary",
+          window_kind: "monthly", unit: "percent", cause: "extra_grant", before: { used: 65 }, after: { used: 32 } },
+        { kind: "reset_shift", observed_at: hour(-1), window_id: "shared", window_kind: "weekly", unit: "credits",
+          shared: true, before: { resets_at: hour(148) }, after: { resets_at: hour(170) } }],
         sessions: { context_used: 12000, context_capacity: 32000, handovers: 2, dead: 1, name: "private-thread",
           active_24h: 0, active_7d: 4, ready: 3, stopped: 2, archived: 1, threads: 8, observed_at: hour(0) } },
-      { provider: "Claude", work: 500, issues: [{ number: 43, work: 250 }], categories: [], sessions: { handovers: 0 } },
+      { provider: "Claude", work: 500, issues: [{ number: 43, work: 250 }], categories: [], sessions: { handovers: 0 },
+        limit_events: [{ kind: "window_change", observed_at: day(-3) + "T13:00:00Z", before: { duration_mins: 300 },
+          after: { duration_mins: 240 }, cause: "private-thread" }] },
       { provider: "Grok", work: 0,
         daily: [{ date: day(-2), work: 0, landed_issues: 1, landed_issue_refs: [{ repo: "alopex", number: 43 }] }] },
       { provider: "private-machine", work: 100 }],
@@ -452,10 +458,12 @@ async function verify(browser, origin, viewport) {
     assert.match(await workerDetail.innerText(), /Issue assignments[\s\S]*#42 · 800 work tokens[\s\S]*Design & documents · 250 work tokens/);
     assert.match(await workerDetail.innerText(), /Confirmed 600 · Allocated 150 · Estimated 50[\s\S]*Assignment tier unavailable[\s\S]*Recorded instructions[\s\S]*UTC · Implement · #42/);
     assert.doesNotMatch(await workerDetail.locator(".token-worker-assignments").innerText(), /%/);
-    assert.match(await workerDetail.innerText(), /5-hour window[\s\S]*60 \/ 100 messages[\s\S]*30 messages \/ hour[\s\S]*Projected demand by reset · 150 messages[\s\S]*limit could be reached by/);
-    assert.match(await workerDetail.innerText(), /Weekly window · Shared[\s\S]*40 \/ Unavailable credits/);
+    assert.match(await workerDetail.innerText(), /5-hour window[\s\S]*60 \/ 100 messages[\s\S]*30 messages \/ hour[\s\S]*Projected demand by reported reset · 150 messages[\s\S]*limit could be reached by/);
+    assert.match(await workerDetail.innerText(), /Weekly window · Shared[\s\S]*40 \/ Unavailable credits[\s\S]*Awaiting a new limit observation/);
     assert.match(await workerDetail.locator(".token-worker-windows li").filter({ hasText: "Daily window" }).innerText(),
-      /Observed pace · Unavailable[\s\S]*Projected demand by reset · Window ended/);
+      /Observed pace · Unavailable[\s\S]*Projected demand by reported reset · Last reported reset time passed/);
+    const limitHistory = workerDetail.locator(".token-limit-events");
+    assert.match(await limitHistory.innerText(), /Reported reset moved[\s\S]*Reported reset · .* → [\s\S]*Usage dropped · Additional grant[\s\S]*Used · 65 % → 32 %/);
     const percentWindow = workerDetail.locator(".token-worker-windows li").filter({ hasText: "Monthly window" });
     assert.match(await percentWindow.innerText(), /Used \/ limit · 32 \/ 100 %[\s\S]*Observed pace · 0\.0833 % \/ hour/);
     const interventions = tokenPanel.locator("#token-intervene"), interventionDate = interventions.getByLabel("Intervention date (UTC)");
@@ -474,6 +482,8 @@ async function verify(browser, origin, viewport) {
     assert.match(await changeComparison.innerText(), /Paired daily landing counts and work tokens unavailable/);
     await interventionDate.selectOption(day(-3));
     assert.match(await changeComparison.innerText(), /Landed issues · 2,000 → 3,000 · 1 observed day[\s\S]*Landed commits · 2,000 → 4,000/);
+    assert.match(await changeComparison.locator(".token-limit-events").innerText(),
+      /Codex · Usage dropped · Additional grant[\s\S]*Claude · Limit window changed[\s\S]*Window duration · 300 min → 240 min/);
     await interventionDate.selectOption(day(-4));
     assert.match(await interventions.innerText(), /Skill repository activity/);
     await interventionDate.selectOption(day(-2));
@@ -481,9 +491,12 @@ async function verify(browser, origin, viewport) {
     assert.equal(await outputScope.inputValue(), "codex");
     assert.deepEqual(await output.locator(".token-trend-readout").allInnerTexts(), ["1,250", "2,500"]);
     assert.match(await changeComparison.innerText(), /Landed issues · 0 → 1,250[\s\S]*Landed commits · 4,000 → 2,500/);
+    assert.match(await changeComparison.locator(".token-limit-events").innerText(), /Codex · Usage dropped · Additional grant/);
+    assert.doesNotMatch(await changeComparison.locator(".token-limit-events").innerText(), /Claude|Reported reset moved/);
     assert.match(await output.locator(".token-output-day").innerText(), /800 work tokens[\s\S]*Process improvement · PR #902/);
     assert.equal(await output.getByRole("link", { name: /PR #57/ }).count(), 0);
     assert.ok(await output.locator("svg .token-output-marker").count() > 0);
+    assert.match(await output.locator("svg .token-limit-marker title").first().textContent(), /Codex · Usage dropped · Additional grant/);
     const landed = output.locator(".token-landed-items");
     await landed.locator("summary").click();
     assert.equal(await landed.getByRole("link", { name: "alopex #42" }).getAttribute("href"), "https://github.com/alopex-db/alopex/issues/42");
@@ -492,6 +505,7 @@ async function verify(browser, origin, viewport) {
     await outputDate.selectOption(day(-3));
     assert.deepEqual(await output.locator(".token-trend-readout").allInnerTexts(), ["Unavailable", "Unavailable"]);
     assert.match(await output.locator(".token-output-day").innerText(), /Skill update · Codex · PR #56 · verification/);
+    assert.match(await output.locator(".token-limit-events").innerText(), /Codex · Usage dropped · Additional grant/);
     await outputDate.selectOption(day(-4));
     assert.deepEqual(await output.locator(".token-trend-readout").allInnerTexts(), ["0", "4,000"]);
     assert.match(await landed.innerText(), /Issue references · No landings[\s\S]*Commit references · Landing references for this scope and date are unavailable/);
@@ -617,6 +631,8 @@ async function verify(browser, origin, viewport) {
     await interventions.getByLabel("施策日（UTC）").selectOption(day(-2));
     assert.match(await interventions.locator(".token-intervention-list").innerText(), /スキル更新 · Codex · PR #56[\s\S]*プロセス改善 · PR #902/);
     await workerDetail.getByRole("link", { name: "Codex の成果を見る" }).click();
+    assert.match(await limitHistory.innerText(), /リセット予定の移動[\s\S]*使用量の低下 · 追加付与/);
+    assert.match(await changeComparison.locator(".token-limit-events").innerText(), /Codex · 使用量の低下 · 追加付与/);
     await landed.getByText("選択日の着地 Issue・コミット").click();
     assert.equal(await landed.getByRole("link", { name: "alopex #42" }).count(), 1);
     await efficiency.getByLabel("仕事量の集計範囲").selectOption("muse");

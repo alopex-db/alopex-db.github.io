@@ -48,12 +48,19 @@
   const tokenCategoryKeys = ["investigation", "design", "visualization", "release", "ci", "review"];
   const tokenWindowKinds = ["five_hour", "daily", "weekly", "monthly", "rolling"];
   const tokenWindowUnits = ["tokens", "requests", "messages", "credits", "percent"];
+  const tokenLimitEventKinds = ["usage_drop", "reset_shift", "window_change"];
+  const tokenLimitEventCauses = ["early_reset", "extra_grant", "campaign"];
   const tokenInstructionActions = ["implement", "coordinate", "advise", "handover", "pause", "resume"];
   const tokenEffectKeys = ["merge", "effort", "wait", "failure", "routing", "work_per_token"];
   const tokenTimestamp = value => typeof value === "string" && /^\d{4}-\d{2}-\d{2}T/.test(value) &&
     /(?:Z|[+-]\d{2}:\d{2})$/.test(value) && Number.isFinite(Date.parse(value)) ? new Date(value).toISOString() : null;
   const optionalWork = value => valid(value) ? value : null;
   const landedCount = value => Number.isSafeInteger(value) && value >= 0 ? value : null;
+  const tokenWindowId = value => typeof value === "string" && /^[a-z0-9][a-z0-9_-]{0,79}$/i.test(value) ? value : null;
+  const tokenLimitState = row => ({
+    used: optionalWork(row?.used), limit: optionalWork(row?.limit), resetsAt: tokenTimestamp(row?.resets_at),
+    duration: optionalWork(row?.duration_mins)
+  });
   const issueNumber = value => Number.isSafeInteger(value) && value > 0;
   const tokenDate = value => typeof value === "string" && tokenDay({ date: value, work: 0 }) ? value : null;
   const normalizeTokenDays = rows => (Array.isArray(rows) ? rows : []).filter(row => row && typeof row === "object")
@@ -89,6 +96,19 @@
         category: tokenCategoryKeys.includes(row.category) ? row.category : null }];
     });
   }
+  function tokenLimitEvents(rows, provider) {
+    if (!Array.isArray(rows)) return null;
+    return rows.flatMap(row => {
+      const at = tokenTimestamp(row?.observed_at);
+      if (!at || !tokenLimitEventKinds.includes(row.kind)) return [];
+      return [{ at, provider, kind: row.kind, windowId: tokenWindowId(row.window_id),
+        windowKind: tokenWindowKinds.includes(row.window_kind) ? row.window_kind : null,
+        unit: tokenWindowUnits.includes(row.unit) ? row.unit : null,
+        shared: typeof row.shared === "boolean" ? row.shared : null,
+        cause: tokenLimitEventCauses.includes(row.cause) ? row.cause : null,
+        before: tokenLimitState(row.before), after: tokenLimitState(row.after) }];
+    }).sort((a, b) => b.at.localeCompare(a.at));
+  }
   function tokenProviderData(entries) {
     const providers = {};
     for (const row of Array.isArray(entries) ? entries : []) {
@@ -98,10 +118,10 @@
       const categories = providerAssignments(row.categories, "key", key => tokenCategoryKeys.includes(key));
       const windows = Array.isArray(row.limit_windows) ? row.limit_windows.filter(window => window &&
         (tokenWindowKinds.includes(window.kind) || tokenTimestamp(window.resets_at) || valid(window.used) || valid(window.limit))).map(window => ({
-        kind: tokenWindowKinds.includes(window.kind) ? window.kind : null,
+        kind: tokenWindowKinds.includes(window.kind) ? window.kind : null, id: tokenWindowId(window.window_id),
         unit: tokenWindowUnits.includes(window.unit) ? window.unit : null,
-        used: optionalWork(window.used), limit: optionalWork(window.limit), shared: window.shared === true,
-        startedAt: tokenTimestamp(window.started_at), resetsAt: tokenTimestamp(window.resets_at),
+        ...tokenLimitState(window), shared: window.shared === true,
+        startedAt: tokenTimestamp(window.started_at), paceStartedAt: tokenTimestamp(window.pace_started_at),
         observedAt: tokenTimestamp(window.observed_at), observations: landedCount(window.observations),
         pace: optionalWork(window.unit === "percent" ? window.pace_percent_per_hour : window.pace_per_hour)
       })) : [];
@@ -118,24 +138,39 @@
           landed_issue_refs: tokenLandedRefs(row.landed_issue_refs, landedIssues, "number"),
           landed_commit_refs: tokenLandedRefs(row.landed_commit_refs, landedCommits, "sha") };
       });
-      providers[key] = { work: optionalWork(row.work), issues, categories, instructions: tokenInstructions(row.instructions), windows, sessions, daily };
+      providers[key] = { work: optionalWork(row.work), issues, categories, instructions: tokenInstructions(row.instructions),
+        windows, limitEvents: tokenLimitEvents(row.limit_events, key), sessions, daily };
     }
     return providers;
   }
-  function tokenWindowPace(window, now = Date.now()) {
+  function tokenWindowChange(window, event) {
+    if (window.id && event.windowId) return window.id === event.windowId;
+    return (!event.windowKind || !window.kind || event.windowKind === window.kind) &&
+      (!event.unit || !window.unit || event.unit === window.unit) &&
+      (event.shared == null || event.shared === window.shared);
+  }
+  function tokenWindowPace(window, now = Date.now(), events = []) {
     const start = Date.parse(window.startedAt), observed = Date.parse(window.observedAt), reset = Date.parse(window.resetsAt);
+    const paceStart = Date.parse(window.paceStartedAt);
     const hour = 3600000;
     const validObservation = observed <= now && (!Number.isFinite(start) || start <= observed) &&
       (!Number.isFinite(reset) || observed < reset);
-    const perHour = window.unit && window.observations >= 2 && validObservation ? optionalWork(window.pace) : null;
+    const lastChange = events.find(event => tokenWindowChange(window, event) && Date.parse(event.at) <= now &&
+      (!Number.isFinite(start) || Date.parse(event.at) >= start));
+    const changedAt = Date.parse(lastChange?.at);
+    const needsNewSnapshot = !!lastChange && !(observed >= changedAt);
+    const needsNewPace = !!lastChange && !(paceStart >= changedAt && paceStart < observed);
+    const perHour = window.unit && window.observations >= 2 && validObservation && !needsNewPace
+      ? optionalWork(window.pace) : null;
     const expired = Number.isFinite(reset) && now >= reset;
-    const active = validObservation && now < reset;
+    const active = validObservation && now < reset && !needsNewSnapshot;
     const reached = active && window.unit && valid(window.used) && valid(window.limit) && window.used >= window.limit;
     const projectedAtReset = active && perHour !== null && valid(window.used)
       ? optionalWork(window.used + perHour * (reset - observed) / hour) : null;
     const estimate = active && !reached && perHour > 0 && valid(window.used) && valid(window.limit)
       ? observed + ((window.limit - window.used) / perHour) * hour : null;
-    return { perHour, expired, reached: !!reached, projectedAtReset, exhaustAt: estimate !== null && estimate < reset ? estimate : null };
+    return { perHour, expired, needsNewSnapshot, needsNewPace, reached: !!reached, projectedAtReset,
+      exhaustAt: estimate !== null && estimate < reset ? estimate : null };
   }
   function tokenData(snapshot) {
     if (!envelope(snapshot, "tokens") || snapshot.status === "failed") return null;
@@ -252,7 +287,8 @@
       const before = days.filter(row => row[rate] !== null && row.date >= from && row.date < date);
       const after = days.filter(row => row[rate] !== null && row.date > date && row.date <= through);
       const count = Math.min(before.length, after.length);
-      return count ? { count, before: tokenPeriodRate(before.slice(-count), field), after: tokenPeriodRate(after.slice(0, count), field) } : null;
+      return count ? { count, before: tokenPeriodRate(before.slice(-count), field), after: tokenPeriodRate(after.slice(0, count), field),
+        from: before.at(-count).date, through: after[count - 1].date } : null;
     };
     return { issues: compare("issuesPerWork", "landedIssues"), commits: compare("commitsPerWork", "landedCommits") };
   }
