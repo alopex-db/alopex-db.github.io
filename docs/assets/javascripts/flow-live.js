@@ -1372,11 +1372,14 @@
     const assignment = [];
     if (data) {
       const { attributed_work, unattributed_work, total_work } = data.coverage;
-      assignment.push(tokenStats([
+      const assignmentStats = tokenStats([
         [tr("Assigned work", "割り付け済み作業量"), tokenAmount(attributed_work), tokenUnits()],
         [tr("Unattributed residual", "未帰属残差"), tokenAmount(unattributed_work), tokenUnits()],
         [tr("Overall assignment rate", "全体の割り付け率"), tokenRate(attributed_work, total_work)]
-      ]));
+      ]);
+      assignmentStats.querySelectorAll(".token-stat").forEach(card => card.append(el("small",
+        tr("Comparison unavailable · judgment pending", "比較根拠なし・判定保留"), "flow-comparison-status")));
+      assignment.push(assignmentStats);
     }
     assignment.push(tokenChart(chart));
     if (data) assignment.push(tokenTrends(chart, data.categories));
