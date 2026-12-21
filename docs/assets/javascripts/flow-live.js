@@ -694,7 +694,7 @@
       const item = el("li"), swatch = el("span", undefined, "token-chart-swatch token-chart-" + part.key);
       item.append(swatch, el("span", partLabel(part))); key.append(item);
     });
-    scroll.append(bars); plot.append(scale, scroll); figure.append(key, plot, readout);
+    scroll.append(bars); plot.append(scale, scroll); figure.append(plot, readout);
     const saved = days.findIndex(day => day.date === tokenSelectedDate);
     const latestMeasured = days.findLastIndex(day => day.work !== null);
     const index = saved >= 0 ? saved : latestMeasured >= 0 ? latestMeasured : days.length - 1;
@@ -2785,6 +2785,11 @@
         area.querySelectorAll(".token-generated").forEach(n => n.remove());
       }
       area.querySelectorAll(".flow-toolbar-title, .flow-review-toolbar > strong").forEach(n => n.remove());
+      area.querySelectorAll("article.flow-live-mini").forEach(card => {
+        if (card.querySelector("h3") && !/前期間|前比|判定保留|Previous period|judgment pending|Improved|Worsened/i.test(card.innerText)) {
+          card.append(el("small", tr("Comparison unavailable · judgment pending", "比較根拠なし・判定保留"), "flow-comparison-status"));
+        }
+      });
       area.querySelectorAll(".flow-review-toolbar").forEach(bar => {
         if (!bar.querySelector("button, select, input, summary, label")) {
           // Preserve supplemental period text while removing the empty control row.

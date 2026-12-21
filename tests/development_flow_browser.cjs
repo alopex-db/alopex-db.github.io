@@ -446,6 +446,7 @@ async function verify(browser, origin, viewport) {
     assert.match(page.url(), /view=tokens$/);
     assert.equal(await tokenNav.getAttribute("aria-current"), "page");
     assert.equal(await live.getByRole("heading", { name: "Agent work and token management" }).count(), 1);
+    await live.locator(".token-intro-details > summary").click();
     const intro = live.locator(".token-page .token-area-summary .token-operator-intro");
     assert.match(await intro.innerText(), /I develop AlopexDB on my own[\s\S]*I direct the agents[\s\S]*Published limit changes · 3[\s\S]*Campaign recoveries become known when observed[\s\S]*Published reassignments · 1/);
     assert.deepEqual(await intro.getByRole("link").evaluateAll(links => links.map(link => [link.hash, !!document.querySelector(link.hash)])),

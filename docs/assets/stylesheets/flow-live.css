@@ -561,3 +561,7 @@
 .token-details-area > .token-assignment-details { margin: 0; padding: 0; border: 0; }
 .token-details-area > details > summary { display: list-item; }
 .flow-details-table th, .flow-details-table td, .token-issue-table th, .token-issue-table td { padding: .4rem .65rem; }
+
+#measurement-context .flow-live-mini svg text, #cohort-comparison svg text { font-size: 10px; }
+#ci-quality .flow-live-mini { min-width: 0; }
+.flow-comparison-status { display: block; margin-block: .3rem; }
