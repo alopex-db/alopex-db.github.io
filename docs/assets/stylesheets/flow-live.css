@@ -565,3 +565,11 @@
 #measurement-context .flow-live-mini svg text, #cohort-comparison svg text { font-size: 10px; }
 #ci-quality .flow-live-mini { min-width: 0; }
 .flow-comparison-status { display: block; margin-block: .3rem; }
+
+.token-chart-scroll { min-width: 0; width: 100%; }
+.token-chart-bars { width: 100%; }
+.token-issue-table { border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.token-issue-table :is(th, td) { padding: .45rem .75rem; text-align: start; border-bottom: 1px solid var(--flow-border); }
+.token-issue-table :is(th, td):not(:first-child) { text-align: end; }
+#measurement-context .flow-dashboard-area { border: 0; padding: 0; }
+.token-chart-readout .token-chart-legend { display: flex; flex-wrap: wrap; gap: .3rem .8rem; }

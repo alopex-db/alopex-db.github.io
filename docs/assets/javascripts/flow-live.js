@@ -1352,6 +1352,8 @@
       [tr("Measurement coverage", "計測カバー率"), tokenRate(coverage.measured_turns, coverage.turns),
         tokenAmount(coverage.measured_turns) + " / " + tokenAmount(coverage.turns) + " " + tr("turns", "ターン")]
     ]));
+    content.querySelectorAll(".token-stat").forEach(n => n.append(el("small",
+      tr("Comparison unavailable · judgment pending", "比較根拠なし・判定保留"), "flow-comparison-status")));
     if (streams.tokens.status === "partial") content.append(el("p",
       tr("The latest token snapshot is partial.", "最新のトークン計測結果は一部のみです。"), "token-partial"));
     return content;
@@ -1966,14 +1968,16 @@
     if (timeline.length === 1) { box.append(el("small", " · " + dateLabel(rows[0].at))); return box; }
     const s = svg("svg", { viewBox: "0 0 340 94", role: "img", "aria-label": title });
     const rawMin = Math.min(...rows.map(r => r[field])), rawMax = Math.max(...rows.map(r => r[field]));
-    const padding = rawMin === rawMax ? Math.max(1, rawMax * .05) : (rawMax - rawMin) * .06;
-    const min = Math.max(0, rawMin - padding), max = rawMax + padding;
+    const countUnit = ["件", "PR", "runs", "count"].includes(unit);
+    const magnitude = 10 ** Math.floor(Math.log10(Math.max(rawMax, 1) / 4));
+    const step = Math.max(countUnit ? 1 : 0.000001, [1, 2, 5, 10].map(n => n * magnitude).find(n => n >= Math.max(rawMax, 1) / 4));
+    const min = 0, max = Math.max(step, Math.ceil(rawMax / step) * step);
     const first = Date.parse(timeline[0].at), last = Date.parse(timeline.at(-1).at);
     const y = v => 65 - 55 * (v - min) / Math.max(1e-9, max - min);
     const points = rows.map(r => (69 + 260 * (Date.parse(r.at) - first) / Math.max(1, last - first)) +
       "," + y(r[field]));
     [min, max].forEach(v => s.append(svg("path", { d: "M69 " + y(v) + " H329", class: "flow-grid-line" }),
-      svg("text", { x: 65, y: y(v) + 3, "text-anchor": "end" }, fmt(v, unit))));
+      svg("text", { x: 65, y: y(v) + 3, "text-anchor": "end" }, fmt(countUnit ? Math.round(v) : Number(v.toPrecision(3)), unit))));
     points.forEach((p, i) => {
       const [x, y] = p.split(","); const dot = svg("circle", { cx: x, cy: y, r: 2, class: "flow-outcome-point" });
       dot.append(svg("title", {}, dateLabel(rows[i].at) + " · " + fmt(rows[i][field], unit))); s.append(dot);
