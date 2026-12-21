@@ -212,7 +212,7 @@
       const verdict = delta === null ? t("pending") : delta > 0 ? t("better") : delta < 0 ? t("worse") : t("unchanged");
       card.append(el("p", verdict + " · " + (delta === null ? t("noComparison") : Math.abs(delta).toFixed(1) + "%"),
         "flow-slice-verdict"), el("small", t("previous") + " " + fmt(baseline, unit) + " · n=" + (latest.n ?? "—")));
-      if (latest.upper !== null) card.append(el("small", t("p90") + " " + fmt(latest.upper, unit)));
+      if (latest.upper !== null) card.append(el("small", " · " + t("p90") + " " + fmt(latest.upper, unit)));
       if (rows.some(r => r.value !== null)) {
         card.append(plot(rows, unit, max, name + " · " + periodLabel()));
 
@@ -370,6 +370,12 @@
       });
       [0, 14, 29].forEach(i => chart.append(svg("text", { x: 32 + i * 12, y: 144, "text-anchor": i === 29 ? "end" : "start" }, dates[i].slice(5))));
       chart.append(svg("text", { x: 27, y: 16, "text-anchor": "end" }, String(max)));
+      const summary = el("aside", undefined, "flow-slice-composition-summary");
+      const last = counts.at(-1);
+      summary.append(el("strong", t("currentSummary") + " · " + dates.at(-1)));
+      values.forEach((v, i) => summary.append(el("p", (words[v] ? t(v) : v) + " · " + last[i] +
+        " · " + t("previous") + " " + (counts.at(-2)?.[i] ?? "—") + " · " + t("pending"))));
+      section.append(summary);
       const legend = el("div", undefined, "flow-slice-composition-legend");
       values.forEach((v, i) => { const item = el("span", t(v)); item.style.setProperty("--slice-color", color(i)); legend.append(item); });
       section.append(chart, legend); return section;

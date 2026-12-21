@@ -102,3 +102,7 @@
   .flow-slice-overlay { grid-template-columns: minmax(0, 1fr); }
   .flow-slice-overlay > svg, .flow-slice-overlay-legend { grid-column: 1; grid-row: auto; }
 }
+
+.flow-slice-facet > small { display: block; margin-block: .2rem; }
+.flow-slice-composition-summary { padding: .4rem; font-size: .8rem; }
+.flow-slice-composition-summary p { margin: .2rem 0; }
