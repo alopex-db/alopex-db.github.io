@@ -1143,7 +1143,7 @@
         const item = el("li"); item.append(label(row), " · " + tokenAmount(row.work) + " " + tokenUnits());
         const tiers = row.tiers ? Object.entries(row.tiers).map(([key, value]) =>
           tokenTier(key) + " " + tokenAmount(value)).join(" · ") : tr("Assignment tier unavailable", "割り付けの確度は未取得");
-        item.append(el("small", tiers, "token-assignment-tier"));
+        if (row.tiers) item.append(el("small", tiers, "token-assignment-tier"));
         list.append(item);
       });
       section.append(list); return section;
@@ -2283,12 +2283,12 @@
       const nums = values.map(v => v.cost).filter(Number.isFinite);
       const high = Math.max(...nums), low = Math.min(...nums);
       const pad = high === low ? Math.max(1, high * .05) : (high - low) * .08;
-      const min = Math.max(0, low - pad), max = high + pad;
+      const min = 0, max = Math.max(1, high + pad);
       const x = i => 45 + 426 * i / 29;
       const y = v => 96 - 80 * (v - min) / Math.max(1e-9, max - min);
       [min, max].forEach(v => chart.append(
         svg("path", { d: "M45 " + y(v) + " H471", class: "flow-grid-line" }),
-        svg("text", { x: 41, y: y(v) + 3, "text-anchor": "end" }, fmt(v))));
+        svg("text", { x: 41, y: y(v) + 3, "text-anchor": "end" }, fmt(Number(v.toPrecision(3)), "min"))));
       [true, false].forEach(ready => {
         let points = [];
         const flush = () => {

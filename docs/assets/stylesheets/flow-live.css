@@ -573,3 +573,14 @@
 .token-issue-table :is(th, td):not(:first-child) { text-align: end; }
 #measurement-context .flow-dashboard-area { border: 0; padding: 0; }
 .token-chart-readout .token-chart-legend { display: flex; flex-wrap: wrap; gap: .3rem .8rem; }
+
+#next-release-work .flow-live-mini:empty { display: none; }
+#next-release-work .flow-distribution { min-width: 0; }
+.token-worker-assignments li { margin-block: .15rem; }
+.token-chart-scroll, .token-chart-bars { width: 100%; }
+.token-chart-readout .token-chart-legend { margin: .3rem 0; }
+#ci-quality svg text { font-size: 10px; }
+#ci-quality .flow-live-legend { margin-block: .25rem; }
+.token-assignment-details { min-width: 0; overflow-x: auto; }
+.token-issue-table { width: 100%; border-collapse: collapse; }
+.token-issue-table :is(th,td) { padding: .5rem .75rem; white-space: nowrap; }
