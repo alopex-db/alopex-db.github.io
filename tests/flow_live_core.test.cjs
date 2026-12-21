@@ -188,6 +188,126 @@ test("daily totals survive incomplete splits and unavailable or irreconcilable i
   assert.equal(core.tokenChart({ daily: [], issues }), null);
 });
 
+test("daily traceability uses measured totals, valid published rates and reconciled assignments", () => {
+  const data = core.tokenData({ schema: "flow-live-v2", stream: "tokens", definition: "1", status: "complete", data: {
+    scope: "alopex-db", generated_at: "2026-12-21T00:00:00Z",
+    coverage: { turns: 12, measured_turns: 10, total_work: 800, attributed_work: 560, unattributed_work: 240 },
+    daily: [
+      { date: "2026-12-10", total: 200, issue_work: 80, category_work: 40, residual_work: 80 },
+      { date: "2026-12-12", work: 100, residual_work: 60, attribution_rate: .4 },
+      { date: "2026-12-13", work: 100, issue_work: 60, category_work: 20, residual_work: 20, attribution_rate: 8 },
+      { date: "2026-12-14", work: 100, issue_work: 60, category_work: 20, residual_work: 30 },
+      { date: "2026-12-15", work: 100, residual_work: 50 },
+      { date: "2026-12-16", work: 100 },
+      { date: "2026-12-17", work: 0, issue_work: 0, category_work: 0, residual_work: 0, measured_turns: 1 },
+      { date: "2026-12-18", work: 0, issue_work: 0, category_work: 0, residual_work: 0, measured_turns: 0 }
+    ],
+    categories: [{ key: "review", work: 5, estimated_work: 5, turns: 2,
+      tiers: { confirmed: 5, allocated: 0, estimated: 5 },
+      daily: [{ date: "2026-12-10", work: 5, estimated_work: 5 }, { date: "2026-12-12", work: 0 },
+        { date: "2026-12-13", work: 5, estimated_work: -5 }] }]
+  } });
+  const { days } = core.tokenChart(data);
+  assert.deepEqual(days.map(({ work, residualWork, attributionRate, review, ci }) =>
+    [work, residualWork, attributionRate, review, ci]), [
+    [200, 80, .6, 10, null],
+    [null, null, null, null, null],
+    [100, 60, .4, 0, null],
+    [100, 20, .8, null, null],
+    [100, null, null, null, null],
+    [100, 50, null, null, null],
+    [100, null, null, null, null],
+    [0, 0, null, null, null],
+    [null, null, null, null, null]
+  ]);
+});
+
+test("effects evidence compares equal observed-day cohorts with pooled work and excludes the ongoing UTC day", () => {
+  const observation = (date, work, residual_work) => ({ date, work, residual_work,
+    issue_work: work - residual_work, category_work: 0 });
+  const data = { generated_at: "2026-12-21T23:00:00+09:00", daily: [
+    observation("2026-12-17", 100, 40), observation("2026-12-10", 100, 100),
+    observation("2026-12-18", 100, 20), observation("2026-12-12", 300, 150),
+    { date: "2026-12-20", work: 100 }, observation("2026-12-15", 500, 0),
+    observation("2026-12-21", 100, 100)
+  ] };
+  assert.deepEqual(core.tokenEvidence(data), {
+    count: 2,
+    before: { from: "2026-12-10", to: "2026-12-12", rate: .375, residual: 125 },
+    after: { from: "2026-12-17", to: "2026-12-18", rate: .7, residual: 30 }
+  });
+  assert.equal(core.tokenEvidence({ ...data, daily: [data.daily[0], data.daily.at(-1)] }), null);
+  const longSeries = Array.from({ length: 19 }, (_, index) => observation(core.day("2026-12-01", index), 100, 20));
+  const { count, before, after } = core.tokenEvidence({ ...data, daily: longSeries });
+  assert.equal(count, 7);
+  assert.equal(before.to, "2026-12-07");
+  assert.equal(after.from, "2026-12-13");
+});
+
+test("optional worker measurements expose only approved identities and public aggregate fields", () => {
+  const snapshot = { schema: "flow-live-v2", stream: "tokens", definition: "1", status: "complete", data: {
+    scope: "alopex-db", generated_at: "2026-12-21T03:00:00Z",
+    coverage: { turns: 4, measured_turns: 4, total_work: 100, attributed_work: 90, unattributed_work: 10 },
+    providers: [{ provider: "Codex", work: 0, machine: "private-host", thread: "private-thread",
+      issues: [{ number: 19, work: 20, thread: "private-thread" }, { number: 0, work: 50 }],
+      categories: [{ key: "design", work: 30 }, { key: "private-thread", work: 50 }],
+      limit_windows: [{ kind: "weekly", unit: "credits", used: 30, limit: -2, machine: "private-host" }],
+      sessions: { context_used: 0, context_capacity: 100, handovers: 0, dead: -1, machine: "private-host" },
+      daily: [{ date: "2026-12-20", total: 20, landed_issues: 0, landed_commits: -1, thread: "private-thread" }] },
+    { provider: "Muse", sessions: null }, { provider: "private-host", work: 700 }],
+    efficiency_events: [{ date: "2026-12-20", kind: "skill", provider: "codex", pr: 5, title: "private-thread" },
+      { date: "2026-12-20", kind: "skill", provider: "private-host" }, { date: "2026-12-20", kind: "other" }]
+  } };
+  const { providers, efficiencyEvents } = core.tokenData(snapshot);
+  assert.deepEqual(Object.keys(providers), ["codex", "muse"]);
+  assert.deepEqual(providers.codex, { work: 0, issues: [{ number: 19, work: 20 }], categories: [{ key: "design", work: 30 }],
+    windows: [{ kind: "weekly", unit: "credits", used: 30, limit: null, shared: false,
+      startedAt: null, resetsAt: null, observedAt: null }],
+    sessions: { contextUsed: 0, contextCapacity: 100, handovers: 0, dead: null },
+    daily: [{ date: "2026-12-20", work: 20, landed_issues: 0, landed_commits: null }] });
+  assert.deepEqual(providers.muse, { work: null, issues: null, categories: null, windows: [], sessions: null, daily: [] });
+  assert.deepEqual(efficiencyEvents, [{ date: "2026-12-20", kind: "skill", provider: "codex", pr: 5 }]);
+  assert.deepEqual(core.tokenData({ ...snapshot, data: { ...snapshot.data, providers: undefined } }).providers, {});
+});
+
+test("usage-window pacing can flag exhaustion before reset and preserves unknown measurements", () => {
+  const now = Date.parse("2026-12-21T02:00:00Z");
+  const window = { unit: "messages", used: 60, limit: 100, startedAt: "2026-12-21T00:00:00Z",
+    observedAt: "2026-12-21T02:00:00Z", resetsAt: "2026-12-21T05:00:00Z" };
+  assert.deepEqual(core.tokenWindowPace(window, now), { perHour: 30, reached: false, exhaustAt: Date.parse("2026-12-21T03:20:00Z") });
+  assert.deepEqual(core.tokenWindowPace({ ...window, used: 100 }, now), { perHour: 50, reached: true, exhaustAt: null });
+  assert.deepEqual(core.tokenWindowPace({ ...window, used: 0 }, now), { perHour: 0, reached: false, exhaustAt: null });
+  assert.deepEqual(core.tokenWindowPace({ ...window, limit: null, resetsAt: null }, now), { perHour: 30, reached: false, exhaustAt: null });
+  assert.deepEqual(core.tokenWindowPace({ ...window, observedAt: null }, now), { perHour: null, reached: false, exhaustAt: null });
+  assert.deepEqual(core.tokenWindowPace({ ...window, unit: null }, now), { perHour: null, reached: false, exhaustAt: null });
+  assert.deepEqual(core.tokenWindowPace(window, Date.parse(window.resetsAt)), { perHour: 30, reached: false, exhaustAt: null });
+});
+
+test("work per token pairs complete UTC daily observations and pools the numerator and denominator", () => {
+  const generatedAt = "2026-12-21T02:00:00Z";
+  const daily = [
+    { date: "2026-12-10", work: 250000, landed_issues: 0, landed_commits: 1 },
+    { date: "2026-12-11", work: 750000, landed_issues: 1, landed_commits: 2 },
+    { date: "2026-12-13", work: 0, landed_issues: 2, landed_commits: 2 },
+    { date: "2026-12-14", work: 500000, landed_issues: 1 },
+    { date: "2026-12-15", work: 500000, landed_issues: 2, landed_commits: 5 },
+    { date: "2026-12-20", work: 500000 },
+    { date: "2026-12-21", work: 100000, landed_issues: 12, landed_commits: 12 }
+  ];
+  const days = core.tokenOutputDays(daily, generatedAt);
+  assert.deepEqual(days.map(row => [row.issuesPerWork, row.commitsPerWork]), [
+    [0, 4], [1 / 750000 * 1000000, 2 / 750000 * 1000000], [null, null],
+    [null, null], [2, null], [4, 10], [null, null], [null, null], [null, null], [null, null], [null, null]
+  ]);
+  assert.deepEqual(core.tokenOutputEvidence(daily, generatedAt), {
+    issues: { count: 2, before: { from: "2026-12-10", to: "2026-12-11", rate: 1 },
+      after: { from: "2026-12-14", to: "2026-12-15", rate: 3 } },
+    commits: { count: 1, before: { from: "2026-12-10", to: "2026-12-10", rate: 4 },
+      after: { from: "2026-12-15", to: "2026-12-15", rate: 10 } }
+  });
+  assert.deepEqual(core.tokenOutputEvidence([{ date: "2026-12-20", work: 500 }], generatedAt), { issues: null, commits: null });
+});
+
 test("legacy routing is visible only as retained evidence and rejects old contracts", () => {
   const hash = core.definitions.routing.split("-")[1];
   const old = { schema: "flow-live-v1", stream: "routing", status: "ok", data: { runs: {

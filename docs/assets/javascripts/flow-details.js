@@ -2,7 +2,7 @@
 (function () {
   "use strict";
   const repo = "https://github.com/alopex-db/alopex/";
-  const views = ["reviews", "routing", "failures", "prs", "ci", "issues", "pair", "dependencies", "sources", "effects"];
+  const views = ["reviews", "routing", "failures", "prs", "ci", "issues", "pair", "dependencies", "sources", "effects", "tokens"];
   const tr = (en, ja) => document.documentElement.lang === "ja" ? ja : en;
   const day = x => (x || "").slice(0, 10);
   const el = (tag, text, cls) => {
@@ -32,7 +32,9 @@
       missingName: tr("Missing job name", "ジョブ名未取得") })[key] || key;
   }
   function selected() {
-    const v = new URL(location.href).searchParams.get("view"); return views.includes(v) ? v : null;
+    const params = new URL(location.href).searchParams, view = params.get("view");
+    if (view === "effects" && (params.get("token_detail") === "1" || params.get("token_issue"))) return "tokens";
+    return views.includes(view) ? view : null;
   }
   function jobSummary(rows, from, to, distribution) {
     const evidence = new Map();

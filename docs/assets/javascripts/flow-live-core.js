@@ -44,6 +44,55 @@
   const tokenTiers = value => value && ["confirmed", "allocated", "estimated"].every(key => valid(value[key]));
   const tokenAllocation = row => row && valid(row.work) && valid(row.estimated_work) &&
     Number.isInteger(row.turns) && row.turns >= 0;
+  const tokenProviderKeys = ["codex", "claude", "gemini", "grok", "muse"];
+  const tokenCategoryKeys = ["investigation", "design", "visualization", "release", "ci", "review"];
+  const tokenWindowKinds = ["five_hour", "daily", "weekly", "monthly", "rolling"];
+  const tokenWindowUnits = ["tokens", "requests", "messages", "credits"];
+  const tokenTimestamp = value => typeof value === "string" && /^\d{4}-\d{2}-\d{2}T/.test(value) &&
+    /(?:Z|[+-]\d{2}:\d{2})$/.test(value) && Number.isFinite(Date.parse(value)) ? new Date(value).toISOString() : null;
+  const optionalWork = value => valid(value) ? value : null;
+  const landedCount = value => Number.isSafeInteger(value) && value >= 0 ? value : null;
+  const normalizeTokenDays = rows => (Array.isArray(rows) ? rows : []).filter(row => row && typeof row === "object")
+    .map(row => row.work == null ? { ...row, work: row.total } : row).filter(tokenDay);
+  function tokenProviderData(entries) {
+    const providers = {};
+    for (const row of Array.isArray(entries) ? entries : []) {
+      const key = typeof row?.provider === "string" ? row.provider.toLowerCase() : null;
+      if (!tokenProviderKeys.includes(key) || Object.hasOwn(providers, key)) continue;
+      const issues = Array.isArray(row.issues) ? row.issues.filter(issue => Number.isInteger(issue?.number) &&
+        issue.number > 0 && valid(issue.work)).map(({ number, work }) => ({ number, work })) : null;
+      const categories = Array.isArray(row.categories) ? row.categories.filter(category =>
+        tokenCategoryKeys.includes(category?.key) && valid(category.work)).map(({ key, work }) => ({ key, work })) : null;
+      const windows = Array.isArray(row.limit_windows) ? row.limit_windows.filter(window => window &&
+        (tokenWindowKinds.includes(window.kind) || tokenTimestamp(window.resets_at) || valid(window.used) || valid(window.limit))).map(window => ({
+        kind: tokenWindowKinds.includes(window.kind) ? window.kind : null,
+        unit: tokenWindowUnits.includes(window.unit) ? window.unit : null,
+        used: optionalWork(window.used), limit: optionalWork(window.limit), shared: window.shared === true,
+        startedAt: tokenTimestamp(window.started_at), resetsAt: tokenTimestamp(window.resets_at),
+        observedAt: tokenTimestamp(window.observed_at)
+      })) : [];
+      const sessions = row.sessions && typeof row.sessions === "object" ? {
+        contextUsed: optionalWork(row.sessions.context_used), contextCapacity: optionalWork(row.sessions.context_capacity),
+        handovers: Number.isInteger(row.sessions.handovers) && valid(row.sessions.handovers) ? row.sessions.handovers : null,
+        dead: Number.isInteger(row.sessions.dead) && valid(row.sessions.dead) ? row.sessions.dead : null
+      } : null;
+      const daily = normalizeTokenDays(row.daily).map(row => ({ date: row.date, work: row.work,
+        landed_issues: landedCount(row.landed_issues), landed_commits: landedCount(row.landed_commits) }));
+      providers[key] = { work: optionalWork(row.work), issues, categories, windows, sessions, daily };
+    }
+    return providers;
+  }
+  function tokenWindowPace(window, now = Date.now()) {
+    const start = Date.parse(window.startedAt), observed = Date.parse(window.observedAt), reset = Date.parse(window.resetsAt);
+    const hour = 3600000, elapsed = (observed - start) / hour;
+    const perHour = window.unit && valid(window.used) && elapsed > 0 && observed <= now && (!Number.isFinite(reset) || observed <= reset)
+      ? optionalWork(window.used / elapsed) : null;
+    const active = start <= observed && observed <= now && now < reset;
+    const reached = active && window.unit && valid(window.used) && valid(window.limit) && window.used >= window.limit;
+    const estimate = active && !reached && perHour > 0 && valid(window.limit)
+      ? start + (window.limit / perHour) * hour : null;
+    return { perHour, reached: !!reached, exhaustAt: estimate !== null && estimate < reset ? estimate : null };
+  }
   function tokenData(snapshot) {
     if (!envelope(snapshot, "tokens") || snapshot.status === "failed") return null;
     const data = snapshot.data, coverage = data?.coverage;
@@ -60,10 +109,9 @@
       Array.isArray(commit.issues) && commit.issues.every(Number.isInteger) && valid(commit.work) &&
       Number.isInteger(commit.turns) && commit.turns >= 0 && ["confirmed", "allocated", "estimated"].includes(commit.tier) &&
       ["hook", "github"].includes(commit.source) && Number.isFinite(Date.parse(commit.committed_at)));
-    const daily = (Array.isArray(data.daily) ? data.daily : []).filter(tokenDay);
-    const categoryKeys = new Set(["investigation", "design", "visualization", "release", "ci", "review"]);
+    const daily = normalizeTokenDays(data.daily);
     const categories = Array.isArray(data.categories) ? data.categories
-      .filter(row => categoryKeys.has(row?.key) && tokenAllocation(row) && tokenTiers(row.tiers))
+      .filter(row => tokenCategoryKeys.includes(row?.key) && tokenAllocation(row) && tokenTiers(row.tiers))
       .map(row => ({ ...row, tiers: { ...row.tiers } })) : null;
     const repositories = Array.isArray(data.repositories) ? data.repositories
       .filter(row => tokenRepository(row?.repo) && tokenAllocation(row))
@@ -74,10 +122,75 @@
     const unattributed = data.unattributed && valid(data.unattributed.work) &&
       Number.isInteger(data.unattributed.turns) && data.unattributed.turns >= 0
       ? { ...data.unattributed } : null;
+    const efficiencyEvents = (Array.isArray(data.efficiency_events) ? data.efficiency_events : []).filter(event =>
+      ["skill", "process"].includes(event?.kind) && tokenDay({ date: event.date, work: 0 }) &&
+      (event.provider == null || tokenProviderKeys.includes(event.provider))).map(event => ({
+      date: event.date, kind: event.kind, provider: event.provider ?? null, pr: landedCount(event.pr) || null
+    }));
     return { ...data, coverage: { ...coverage }, daily, issues: issues.map(issue => ({ ...issue,
       daily: (Array.isArray(issue.daily) ? issue.daily : []).filter(row =>
         tokenDay(row) && (row.estimated_work == null || valid(row.estimated_work))) })), commits,
-      categories, repositories, repository_unassigned: repositoryUnassigned, unattributed };
+      categories, repositories, repository_unassigned: repositoryUnassigned, unattributed,
+      providers: tokenProviderData(data.providers), efficiencyEvents };
+  }
+  function tokenSplit(row) {
+    const amounts = [row.issue_work, row.category_work, row.residual_work];
+    return amounts.every(valid) &&
+      Math.abs(amounts.reduce((sum, work) => sum + work, 0) - row.work) <= Number.EPSILON * row.work * 2 ? row : null;
+  }
+  function tokenDayQuality(row, split) {
+    const reportedRate = valid(row.attribution_rate) && row.attribution_rate <= 1 ? row.attribution_rate : null;
+    const derivedRate = split && row.work > 0 ? Math.min(1, (split.issue_work + split.category_work) / row.work) : null;
+    return {
+      residualWork: valid(row.residual_work) && row.residual_work <= row.work &&
+        (split || ![row.issue_work, row.category_work].every(valid)) ? row.residual_work : null,
+      attributionRate: row.work > 0 ? reportedRate ?? derivedRate : null
+    };
+  }
+  function tokenComparison(observations, summarize) {
+    // Compare equal numbers of observed days. Pool measurements within each period.
+    const count = Math.min(7, Math.floor(observations.length / 2));
+    if (!count) return null;
+    const period = days => ({ from: days[0].date, to: days.at(-1).date, ...summarize(days) });
+    return { count, before: period(observations.slice(0, count)), after: period(observations.slice(-count)) };
+  }
+  function tokenEvidence(data) {
+    const measured = new Map(data.daily.map(row => [row.date, row]));
+    const dates = [...measured.keys()].sort();
+    if (!dates.length) return null;
+    const first = day(dates.at(-1), -179), today = day(new Date(data.generated_at).toISOString());
+    const observations = dates.filter(date => date >= first && date < today).map(date => {
+      const row = measured.get(date);
+      return { date, work: row.work, ...tokenDayQuality(row, tokenSplit(row)) };
+    }).filter(row => valid(row.attributionRate) && valid(row.residualWork));
+    return tokenComparison(observations, days => ({
+      rate: days.reduce((sum, row) => sum + row.attributionRate * row.work, 0) / days.reduce((sum, row) => sum + row.work, 0),
+      residual: days.reduce((sum, row) => sum + row.residualWork, 0) / days.length
+    }));
+  }
+  const tokenOutputScale = 1000000;
+  function tokenOutputDays(daily, generatedAt) {
+    if (!daily?.length || !Number.isFinite(Date.parse(generatedAt))) return [];
+    const today = new Date(generatedAt).toISOString().slice(0, 10);
+    const measured = new Map(daily.filter(row => row.date < today).map(row => [row.date, row]));
+    const dates = [...measured.keys()].sort(), last = dates.at(-1);
+    if (!last) return [];
+    const start = dates[0] < day(last, -179) ? day(last, -179) : dates[0];
+    const days = [];
+    for (let date = start; date <= last; date = day(date, 1)) {
+      const row = measured.get(date), work = row?.work > 0 ? row.work : null;
+      const landedIssues = landedCount(row?.landed_issues), landedCommits = landedCount(row?.landed_commits);
+      const rate = count => work !== null && count !== null ? optionalWork(count / work * tokenOutputScale) : null;
+      days.push({ date, work, landedIssues, landedCommits, issuesPerWork: rate(landedIssues), commitsPerWork: rate(landedCommits) });
+    }
+    return days;
+  }
+  function tokenOutputEvidence(daily, generatedAt) {
+    const days = tokenOutputDays(daily, generatedAt);
+    const compare = (rate, count) => tokenComparison(days.filter(row => row[rate] !== null), period => ({
+      rate: period.reduce((sum, row) => sum + row[count], 0) / period.reduce((sum, row) => sum + row.work, 0) * tokenOutputScale
+    }));
+    return { issues: compare("issuesPerWork", "landedIssues"), commits: compare("commitsPerWork", "landedCommits") };
   }
   function tokenChart(data) {
     const measured = new Map(data.daily.map(row => [row.date, row]));
@@ -87,13 +200,7 @@
     const cutoff = day(last, -179);
     const start = dates[0] < cutoff ? cutoff : dates[0];
     const splits = new Map();
-    for (const [date, row] of measured) {
-      const amounts = [row.issue_work, row.category_work, row.residual_work];
-      if (date >= start && amounts.every(valid) &&
-          Math.abs(amounts.reduce((sum, work) => sum + work, 0) - row.work) <= Number.EPSILON * row.work * 2) {
-        splits.set(date, row);
-      }
-    }
+    for (const [date, row] of measured) if (date >= start && tokenSplit(row)) splits.set(date, row);
     const byIssue = new Map();
     for (const issue of data.issues) {
       const byDate = new Map();
@@ -106,15 +213,24 @@
     }
     const top = [...byIssue.values()].sort((a, b) => b.work - a.work || a.number - b.number).slice(0, 5);
     const series = top.map(({ number }, index) => ({ key: "issue-" + index, number }));
+    const categoryDaily = Object.fromEntries(["review", "ci"].map(key => {
+      const daily = data.categories?.find(category => category.key === key)?.daily;
+      const observations = Array.isArray(daily) ? daily.filter(row => tokenDay(row) &&
+        (row.estimated_work == null || valid(row.estimated_work))) : [];
+      return [key, new Map(observations.map(row => [row.date, tokenAssignedWork(row)]))];
+    }));
     const days = [];
     for (let date = start; date <= last; date = day(date, 1)) {
       const row = measured.get(date);
       if (!row || (row.work === 0 && row.measured_turns === 0)) {
-        days.push({ date, work: null, parts: [] });
+        days.push({ date, work: null, parts: [], residualWork: null, attributionRate: null, review: null, ci: null });
         continue;
       }
-      if (!splits.has(date)) {
-        days.push({ date, work: row.work, parts: [{ key: "unknown", work: row.work }] });
+      const split = splits.get(date);
+      const sample = { date, work: row.work, ...tokenDayQuality(row, split),
+        review: categoryDaily.review.get(date) ?? null, ci: categoryDaily.ci.get(date) ?? null };
+      if (!split) {
+        days.push({ ...sample, parts: [{ key: "unknown", work: row.work }] });
         continue;
       }
       const issues = series.map((item, index) => ({ ...item, work: top[index].byDate.get(date) ?? 0 }));
@@ -125,7 +241,7 @@
       const issueParts = namedWork <= row.issue_work && (individualData || row.issue_work === 0)
         ? [...issues, { key: "other", work: row.issue_work - namedWork }]
         : [{ key: "issues", work: row.issue_work }];
-      days.push({ date, work: row.work, parts: [...issueParts,
+      days.push({ ...sample, parts: [...issueParts,
         { key: "category", work: row.category_work }, { key: "residual", work: row.residual_work }] });
     }
     return { days };
@@ -590,5 +706,5 @@
       improved: sufficient && a !== b ? (low ? b < a : b > a) : null,
       achieved: sufficient && goal !== null ? (low ? b <= goal : b >= goal) : null };
   }
-  return { issueComparison, issueRange, issueValueScale, issueTimeScale, issueFlags, issueSeries, restoreEvidence, finalFailureBucket, failureBreakdown, definitions, filename, legacyEnvelope, routingDays, versionReason, outcomeCounts, artifactBytes, failureGroups, routeCategory, day, valid, median, p90, envelope, tokenData, tokenChart, tokenAssignedWork, tokenRepository, tokenIssueRows, tokenCommits, join, windowValue, series, mergeObservation, mergeReduction, ciTarget, effortMix, interventionGroups };
+  return { issueComparison, issueRange, issueValueScale, issueTimeScale, issueFlags, issueSeries, restoreEvidence, finalFailureBucket, failureBreakdown, definitions, filename, legacyEnvelope, routingDays, versionReason, outcomeCounts, artifactBytes, failureGroups, routeCategory, day, valid, median, p90, envelope, tokenData, tokenChart, tokenEvidence, tokenOutputDays, tokenOutputEvidence, tokenWindowPace, tokenAssignedWork, tokenRepository, tokenIssueRows, tokenCommits, join, windowValue, series, mergeObservation, mergeReduction, ciTarget, effortMix, interventionGroups };
 });

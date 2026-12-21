@@ -21,6 +21,7 @@ async function verify(browser, origin, viewport) {
   const context = await browser.newContext({ viewport, hasTouch: viewport.width < 700, locale: "en-US" });
   const today = new Date().toISOString().slice(0, 10);
   const day = n => new Date(Date.parse(today + "T00:00:00Z") + n * 86400000).toISOString().slice(0, 10);
+  const now = Date.now(), hour = n => new Date(now + n * 3600000).toISOString();
   const prs = {}, runs = {}, reviews = {}, issues = { 1: { number: 1, state: "open", version: "0.8.18", labels: ["bug"] } };
   for (let i = 1; i <= 40; i++) {
     prs[i] = { number: i, created: day(-i) + "T00:00:00Z", merged: day(-i) + "T03:00:00Z",
@@ -71,9 +72,21 @@ async function verify(browser, origin, viewport) {
       coverage: { turns: 40, measured_turns: 36, total_work: 4000, attributed_work: 3600,
         issue_work: 2000, category_work: 1600, unattributed_work: 400,
         repository_work: 3600, repository_unassigned_work: 400, attribution_rate: .9 },
+      providers: [{ provider: "Codex", work: 1800, machine: "private-machine", thread: "private-thread",
+        issues: [{ number: 42, work: 800, title: "private-thread" }], categories: [{ key: "design", work: 250 }],
+        daily: [{ date: day(-4), work: 250, landed_issues: 0, landed_commits: 1 },
+          { date: day(-2), work: 800, landed_issues: 1, landed_commits: 2 }],
+        limit_windows: [{ kind: "five_hour", unit: "messages", used: 60, limit: 100,
+          started_at: hour(-2), observed_at: hour(0), resets_at: hour(3) },
+        { kind: "weekly", unit: "credits", used: 40, started_at: hour(-20), observed_at: hour(0), resets_at: hour(148), shared: true }],
+        sessions: { context_used: 12000, context_capacity: 32000, handovers: 2, dead: 1, name: "private-thread" } },
+      { provider: "Claude", work: 500, issues: [{ number: 43, work: 250 }], categories: [], sessions: { handovers: 0 } },
+      { provider: "private-machine", work: 100 }],
+      efficiency_events: [{ date: day(-2), kind: "skill", provider: "codex", pr: 56, title: "private-thread" },
+        { date: day(-2), kind: "skill", provider: "grok", pr: 57 }],
       daily: [
-        { date: day(-4), work: 500, issue_work: 450, category_work: 0, residual_work: 50, turns: 4, measured_turns: 4 },
-        { date: day(-2), work: 1000, issue_work: 800, category_work: 100, residual_work: 100, turns: 8, measured_turns: 8 }
+        { date: day(-4), work: 500, issue_work: 250, category_work: 0, residual_work: 250, turns: 4, measured_turns: 4, landed_issues: 1, landed_commits: 1 },
+        { date: day(-2), work: 1000, issue_work: 800, category_work: 100, residual_work: 100, turns: 8, measured_turns: 8, landed_issues: 3, landed_commits: 4 }
       ],
       issues: [
         { number: 42, title: "Token attribution", state: "open", work: 1100, estimated_work: 100,
@@ -83,7 +96,7 @@ async function verify(browser, origin, viewport) {
         { number: 43, title: "Older token work", state: "closed", work: 1000, estimated_work: 0,
           landed_work: 1000, unlanded_work: 0, turns: 10, prs: 1, commits: 1,
           tiers: { confirmed: 1000, allocated: 0, estimated: 0 }, last_activity_at: day(-40) + "T00:00:00Z",
-          daily: [{ date: day(-40), work: 550, turns: 6 }, { date: day(-4), work: 450, turns: 4 }] }
+          daily: [{ date: day(-40), work: 550, turns: 6 }, { date: day(-4), work: 250, turns: 4 }] }
       ],
       commits: [
         { sha: "a".repeat(40), subject: "Measure token attribution", pr: 55, issues: [42], work: 600, turns: 5,
@@ -103,8 +116,10 @@ async function verify(browser, origin, viewport) {
         { key: "release", work: 250, estimated_work: 0, turns: 3,
           tiers: { confirmed: 250, allocated: 0, estimated: 0 } },
         { key: "ci", work: 150, estimated_work: 0, turns: 2,
+          daily: [{ date: day(-4), work: 0 }, { date: day(-2), work: 40 }],
           tiers: { confirmed: 150, allocated: 0, estimated: 0 } },
         { key: "review", work: 150, estimated_work: 0, turns: 2,
+          daily: [{ date: day(-4), work: 0 }, { date: day(-2), work: 50, estimated_work: 10 }],
           tiers: { confirmed: 150, allocated: 0, estimated: 0 } }
       ],
       repositories: [
@@ -378,12 +393,61 @@ async function verify(browser, origin, viewport) {
     await live.locator(".flow-live-card").first().waitFor();
     await page.goto(url + "&view=effects");
     const tokenPanel = live.locator("#token-work"), tokenDetails = live.locator("#token-work-detail");
+    const tokenEvidence = live.locator("#token-evidence"), tokenNav = page.locator(".flow-dashboard-nav [data-flow-view='tokens']");
     const tokenPlot = tokenPanel.locator(".token-chart-plot"), readout = tokenPanel.locator(".token-chart-readout");
+    await tokenEvidence.getByText(/Assignment rate 50% → 90%/).waitFor();
+    assert.equal(await tokenEvidence.evaluate(panel => panel.previousElementSibling.matches(".effect-card")), true);
+    assert.match(await tokenEvidence.innerText(), /Average daily unattributed residual 250 → 100 work tokens[\s\S]*First vs. latest · 1 observed day each/);
+    assert.match(await tokenEvidence.innerText(), /Landed issues \(per million work tokens\) · 2,000 → 3,000[\s\S]*Landed commits \(per million work tokens\) · 2,000 → 4,000/);
+    assert.equal(await tokenEvidence.locator("table, svg, .token-chart-plot").count(), 0);
+    assert.equal(await tokenPanel.count(), 0);
+    await tokenEvidence.getByRole("link", { name: "Open token management →" }).click();
     await tokenPlot.waitFor();
-    assert.match(await tokenPanel.innerText(), /Organization total · alopex-db[\s\S]*Measured work[\s\S]*4,000[\s\S]*Assigned work[\s\S]*3,600[\s\S]*Unattributed residual[\s\S]*400[\s\S]*Measured turns[\s\S]*36 \/ 40/);
+    assert.match(page.url(), /view=tokens$/);
+    assert.equal(await tokenNav.getAttribute("aria-current"), "page");
+    assert.equal(await live.getByRole("heading", { name: "Token management" }).count(), 1);
+    assert.equal(await live.locator(".effect-card, #token-evidence").count(), 0);
+    assert.match(await tokenPanel.innerText(), /Measured total\s+4,000[\s\S]*Assigned work\s+3,600[\s\S]*Unattributed residual\s+400[\s\S]*Overall assignment rate\s+90%[\s\S]*Measurement coverage\s+90%\s+36 \/ 40 turns/);
     assert.equal(await tokenPanel.locator("table").count(), 0);
-    assert.match(await tokenPanel.innerText(), /Turns measured · 90%/);
+    assert.match(await tokenPanel.locator(".token-freshness").innerText(), /Snapshot .* · Daily window /);
     assert.doesNotMatch(await tokenPanel.innerText(), /Shared \/ cross-cutting|alopexDB|Alopex 暗号化 PoC/);
+    assert.doesNotMatch(await tokenPanel.locator(".token-assignment-chart").innerText(), /%/);
+    const workers = live.locator("#token-workers"), workerDetail = workers.locator("#token-worker-detail");
+    assert.deepEqual(await workers.getByRole("button").locator("strong").allInnerTexts(), ["Codex", "Claude", "Gemini", "Grok", "Muse"]);
+    assert.match(await workers.getByRole("button", { name: /Codex/ }).innerText(), /Codex\s+Implementation\s+1,800 work tokens/);
+    assert.match(await workerDetail.innerText(), /Issue assignments[\s\S]*#42 · 800 work tokens[\s\S]*Design & documents · 250 work tokens/);
+    assert.match(await workerDetail.innerText(), /5-hour window[\s\S]*60 \/ 100 messages[\s\S]*30 messages \/ hour[\s\S]*limit could be reached by/);
+    assert.match(await workerDetail.innerText(), /Weekly window · Shared[\s\S]*40 \/ Unknown credits/);
+    const workerOutput = workerDetail.locator(".token-output"), outputDate = workerOutput.getByLabel("Output observation date");
+    assert.deepEqual(await workerOutput.locator(".token-trend-readout").allInnerTexts(), ["1,250", "2,500"]);
+    assert.match(await workerOutput.locator(".token-output-day").innerText(), /800 work tokens[\s\S]*Skill adoption · Codex · PR #56[\s\S]*Process improvement · PR #902/);
+    assert.equal(await workerOutput.getByRole("link", { name: /PR #57/ }).count(), 0);
+    assert.ok(await workerOutput.locator("svg .token-output-marker").count() > 0);
+    await outputDate.selectOption(day(-3));
+    assert.deepEqual(await workerOutput.locator(".token-trend-readout").allInnerTexts(), ["—", "—"]);
+    await outputDate.selectOption(day(-4));
+    assert.deepEqual(await workerOutput.locator(".token-trend-readout").allInnerTexts(), ["0", "4,000"]);
+    assert.deepEqual(await tokenPanel.locator(":scope > .token-output .token-trend-readout").allInnerTexts(), ["3,000", "4,000"]);
+    assert.match(await workerDetail.innerText(), /Context occupancy · 12,000 \/ 32,000 tokens[\s\S]*Handovers · 2[\s\S]*Dead sessions · 1/);
+    await workers.getByRole("button", { name: /Claude/ }).click();
+    assert.equal(await workers.getByRole("button", { name: /Claude/ }).getAttribute("aria-pressed"), "true");
+    assert.match(await workerDetail.innerText(), /Claude · Coordination[\s\S]*#43 · 250 work tokens[\s\S]*No assignments recorded[\s\S]*Limit windows and usage are unavailable[\s\S]*Handovers · 0[\s\S]*Dead sessions · Unavailable/);
+    await workers.getByRole("button", { name: /Gemini/ }).click();
+    assert.match(await workerDetail.innerText(), /Gemini · Advice[\s\S]*Assignments unavailable[\s\S]*Context occupancy · Unavailable/);
+    assert.match(await workerOutput.innerText(), /Daily landed counts and measured work are unavailable for the same scope/);
+    assert.doesNotMatch(await workers.innerText(), /private-machine|private-thread|%/);
+    const trends = tokenPanel.locator(".token-trends");
+    const trendDate = trends.getByLabel("Observation date");
+    assert.equal(await trends.getByRole("img", { name: "Daily assignment rate" }).count(), 1);
+    const trendValues = trends.locator(".token-trend-readout");
+    assert.deepEqual(await trendValues.allInnerTexts(), ["100", "90%", "● Review · 60\n■ CI · 40"]);
+    await trendDate.selectOption(day(-4));
+    assert.deepEqual(await trendValues.allInnerTexts(), ["250", "50%", "● Review · 0\n■ CI · 0"]);
+    await trendDate.selectOption(day(-3));
+    assert.deepEqual(await trendValues.allInnerTexts(), ["—", "—", "● Review · —\n■ CI · —"]);
+    const ratePath = await trends.locator(".token-trend-attributionRate path").getAttribute("d");
+    assert.match(ratePath, /^M[^L]+ M[^L]+$/, "missing dates break the assignment rate line");
+    await trendDate.selectOption(day(-2));
     assert.match(await readout.innerText(), /Measured total 1,000 work tokens[\s\S]*#42 · 800[\s\S]*Non-issue assignments · 100[\s\S]*Unattributed residual · 100/);
     assert.equal(await tokenPlot.locator(".token-chart-gap").count(), 1);
     assert.equal(await tokenPlot.locator(".token-chart-issue-0").innerText(), "#42");
@@ -394,19 +458,18 @@ async function verify(browser, origin, viewport) {
     assert.equal(heights[1], 0);
     assert.ok(Math.abs(heights[2] - 2 * heights[0]) < 1, "daily bar heights are proportional to the measured total");
     await tokenPlot.getByRole("button", { name: /Measured total 500/ }).focus();
-    assert.match(await readout.innerText(), /Measured total 500 work tokens[\s\S]*#43 · 450/);
+    assert.match(await readout.innerText(), /Measured total 500 work tokens[\s\S]*#43 · 250/);
     const latest = tokenPlot.getByRole("button", { name: /Measured total 1,000/ });
     await page.keyboard.press("End");
     assert.equal(await latest.evaluate(node => node === document.activeElement), true);
     await (viewport.width < 700 ? latest.tap() : latest.click());
     assert.match(await readout.innerText(), /#42 · 800/);
-    await page.screenshot({ path: path.join(previewDir, "effects-" + (viewport.width > 700 ? "desktop" : "mobile") + ".png"), fullPage: true });
+    await page.screenshot({ path: path.join(previewDir, "tokens-" + (viewport.width > 700 ? "desktop" : "mobile") + ".png"), fullPage: true });
     if (viewport.width < 700) assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), viewport.width);
 
-    await tokenPanel.getByRole("link", { name: "View assignment details →" }).click();
+    assert.equal(await tokenDetails.locator(".token-issue-table").isVisible(), false);
+    await tokenDetails.locator("summary").click();
     await tokenDetails.locator(".token-issue-table").waitFor();
-    assert.match(page.url(), /view=effects&token_detail=1/);
-    assert.equal(await tokenPanel.count(), 0);
     assert.equal(await tokenDetails.locator("table").count(), 4);
     assert.match(await tokenDetails.locator(".token-issue-table tbody").innerText(), /#42 · Token attribution[\s\S]*1,200[\s\S]*700[\s\S]*400[\s\S]*100/);
     assert.match(await tokenDetails.locator(".token-commits tbody").innerText(), /aaaaaaaa[\s\S]*Measure token attribution[\s\S]*#55[\s\S]*600[\s\S]*Confirmed/);
@@ -418,45 +481,67 @@ async function verify(browser, origin, viewport) {
     if (viewport.width < 700) assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), viewport.width);
     await tokenDetails.locator(".token-issue-table a[href*='token_issue=42']").click();
     await tokenDetails.locator(".token-daily-bar").waitFor();
+    assert.match(page.url(), /view=tokens&token_issue=42$/);
     assert.match(await tokenDetails.locator(".token-daily-bar").getAttribute("title"), /800 work tokens/);
     assert.equal(await tokenDetails.locator(".token-prs a[href$='/pull/55']").count(), 1);
 
     const tokens = data.tokens;
+    data.tokens = { ...tokens, categories: tokens.categories.map(({ daily, ...category }) => category) };
+    await page.goto(url + "&view=tokens");
+    await tokenPlot.waitFor();
+    assert.match(await trends.innerText(), /Daily review and CI assignments are unavailable\. Published totals \(work tokens\) · Review · 150 \/ CI · 150/);
     data.tokens = { ...tokens, daily: [{ date: day(-2), work: 900, turns: 8, measured_turns: 8 }] };
     delete data.tokens.categories;
     delete data.tokens.repositories;
     delete data.tokens.repository_unassigned;
-    await page.goto(url + "&view=effects");
+    delete data.tokens.providers;
+    await page.goto(url + "&view=effects&token_detail=1");
     await tokenPlot.locator(".token-chart-unknown").waitFor();
     assert.match(await readout.innerText(), /Measured total 900 work tokens[\s\S]*Daily assignments unavailable/);
-    await tokenPanel.getByRole("link", { name: "View assignment details →" }).click();
+    assert.equal(await trends.locator(".token-empty").count(), 2);
+    assert.equal(await trendDate.count(), 0);
+    assert.match(await workers.innerText(), /Codex\s+Implementation\s+Work data unavailable[\s\S]*Limit windows and usage are unavailable[\s\S]*Handovers · Unavailable/);
     await tokenDetails.locator(".token-issue-table").waitFor();
     assert.match(await tokenDetails.innerText(), /Work category assignments are unavailable in this snapshot/);
     assert.match(await tokenDetails.innerText(), /Repository assignments are unavailable in this snapshot/);
     data.tokens = tokens;
+    await page.goto(url + "&view=effects&token_issue=42");
+    await tokenDetails.locator(".token-daily-bar").waitFor();
+    assert.match(await tokenDetails.getByRole("link", { name: "← Token management" }).getAttribute("href"), /view=tokens$/);
     unavailable.add("tokens");
     await page.goto(url + "&view=effects");
-    await tokenPanel.locator(".token-unavailable").waitFor();
+    await tokenEvidence.getByText("Daily assignment observations are unavailable for comparison.").waitFor();
+    assert.match(await tokenEvidence.innerText(), /Work per token cannot be compared/);
     await live.locator(".effect-card").first().waitFor();
-    await page.goto(url + "&view=effects&token_detail=1");
-    await tokenDetails.locator(".token-unavailable").waitFor();
+    await tokenEvidence.getByRole("link", { name: "Open token management →" }).click();
+    await live.locator(".token-page .token-unavailable").waitFor();
     unavailable.delete("tokens");
     await page.goto(url);
     await live.locator(".flow-live-card").first().waitFor();
     await page.getByRole("button", { name: "日本語" }).click();
     await live.getByRole("heading", { name: "開発プロセスの改善度" }).waitFor();
+    assert.equal(await tokenNav.innerText(), "トークン管理");
+    assert.match(await tokenNav.getAttribute("href"), /lang=ja&view=tokens$/);
+    await tokenNav.click();
+    await live.getByRole("heading", { name: "トークン管理" }).waitFor();
     await page.goto(origin + "/development/flow/?lang=ja&view=effects");
+    await tokenEvidence.getByText(/割り付け率 50% → 90%/).waitFor();
+    assert.match(await tokenEvidence.innerText(), /Issue から作業を追跡[\s\S]*日平均の未帰属残差 250 → 100 作業トークン/);
+    assert.match(await tokenEvidence.innerText(), /着地した Issue \(100 万作業トークン当たり\) · 2,000 → 3,000/);
+    await tokenEvidence.getByRole("link", { name: "トークン管理を開く →" }).click();
     await tokenPlot.waitFor();
-    assert.match(await tokenPanel.innerText(), /組織の作業トークン割り付け[\s\S]*組織総量 · alopex-db[\s\S]*日別の作業トークン割り付け[\s\S]*Issue 以外への割り付け/);
-    assert.match(await tokenPanel.innerText(), /ターン計測率 · 90%/);
+    assert.match(await tokenPanel.locator(".token-freshness").innerText(), /取得時点 .* · 日別対象期間 /);
+    assert.match(await tokenPanel.innerText(), /計測総量[\s\S]*計測カバー率[\s\S]*日別の計測作業量と割り付け先[\s\S]*Issue 以外への割り付け[\s\S]*日別の未帰属残差[\s\S]*日別の割り付け率/);
+    assert.match(await workers.innerText(), /Codex\s+実装担当\s+1,800 作業トークン[\s\S]*5 時間枠[\s\S]*文脈占有 · 12,000 \/ 32,000 トークン/);
+    await workers.getByRole("button", { name: /Muse/ }).click();
+    assert.match(await workerDetail.innerText(), /Muse · 調整担当[\s\S]*割り付けデータ未取得[\s\S]*継続不能セッション · 未取得/);
     assert.doesNotMatch(await tokenPanel.innerText(), /配分|内訳|共有・横断/);
-    await tokenPanel.getByRole("link", { name: "割り付けの詳細を見る →" }).click();
+    assert.doesNotMatch(await tokenPanel.locator(".token-assignment-chart").innerText(), /%/);
+    await tokenDetails.locator("summary").click();
     await tokenDetails.locator(".token-issue-table").waitFor();
     assert.match(await tokenDetails.innerText(), /Issue ごとの割り付け[\s\S]*コミットごとの割り付け[\s\S]*種別ごとの割り付け[\s\S]*リポジトリごとの割り付け[\s\S]*リポジトリ未割り付け/);
     assert.doesNotMatch(await tokenDetails.innerText(), /%|配分|内訳|共有・横断/);
-    await live.getByRole("link", { name: "← 効果" }).click();
-    await tokenPlot.waitFor();
-    await page.goto(origin + "/development/flow/?lang=ja");
+    await live.getByRole("link", { name: "← ダッシュボード" }).click();
     await live.getByRole("heading", { name: "開発プロセスの改善度" }).waitFor();
     assert.match(await live.locator("#routing-impact > h2").innerText(), /工程の main 更新/);
     assert.match(await judgments.nth(0).innerText(), /1\/2[\s\S]*製品検証を起動 · 30日/);
