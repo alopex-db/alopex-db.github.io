@@ -1915,6 +1915,15 @@
     });
     s.append(svg("text", { x: 69, y: 89 }, dateLabel(timeline[0].at).slice(5)),
       svg("text", { x: 329, y: 89, "text-anchor": "end" }, dateLabel(timeline.at(-1).at).slice(5)));
+    // SVG text scales with its viewBox. Keep labels near 11 CSS pixels at any card width.
+    const resizeLabels = new ResizeObserver(() => {
+      if (!s.isConnected) { resizeLabels.disconnect(); return; }
+      const width = s.getBoundingClientRect().width;
+      if (width > 0) s.querySelectorAll("text").forEach(text => {
+        text.style.fontSize = (11 * 340 / width) + "px";
+      });
+    });
+    resizeLabels.observe(s);
     box.append(s); return box;
   }
   function workQueue() {

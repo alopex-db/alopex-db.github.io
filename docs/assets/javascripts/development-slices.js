@@ -5,7 +5,7 @@
   const words = {
     merge: ["PR merge time", "PR マージ時間"], effort: ["CI job-hours / run", "CI ジョブ時間 / 実行"],
     wait: ["Build job start delay · estimate", "Build ジョブ開始遅延（推計）"], failure: ["CI failure rate", "CI 失敗率"],
-    pending: ["Pending", "判定保留"], better: ["Improved", "改善"], worse: ["Worse", "悪化"],
+    currentSummary: ["Current values", "現在値の要約"], pending: ["Pending", "判定保留"], better: ["Improved", "改善"], worse: ["Worse", "悪化"],
     unchanged: ["Unchanged", "変化なし"], previous: ["Previous period", "前期間"],
     noComparison: ["No comparison evidence", "比較根拠なし"],
     notApplicable: ["Not applicable", "対象外"], product: ["Product", "製品"], process: ["Process", "工程"],
@@ -259,14 +259,15 @@
     function overlayCard(list, unit, kind) {
       const card = el("article", undefined, "flow-slice-facet flow-slice-overlay");
       card.append(el("h3", t(kind) + " · " + t(modeWord[mode])));
-      const legend = el("div", undefined, "flow-slice-overlay-legend");
+      const legend = el("aside", undefined, "flow-slice-overlay-legend");
+      legend.append(el("strong", t("currentSummary"), "flow-slice-summary-title"));
       list.forEach(([name, , series], index) => {
         const latest = series.slice().reverse().find(r => r.value !== null);
         const item = el("span", undefined, "flow-slice-overlay-item");
         item.style.setProperty("--slice-color", slicePalette[index % slicePalette.length]);
         item.append(el("span", words[name] ? t(name) : name),
           el("strong", latest ? fmt(latest.value, unit) + " · n=" + latest.n : "—"));
-        if (latest?.upper != null) item.append(el("small", t("p90") + " " + fmt(latest.upper, unit)));
+        if (latest?.upper != null) item.append(el("small", "· " + t("p90") + " " + fmt(latest.upper, unit)));
         const indexLatest = series.findLastIndex(r => r.value !== null);
         const prior = series[indexLatest - (data.period === "daily" ? 1 : 7)]?.value ?? null;
         const change = latest && prior > 0 ? 100 * (prior - latest.value) / prior : null;
