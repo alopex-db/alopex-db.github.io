@@ -48,50 +48,78 @@
   const tokenCategoryKeys = ["investigation", "design", "visualization", "release", "ci", "review"];
   const tokenWindowKinds = ["five_hour", "daily", "weekly", "monthly", "rolling"];
   const tokenWindowUnits = ["tokens", "requests", "messages", "credits", "percent"];
+  const tokenInstructionActions = ["implement", "coordinate", "advise", "handover", "pause", "resume"];
+  const tokenEffectKeys = ["merge", "effort", "wait", "failure", "routing", "work_per_token"];
   const tokenTimestamp = value => typeof value === "string" && /^\d{4}-\d{2}-\d{2}T/.test(value) &&
     /(?:Z|[+-]\d{2}:\d{2})$/.test(value) && Number.isFinite(Date.parse(value)) ? new Date(value).toISOString() : null;
   const optionalWork = value => valid(value) ? value : null;
   const landedCount = value => Number.isSafeInteger(value) && value >= 0 ? value : null;
+  const issueNumber = value => Number.isSafeInteger(value) && value > 0;
+  const tokenDate = value => typeof value === "string" && tokenDay({ date: value, work: 0 }) ? value : null;
   const normalizeTokenDays = rows => (Array.isArray(rows) ? rows : []).filter(row => row && typeof row === "object")
     .map(row => row.work == null ? { ...row, work: row.total } : row).filter(tokenDay);
+  function providerAssignments(rows, field, validDestination) {
+    if (!Array.isArray(rows)) return null;
+    return rows.filter(row => validDestination(row?.[field]) && valid(row.work)).map(row => {
+      const { confirmed, allocated, estimated } = row.tiers ?? {};
+      const total = confirmed + allocated + estimated;
+      const tiers = tokenTiers(row.tiers) && Math.abs(total - row.work) <= Number.EPSILON * row.work * 2
+        ? { confirmed, allocated, estimated } : null;
+      return { [field]: row[field], work: row.work, tiers };
+    });
+  }
+  function tokenInstructions(rows) {
+    if (!Array.isArray(rows)) return null;
+    return rows.flatMap(row => {
+      const at = tokenTimestamp(row?.at);
+      if (!at || !tokenInstructionActions.includes(row?.action)) return [];
+      return [{ at, action: row.action, issue: issueNumber(row.issue) ? row.issue : null,
+        category: tokenCategoryKeys.includes(row.category) ? row.category : null }];
+    });
+  }
   function tokenProviderData(entries) {
     const providers = {};
     for (const row of Array.isArray(entries) ? entries : []) {
       const key = typeof row?.provider === "string" ? row.provider.toLowerCase() : null;
       if (!tokenProviderKeys.includes(key) || Object.hasOwn(providers, key)) continue;
-      const issues = Array.isArray(row.issues) ? row.issues.filter(issue => Number.isInteger(issue?.number) &&
-        issue.number > 0 && valid(issue.work)).map(({ number, work }) => ({ number, work })) : null;
-      const categories = Array.isArray(row.categories) ? row.categories.filter(category =>
-        tokenCategoryKeys.includes(category?.key) && valid(category.work)).map(({ key, work }) => ({ key, work })) : null;
+      const issues = providerAssignments(row.issues, "number", issueNumber);
+      const categories = providerAssignments(row.categories, "key", key => tokenCategoryKeys.includes(key));
       const windows = Array.isArray(row.limit_windows) ? row.limit_windows.filter(window => window &&
         (tokenWindowKinds.includes(window.kind) || tokenTimestamp(window.resets_at) || valid(window.used) || valid(window.limit))).map(window => ({
         kind: tokenWindowKinds.includes(window.kind) ? window.kind : null,
         unit: tokenWindowUnits.includes(window.unit) ? window.unit : null,
         used: optionalWork(window.used), limit: optionalWork(window.limit), shared: window.shared === true,
         startedAt: tokenTimestamp(window.started_at), resetsAt: tokenTimestamp(window.resets_at),
-        observedAt: tokenTimestamp(window.observed_at)
+        observedAt: tokenTimestamp(window.observed_at), observations: landedCount(window.observations),
+        pace: optionalWork(window.unit === "percent" ? window.pace_percent_per_hour : window.pace_per_hour)
       })) : [];
       const sessions = row.sessions && typeof row.sessions === "object" ? {
         contextUsed: optionalWork(row.sessions.context_used), contextCapacity: optionalWork(row.sessions.context_capacity),
-        handovers: Number.isInteger(row.sessions.handovers) && valid(row.sessions.handovers) ? row.sessions.handovers : null,
-        dead: Number.isInteger(row.sessions.dead) && valid(row.sessions.dead) ? row.sessions.dead : null
+        handovers: landedCount(row.sessions.handovers), dead: landedCount(row.sessions.dead), threads: landedCount(row.sessions.threads),
+        active24h: landedCount(row.sessions.active_24h), active7d: landedCount(row.sessions.active_7d),
+        ready: landedCount(row.sessions.ready), stopped: landedCount(row.sessions.stopped), archived: landedCount(row.sessions.archived),
+        observedAt: tokenTimestamp(row.sessions.observed_at)
       } : null;
       const daily = normalizeTokenDays(row.daily).map(row => ({ date: row.date, work: row.work,
         landed_issues: landedCount(row.landed_issues), landed_commits: landedCount(row.landed_commits) }));
-      providers[key] = { work: optionalWork(row.work), issues, categories, windows, sessions, daily };
+      providers[key] = { work: optionalWork(row.work), issues, categories, instructions: tokenInstructions(row.instructions), windows, sessions, daily };
     }
     return providers;
   }
   function tokenWindowPace(window, now = Date.now()) {
     const start = Date.parse(window.startedAt), observed = Date.parse(window.observedAt), reset = Date.parse(window.resetsAt);
-    const hour = 3600000, elapsed = (observed - start) / hour;
-    const perHour = window.unit && valid(window.used) && elapsed > 0 && observed <= now && (!Number.isFinite(reset) || observed <= reset)
-      ? optionalWork(window.used / elapsed) : null;
-    const active = start <= observed && observed <= now && now < reset;
+    const hour = 3600000;
+    const validObservation = observed <= now && (!Number.isFinite(start) || start <= observed) &&
+      (!Number.isFinite(reset) || observed < reset);
+    const perHour = window.unit && window.observations >= 2 && validObservation ? optionalWork(window.pace) : null;
+    const expired = Number.isFinite(reset) && now >= reset;
+    const active = validObservation && now < reset;
     const reached = active && window.unit && valid(window.used) && valid(window.limit) && window.used >= window.limit;
-    const estimate = active && !reached && perHour > 0 && valid(window.limit)
-      ? start + (window.limit / perHour) * hour : null;
-    return { perHour, reached: !!reached, exhaustAt: estimate !== null && estimate < reset ? estimate : null };
+    const projectedAtReset = active && perHour !== null && valid(window.used)
+      ? optionalWork(window.used + perHour * (reset - observed) / hour) : null;
+    const estimate = active && !reached && perHour > 0 && valid(window.used) && valid(window.limit)
+      ? observed + ((window.limit - window.used) / perHour) * hour : null;
+    return { perHour, expired, reached: !!reached, projectedAtReset, exhaustAt: estimate !== null && estimate < reset ? estimate : null };
   }
   function tokenData(snapshot) {
     if (!envelope(snapshot, "tokens") || snapshot.status === "failed") return null;
@@ -123,9 +151,13 @@
       Number.isInteger(data.unattributed.turns) && data.unattributed.turns >= 0
       ? { ...data.unattributed } : null;
     const efficiencyEvents = (Array.isArray(data.efficiency_events) ? data.efficiency_events : []).filter(event =>
-      ["skill", "process"].includes(event?.kind) && tokenDay({ date: event.date, work: 0 }) &&
+      ["skill", "process"].includes(event?.kind) && tokenDate(event.date) &&
       (event.provider == null || tokenProviderKeys.includes(event.provider))).map(event => ({
-      date: event.date, kind: event.kind, provider: event.provider ?? null, pr: landedCount(event.pr) || null
+      date: event.date, kind: event.kind, provider: event.provider ?? null, pr: landedCount(event.pr) || null,
+      appliedDate: tokenDate(event.applied_date), skillsChanged: landedCount(event.skills_changed), skillCommits: landedCount(event.commits),
+      skillNames: (Array.isArray(event.skill_names) ? event.skill_names : []).filter(name =>
+        typeof name === "string" && /^[a-z0-9][a-z0-9_-]{0,79}$/i.test(name)),
+      expectedEffects: (Array.isArray(event.expected_effects) ? event.expected_effects : []).filter(key => tokenEffectKeys.includes(key))
     }));
     return { ...data, coverage: { ...coverage }, daily, issues: issues.map(issue => ({ ...issue,
       daily: (Array.isArray(issue.daily) ? issue.daily : []).filter(row =>
@@ -188,8 +220,21 @@
   function tokenOutputEvidence(daily, generatedAt) {
     const days = tokenOutputDays(daily, generatedAt);
     const compare = (rate, count) => tokenComparison(days.filter(row => row[rate] !== null), period => ({
-      rate: period.reduce((sum, row) => sum + row[count], 0) / period.reduce((sum, row) => sum + row.work, 0) * tokenOutputScale
+      rate: tokenPeriodRate(period, count)
     }));
+    return { issues: compare("issuesPerWork", "landedIssues"), commits: compare("commitsPerWork", "landedCommits") };
+  }
+  function tokenPeriodRate(period, field) {
+    return period.reduce((sum, row) => sum + row[field], 0) / period.reduce((sum, row) => sum + row.work, 0) * tokenOutputScale;
+  }
+  function tokenInterventionComparison(days, date) {
+    const from = day(date, -7), through = day(date, 7);
+    const compare = (rate, field) => {
+      const before = days.filter(row => row[rate] !== null && row.date >= from && row.date < date);
+      const after = days.filter(row => row[rate] !== null && row.date > date && row.date <= through);
+      const count = Math.min(before.length, after.length);
+      return count ? { count, before: tokenPeriodRate(before.slice(-count), field), after: tokenPeriodRate(after.slice(0, count), field) } : null;
+    };
     return { issues: compare("issuesPerWork", "landedIssues"), commits: compare("commitsPerWork", "landedCommits") };
   }
   function tokenChart(data) {
@@ -706,5 +751,5 @@
       improved: sufficient && a !== b ? (low ? b < a : b > a) : null,
       achieved: sufficient && goal !== null ? (low ? b <= goal : b >= goal) : null };
   }
-  return { issueComparison, issueRange, issueValueScale, issueTimeScale, issueFlags, issueSeries, restoreEvidence, finalFailureBucket, failureBreakdown, definitions, filename, legacyEnvelope, routingDays, versionReason, outcomeCounts, artifactBytes, failureGroups, routeCategory, day, valid, median, p90, envelope, tokenData, tokenChart, tokenEvidence, tokenOutputDays, tokenOutputEvidence, tokenWindowPace, tokenAssignedWork, tokenRepository, tokenIssueRows, tokenCommits, join, windowValue, series, mergeObservation, mergeReduction, ciTarget, effortMix, interventionGroups };
+  return { issueComparison, issueRange, issueValueScale, issueTimeScale, issueFlags, issueSeries, restoreEvidence, finalFailureBucket, failureBreakdown, definitions, filename, legacyEnvelope, routingDays, versionReason, outcomeCounts, artifactBytes, failureGroups, routeCategory, day, valid, median, p90, envelope, tokenData, tokenChart, tokenEvidence, tokenOutputDays, tokenOutputEvidence, tokenInterventionComparison, tokenWindowPace, tokenAssignedWork, tokenRepository, tokenIssueRows, tokenCommits, join, windowValue, series, mergeObservation, mergeReduction, ciTarget, effortMix, interventionGroups };
 });
