@@ -1180,10 +1180,54 @@
       .forEach(t => row.append(el("td", t))); body.append(row); });
     table.append(body); details.append(table); return details;
   }
+  let overviewDays = 30;
+  function overviewCard(kind, today) {
+    const ctx = kind === "wait" ? { ...context, runner: waitOS } :
+      kind === "effort" ? { ...context, effortScope } : context;
+    const { rows, last, prior, improvement } = core.series(kind, ctx, today, overviewDays, "rolling");
+    const card = el("article", undefined, "flow-overview-tile");
+    card.append(el("h3", metrics[kind]() + " · " + units[kind] + " / " + tr("7-day window", "7日窓")));
+    card.append(el("strong", fmt(last.value, units[kind]), "flow-overview-value"));
+    let state = tr("Pending", "判定保留"), tone = "neutral";
+    if (improvement !== null) {
+      state = improvement > 0 ? tr("Improved", "改善") : improvement < 0 ? tr("Worse", "悪化") : tr("Unchanged", "変化なし");
+      tone = improvement > 0 ? "good" : improvement < 0 ? "bad" : "neutral";
+    }
+    const changeUnit = kind === "failure" ? "pp" : "%";
+    const change = improvement === null ? "—" : (improvement > 0 ? "↓ " : improvement < 0 ? "↑ " : "→ ") + fmt(Math.abs(improvement), changeUnit);
+    if (last.value === null) state = tr("No complete observations", "完了観測なし");
+    if (improvement === null && last.value !== null) state = tr("Comparison pending", "前比判定保留");
+    card.append(el("div", state + " · " + change, "flow-outcome-change flow-outcome-" + tone),
+      el("small", tr("Previous", "前期間") + " " + fmt(prior.value, units[kind])));
+    if (improvement === null) {
+      const reason = !last.complete || !prior.complete ? tr("Incomplete window", "期間未完了・欠測") :
+        last.value === null || prior.value === null ? tr("No samples", "標本なし") : tr("Zero baseline", "比較基準ゼロ");
+      card.append(el("small", reason));
+    }
+    const values = rows.map(r => r.value).filter(v => v !== null);
+    if (values.length) {
+      const high = Math.max(1, ...values), chart = svg("svg", { viewBox: "0 0 320 65", role: "img", "aria-label": tr("7-day rolling trend", "7日移動集計の推移") });
+      let points = [];
+      const flush = () => { if (points.length > 1) chart.append(svg("polyline", { points: points.join(" "), class: "flow-outcome-line" })); points = []; };
+      rows.forEach((r, i) => {
+        if (r.value === null) { flush(); return; }
+        const x = 4 + 312 * i / Math.max(1, rows.length - 1), y = 61 - 56 * r.value / high;
+        points.push(x + "," + y);
+        chart.append(svg("circle", { cx: x, cy: y, r: 1.8, class: "flow-outcome-point" }));
+      }); flush(); card.append(chart);
+    }
+    const detail = el("details", undefined, "flow-overview-evidence");
+    detail.dataset.liveKey = "overview-" + kind;
+    detail.append(el("summary", tr("Details", "詳細")), el("p", rows.at(-1).date + " · n=" + (last.n ?? "—") +
+      " · " + tr("Previous n=", "前期間 n=") + (prior.n ?? "—")),
+      el("p", tr("Rolling 7 days; adjacent completed windows. Missing or incomplete data defer judgment.", "7日移動集計・隣接期間比較。欠測・未完了は判定保留。")));
+    if (improvement === null) detail.append(el("p", tr("Comparison unavailable: incomplete data, missing samples or zero baseline.", "比較不可 · 未完了・標本不足・比較基準ゼロを確認してください。")));
+    card.append(detail); return card;
+  }
   function drawMetric(kind, today) {
     const metricContext = kind === "wait" ? { ...context, runner: waitOS } :
       kind === "effort" ? { ...context, effortScope } : context;
-    const result = core.series(kind, metricContext, today, 30, period),
+    const result = core.series(kind, metricContext, today, overviewDays, period),
       rows = result.rows, last = result.last;
     const card = el("article", undefined, "flow-outcome-card flow-live-card");
     card.append(el("h3", metrics[kind]() + " · " + units[kind] + " / " +
@@ -1310,8 +1354,8 @@
       }
       if (!hasAccel || row.accel === null) flushAccel(); else accel.push(x(i) + "," + ay(row.accel));
     }); flushAccel();
-    [0, 14, 29].forEach(i => s.append(svg("text", { x: x(i), y: plotEnd + 25,
-      "text-anchor": i === 0 ? "start" : i === 29 ? "end" : "middle" }, rows[i].date.slice(5))));
+    [0, Math.floor((rows.length - 1) / 2), rows.length - 1].forEach(i => s.append(svg("text", { x: x(i), y: plotEnd + 25,
+      "text-anchor": i === 0 ? "start" : i === rows.length - 1 ? "end" : "middle" }, rows[i].date.slice(5))));
     const markers = new Map();
     markerGroups(kind).forEach(g => {
       const i = rows.findIndex(row => row.date === dateLabel(g.last));
@@ -2207,34 +2251,43 @@
     const top = section("process-outcomes", tr("Development process improvement", "開発プロセスの改善度"));
     top.firstElementChild.replaceWith(el("h1", top.firstElementChild.textContent));
     const periodSwitch = el("div", undefined, "flow-live-period-switch");
-    [["rolling", tr("7 days", "7日")], ["daily", tr("Daily", "日次")]].forEach(([key, label]) => {
-      const b = button(label, () => { period = key; queueRender(true); }); b.dataset.liveFocus = "period-" + key;
-      b.setAttribute("aria-pressed", String(period === key)); periodSwitch.append(b);
+    periodSwitch.append(el("span", tr("Display period", "表示期間")));
+    [[7, tr("7 days", "7日")], [30, tr("30 days", "30日")]].forEach(([days, label]) => {
+      const b = button(label, () => { overviewDays = days; queueRender(true); });
+      b.dataset.liveFocus = "display-" + days;
+      b.setAttribute("aria-pressed", String(overviewDays === days)); periodSwitch.append(b);
     });
     const toolbar = el("div", undefined, "flow-live-toolbar"); toolbar.append(periodSwitch);
-    const candidateToggle = button(tr("Candidate changes", "候補施策"), () => {
-      showCandidates = !showCandidates; queueRender(true);
-    });
-    candidateToggle.dataset.liveFocus = "candidate-changes";
-    candidateToggle.setAttribute("aria-pressed", String(showCandidates)); toolbar.append(candidateToggle); top.append(toolbar);
+    const freshness = ["prs", "ci"].map(k => streams[k]?.last_complete_success_at || streams[k]?.last_success_at)
+      .filter(t => t && Number.isFinite(Date.parse(t))).sort();
+    toolbar.append(el("small", tr("Source updated ", "取得更新 ") + (freshness[0] ? freshness[0].slice(0, 16).replace("T", " ") + " UTC" : "—"),
+      "flow-overview-freshness"));
     const filterPanel = el("details", undefined, "flow-live-filters");
     filterPanel.dataset.liveKey = "filters";
     const filterButton = el("summary"); filterButton.setAttribute("aria-label", tr("Filter", "絞り込み"));
     filterButton.title = tr("Filter", "絞り込み"); filterButton.append(window.FlowNotes.icon("filter"));
     filterPanel.append(filterButton, templates.filters.cloneNode(true)); toolbar.append(filterPanel, status);
-    const grid = el("div", undefined, "flow-outcome-grid flow-outcome-overview");
-    Object.keys(metrics).forEach(kind => {
-      const card = drawMetric(kind, today);
-      if (card) grid.append(card);
+    const grid = el("div", undefined, "flow-overview-grid");
+    Object.keys(metrics).forEach(kind => grid.append(overviewCard(kind, today)));
+    const expanded = el("details", undefined, "flow-overview-expanded");
+    expanded.dataset.liveKey = "overview-expanded";
+    expanded.append(el("summary", tr("Detailed charts and controls", "詳細グラフ・操作")));
+    const full = el("div", undefined, "flow-outcome-grid flow-outcome-overview");
+    Object.keys(metrics).forEach(kind => { const card = drawMetric(kind, today); if (card) full.append(card); });
+    const candidateToggle = button(tr("Candidate changes", "候補施策"), () => {
+      showCandidates = !showCandidates; queueRender(true);
     });
+    candidateToggle.dataset.liveFocus = "candidate-changes";
+    candidateToggle.setAttribute("aria-pressed", String(showCandidates));
     const key = el("div", undefined, "flow-live-legend flow-shared-key");
-    if (grid.querySelector(".flow-live-positive, .flow-live-negative"))
+    if (full.querySelector(".flow-live-positive, .flow-live-negative"))
       key.append(el("span", tr("Δ daily change", "Δ 日次改善幅"), "flow-live-key-delta"));
-    if (grid.querySelector(".flow-live-accel"))
+    if (full.querySelector(".flow-live-accel"))
       key.append(el("span", tr("Δ² change in Δ", "Δ² 改善幅の変化"), "flow-live-key-accel"));
-    if (grid.querySelector(".flow-live-marker"))
+    if (full.querySelector(".flow-live-marker"))
       key.append(el("span", tr("Change PRs", "施策 PR"), "flow-live-key-marker"));
-    top.append(detail("effects", {}, tr("Effects by improvement issue ↗", "改善 Issue ごとの効果 ↗")), key, grid);
+    expanded.append(candidateToggle, key, full);
+    top.append(toolbar, grid, expanded, detail("effects", {}, tr("Effects by improvement issue ↗", "改善 Issue ごとの効果 ↗")));
     body.append(top);
     const filtered = templates.filtered.cloneNode(true); body.append(filtered);
     const root = templates.slices.cloneNode(true); body.append(root);

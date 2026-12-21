@@ -413,3 +413,42 @@
 @media (max-width: 500px) {
   .flow-merge-summary { grid-template-columns: 1fr; gap: .45rem; }
 }
+
+/* Overview keeps the decision and trend visible together. */
+#process-outcomes > h1 { font-size: clamp(1.25rem, 2vw, 1.65rem); margin: .15rem 0 .3rem; }
+#process-outcomes > .flow-live-toolbar { margin: .2rem 0 .45rem; }
+.flow-live-period-switch { align-items: center; margin: 0; }
+.flow-live-period-switch > span { font-size: .78rem; font-weight: 650; }
+.flow-overview-grid { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: .55rem; }
+.flow-overview-tile { min-width: 0; padding: .55rem .65rem; border: 1px solid var(--flow-border); border-radius: .4rem; background: var(--flow-bg); }
+.md-typeset .flow-overview-tile h3 { font-size: .78rem; margin: 0 0 .2rem; line-height: 1.35; }
+.flow-overview-value { display: block; font-size: clamp(1.2rem, 2.2vw, 1.8rem); line-height: 1.2; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.flow-overview-tile small { display: block; color: var(--flow-muted); font-size: .7rem; }
+.flow-overview-tile svg { display: block; width: 100%; height: 3.2rem; }
+.md-typeset .flow-overview-evidence, .md-typeset .flow-overview-expanded { background: transparent; border: 0; box-shadow: none; margin: .15rem 0; padding: 0; }
+.md-typeset .flow-overview-evidence > summary, .md-typeset .flow-overview-expanded > summary { background: transparent; padding: .15rem 0; font-size: .72rem; color: var(--flow-muted); }
+@media (max-width: 1000px) { .flow-overview-grid { grid-template-columns: repeat(2,minmax(0,1fr)); } }
+@media (max-width: 500px) {
+  .flow-overview-grid { grid-template-columns: 1fr; }
+  .flow-overview-tile { padding: .45rem .6rem; }
+}
+
+/* Native disclosure labels have their own indicator, outside the text. */
+.md-typeset :is(.flow-overview-evidence, .flow-overview-expanded) > summary {
+  display: flex; align-items: center; justify-content: space-between; gap: .5rem;
+  padding: .25rem .35rem; min-height: 1.65rem; list-style: none;
+}
+.md-typeset :is(.flow-overview-evidence, .flow-overview-expanded) > summary::before {
+  content: none !important; display: none !important;
+}
+.md-typeset :is(.flow-overview-evidence, .flow-overview-expanded) > summary::after {
+  content: ""; position: static; display: block; flex: 0 0 .4rem;
+  width: .4rem; height: .4rem; border: solid currentColor; border-width: 0 1.5px 1.5px 0;
+  transform: rotate(-45deg); background: none; mask: none;
+}
+.md-typeset :is(.flow-overview-evidence, .flow-overview-expanded)[open] > summary::after {
+  transform: rotate(45deg);
+}
+.md-typeset :is(.flow-overview-evidence, .flow-overview-expanded) > summary:focus-visible {
+  outline: 2px solid var(--flow-series-1); outline-offset: 2px;
+}
