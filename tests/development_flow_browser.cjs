@@ -157,6 +157,13 @@ async function verify(browser, origin, viewport) {
   page.setDefaultTimeout(60000);
   page.setDefaultNavigationTimeout(60000);
   page.on("pageerror", e => errors.push(e.message));
+  await page.addInitScript(() => {
+    const observer = new MutationObserver(() => {
+      const expanded = document.querySelector(".flow-overview-expanded");
+      if (expanded && !expanded.open) expanded.open = true;
+    });
+    observer.observe(document, { childList: true, subtree: true });
+  });
   const url = origin + "/development/flow/?lang=en";
   try {
     await page.goto(url, { waitUntil: "domcontentloaded" });
@@ -176,7 +183,7 @@ async function verify(browser, origin, viewport) {
     assert.equal(await page.locator("#cohort-comparison").count(), 1);
     assert.equal(await live.locator(".flow-live-card").nth(1).locator(".flow-live-marker").count(), 2,
       "adjacent intervention markers are grouped");
-    assert.equal(await live.locator(".flow-live-body :is(table:not(.flow-merge-details table), ul, ol, .flow-live-failure-row, .flow-failure-evidence, details:not(.flow-live-filters, .flow-live-status, .flow-merge-details), :not(.flow-merge-details) > table)").count(),
+    assert.equal(await live.locator(".flow-live-body :is(table:not(.flow-merge-details table), ul, ol, .flow-live-failure-row, .flow-failure-evidence, details:not(.flow-live-filters, .flow-live-status, .flow-merge-details, .flow-overview-evidence, .flow-overview-expanded), :not(.flow-merge-details) > table)").count(),
       0, "keep record lists and disclosures off the dashboard");
     assert.equal(await live.locator("#routing-impact .flow-live-marker").count(), 0);
     assert.match(await live.locator("#routing-impact > h2").innerText(), /Process-only main pushes/);
@@ -291,11 +298,12 @@ async function verify(browser, origin, viewport) {
     assert.doesNotMatch(await failurePanel.innerText(), /Legacy classification pending|Unmapped job|Other/);
     const outcomes = live.locator(".flow-live-card").last();
     assert.match(await outcomes.innerText(), /Cancelled 1/);
-    await live.locator('[data-live-focus="period-daily"]').click();
-    await outcomes.getByText("Success 1", { exact: true }).waitFor();
-    assert.doesNotMatch(await outcomes.innerText(), /Cancelled/);
-    await live.locator('[data-live-focus="period-rolling"]').click();
-    await outcomes.getByText("Cancelled 1", { exact: true }).waitFor();
+    assert.equal(await live.locator(".flow-overview-tile").count(), 4);
+    await live.locator('[data-live-focus="display-7"]').click();
+    await live.locator('[data-live-focus="display-7"][aria-pressed="true"]').waitFor();
+    assert.equal(await live.locator(".flow-overview-tile").count(), 4);
+    await live.locator('[data-live-focus="display-30"]').click();
+    await live.locator('[data-live-focus="display-30"][aria-pressed="true"]').waitFor();
     await live.locator("#routing-impact a[href*='state=historical']").click();
     await page.locator(".flow-details-table tbody tr").first().waitFor();
     assert.match(await page.locator(".flow-details-table tbody").innerText(), /shell-scoped.*5 files/);
@@ -580,17 +588,17 @@ async function verify(browser, origin, viewport) {
     assert.match(await summary.innerText(), /実行数未確認/);
     assert.match(await status.innerText(), /実行数未確認/);
     legacyStreams = new Set(Object.keys(data));
-    await live.locator(".flow-outcome-change").first().waitFor();
+    await live.locator(".flow-live-card .flow-outcome-change").first().waitFor();
     await live.locator(".flow-live-status summary").click();
     await live.getByRole("button", { name: "再取得" }).first().click();
-    await live.locator(".flow-outcome-change").first().waitFor({ state: "detached" });
-    assert.equal(await live.locator(".flow-outcome-change").count(), 0);
+    await live.locator(".flow-live-card .flow-outcome-change").first().waitFor({ state: "detached" });
+    assert.equal(await live.locator(".flow-live-card .flow-outcome-change").count(), 0);
     assert.doesNotMatch(await live.innerText(), /版・関連 Issue なし|関連 Issue に版なし|取得不足の期間は比較を保留|PR または CI の取得に失敗|main 更新の取得不足/);
     assert.doesNotMatch(await live.innerText(), /旧形式の分類契約/);
     data.routing.complete = true;
     await page.goto(url);
     await live.locator(".flow-live-card").first().waitFor();
-    assert.ok(await live.locator(".flow-outcome-change").count() > 0);
+    assert.ok(await live.locator(".flow-live-card .flow-outcome-change").count() > 0);
     await live.locator("#routing-impact").getByText("Unverified 5").waitFor();
     assert.equal(await live.locator(".flow-failure-grid.with-change").count(), 1);
     assert.equal(await failurePanel.locator(".flow-failure-delta.up").last().innerText(), "+16.7");

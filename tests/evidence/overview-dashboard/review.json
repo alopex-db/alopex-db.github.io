@@ -1,0 +1,155 @@
+{
+  "dashboard": {
+    "audience": {
+      "type": "監視・報告",
+      "reader": "開発プロセスの読者",
+      "decision": "現在値と前期間の変化",
+      "action": "詳細で根拠を確認",
+      "situation_map": "概要 → 指標 → 詳細"
+    },
+    "metrics": {
+      "definitions": "FlowLiveCore.series を維持",
+      "goals": "目標値は変更なし",
+      "issue_mapping": [
+        76,
+        105,
+        965,
+        1014
+      ]
+    },
+    "layout": {
+      "panel_questions": "4指標の状態",
+      "grid": "1280px 4列",
+      "density": "1280 / 375px",
+      "desktop": "a1280.png",
+      "mobile": "a375.png"
+    },
+    "navigation": {
+      "drilldown": "詳細展開と施策比較",
+      "filters": "全概要パネル共通の7日・30日表示",
+      "range_test": "表示点数のみ変更。7日集計窓は固定",
+      "axis_test": "詳細グラフに既存軸を維持"
+    },
+    "operations": {
+      "freshness": "PR・CI の取得更新時刻",
+      "owner": "既存サイト保守担当",
+      "maintenance": "既存配信",
+      "sprawl": "既存概要を変更",
+      "observe": "公開スナップショット",
+      "backfill": "既存収集",
+      "reproduce": "既存証跡"
+    },
+    "production": {
+      "version": "独立 clone 一時プレビュー",
+      "url": "https://alopex-db.github.io/development/flow/?lang=ja",
+      "data_evidence": "公開 PR・CI スナップショット",
+      "selector": "core.series",
+      "source_ids": [
+        76,
+        105,
+        965,
+        1014
+      ],
+      "display_ids": [
+        76,
+        105,
+        965,
+        1014
+      ]
+    },
+    "merge_card": {
+      "question": "PR 作成からマージまでの現在値と変化",
+      "scope": "開発フロー /development/flow/?lang=ja の概要",
+      "hierarchy": "現在 P50・比較を主図直上に置き、Δ/Δ² は閉じた補助表へ移動",
+      "controls": "7日・日次の切替。施策未指定時は隣接期間と明記"
+    }
+  },
+  "elements": {
+    "representation": {
+      "question": "現在値と前期間比較",
+      "type": "集計線",
+      "relationship": "同じ7日窓",
+      "figure_evidence": "a1280.png"
+    },
+    "kpi": {
+      "value": "各指標の現在値",
+      "baseline": "前7日窓",
+      "period": "7日移動",
+      "state": "改善・悪化・判定保留",
+      "verdict": "既存計算を使用"
+    },
+    "comparison": {
+      "before": "施策前 n と値",
+      "after": "施策後 n と値",
+      "counts": "前後件数",
+      "change": "改善幅と保留",
+      "goal": "既存目標または未設定",
+      "verdict": "未完了は暫定・判定保留"
+    },
+    "series": {
+      "axis": "率は 0/50/100、件数整数",
+      "scale": "対数または線形を表示",
+      "events": "PR 旗とリンク",
+      "threshold": "前後各3観測と期間完了",
+      "units": "min, ms, %, 件"
+    },
+    "quality": {
+      "missing": "欠損をゼロにしない",
+      "partial": "未完了期間は暫定",
+      "format": "負のゼロを正規化",
+      "color": "凡例を表示",
+      "accessibility": "キーボード選択、文字ラベル",
+      "desktop": "a1280.png",
+      "mobile": "a375.png"
+    },
+    "merge_card": {
+      "current": "PR 一覧の作成・マージ時刻から P50/P90 を計算",
+      "comparison": "宣言済み施策は前後14日、未指定なら隣接期間。短縮率は (前−後)/前",
+      "missing": "一覧未取得・期間未完了・時刻不足・対象 PR なしを区別",
+      "priority": "主図は P50/P90。Δ/Δ² は初期状態で閉じた補助表",
+      "desktop": "merge-after-1280.png",
+      "mobile": "merge-after-375.png",
+      "before_desktop": "merge-before-1280.png",
+      "before_mobile": "merge-before-375.png",
+      "verification": {
+        "text": "PR 作成からマージまで \n現在 P50\n9.5 h\nP90 52.4 h\n2026-12-14 – 2026-12-20 UTC · n=77\n施策未指定 · 隣接期間の比較\n↑ 悪化 480.5%\n1.6 h (n=22) → 9.5 h (n=77)\n2026-12-07 – 2026-12-13 → 2026-12-14 – 2026-12-20 UTC\n0\n11.2\n147.7\nlog\nP90\nP50\n11-21\n12-05\n12-20\n補助情報 · 日次変化 Δ / Δ²",
+        "windows": [
+          {
+            "start": "2026-12-14",
+            "end": "2026-12-20",
+            "n": 77,
+            "p50": 9.456388888888888,
+            "p90": 52.41
+          },
+          {
+            "start": "2026-12-07",
+            "end": "2026-12-13",
+            "n": 22,
+            "p50": 1.629027777777778,
+            "p90": 85.84722222222223
+          },
+          {
+            "start": "2026-12-14",
+            "end": "2026-12-20",
+            "n": 77,
+            "p50": 9.456388888888888,
+            "p90": 52.41
+          }
+        ],
+        "reduction": -480.4927956347514,
+        "through": "2026-12-21T02:41:59Z",
+        "status": "ok"
+      }
+    },
+    "chart_encoding": {
+      "mark_source": "aggregate",
+      "connect": true,
+      "aggregation": "各日を終点とする7日窓。PR・待機の中央値、CI時間平均、失敗率",
+      "series_count": 1,
+      "series_legend": false,
+      "title_unit": "h, h/run, min, %",
+      "title_observation": "7日窓"
+    }
+  },
+  "failures": []
+}
