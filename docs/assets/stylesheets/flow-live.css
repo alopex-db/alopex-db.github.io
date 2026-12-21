@@ -513,3 +513,11 @@
 .flow-review-metric > small, .flow-review-metric > span, .flow-live-spark > small { display: block; margin-block: .25rem; }
 .flow-live-spark svg text { font-size: 10px; }
 .flow-review-toolbar { min-width: 0; }
+
+.token-page .flow-review-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.token-page .flow-review-metric { min-width: 0; padding: .65rem; }
+.token-page .flow-review-metric strong { font-size: clamp(1rem, 1.7vw, 1.45rem); }
+@media (max-width: 700px) {
+  .token-page .flow-review-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .token-page .flow-review-metric strong { font-size: clamp(.85rem, 3.4vw, 1.25rem); }
+}

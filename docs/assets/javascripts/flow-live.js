@@ -402,7 +402,7 @@
   }
   function reviewMetric(label, value, previous = null, verdict = null, unit = "") {
     const card = el("article", undefined, "flow-live-mini flow-review-metric");
-    card.append(el("h3", label), el("strong", value == null ? "—" : fmt(value, unit)));
+    card.append(el("h3", label + (unit ? " · " + unit : "")), el("strong", value == null ? "—" : fmt(value, "")));
     card.append(el("span", verdict || tr("Comparison unavailable · judgment pending", "比較根拠なし・判定保留")),
       el("small", tr("Previous period ", "前期間 ") + (previous == null ? "—" : fmt(previous, unit))));
     return card;
