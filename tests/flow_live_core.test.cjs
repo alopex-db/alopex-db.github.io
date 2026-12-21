@@ -251,7 +251,9 @@ test("optional worker measurements expose only approved identities and public ag
     providers: [{ provider: "Codex", work: 0, machine: "private-host", thread: "private-thread",
       issues: [{ number: 19, work: 20, thread: "private-thread" }, { number: 0, work: 50 }],
       categories: [{ key: "design", work: 30 }, { key: "private-thread", work: 50 }],
-      limit_windows: [{ kind: "weekly", unit: "credits", used: 30, limit: -2, machine: "private-host" }],
+      limit_windows: [{ kind: "weekly", unit: "credits", used: 30, limit: -2, machine: "private-host" },
+        { kind: "five_hour", unit: "percent", used: 32, limit: 100, shared: true,
+          started_at: "2026-12-21T00:00:00Z", observed_at: "2026-12-21T02:00:00Z", resets_at: "2026-12-21T05:00:00Z" }],
       sessions: { context_used: 0, context_capacity: 100, handovers: 0, dead: -1, machine: "private-host" },
       daily: [{ date: "2026-12-20", total: 20, landed_issues: 0, landed_commits: -1, thread: "private-thread" }] },
     { provider: "Muse", sessions: null }, { provider: "private-host", work: 700 }],
@@ -262,7 +264,9 @@ test("optional worker measurements expose only approved identities and public ag
   assert.deepEqual(Object.keys(providers), ["codex", "muse"]);
   assert.deepEqual(providers.codex, { work: 0, issues: [{ number: 19, work: 20 }], categories: [{ key: "design", work: 30 }],
     windows: [{ kind: "weekly", unit: "credits", used: 30, limit: null, shared: false,
-      startedAt: null, resetsAt: null, observedAt: null }],
+      startedAt: null, resetsAt: null, observedAt: null },
+    { kind: "five_hour", unit: "percent", used: 32, limit: 100, shared: true, startedAt: "2026-12-21T00:00:00.000Z",
+      observedAt: "2026-12-21T02:00:00.000Z", resetsAt: "2026-12-21T05:00:00.000Z" }],
     sessions: { contextUsed: 0, contextCapacity: 100, handovers: 0, dead: null },
     daily: [{ date: "2026-12-20", work: 20, landed_issues: 0, landed_commits: null }] });
   assert.deepEqual(providers.muse, { work: null, issues: null, categories: null, windows: [], sessions: null, daily: [] });

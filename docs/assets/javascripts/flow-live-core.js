@@ -47,7 +47,7 @@
   const tokenProviderKeys = ["codex", "claude", "gemini", "grok", "muse"];
   const tokenCategoryKeys = ["investigation", "design", "visualization", "release", "ci", "review"];
   const tokenWindowKinds = ["five_hour", "daily", "weekly", "monthly", "rolling"];
-  const tokenWindowUnits = ["tokens", "requests", "messages", "credits"];
+  const tokenWindowUnits = ["tokens", "requests", "messages", "credits", "percent"];
   const tokenTimestamp = value => typeof value === "string" && /^\d{4}-\d{2}-\d{2}T/.test(value) &&
     /(?:Z|[+-]\d{2}:\d{2})$/.test(value) && Number.isFinite(Date.parse(value)) ? new Date(value).toISOString() : null;
   const optionalWork = value => valid(value) ? value : null;

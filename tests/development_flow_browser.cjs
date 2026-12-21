@@ -78,7 +78,9 @@ async function verify(browser, origin, viewport) {
           { date: day(-2), work: 800, landed_issues: 1, landed_commits: 2 }],
         limit_windows: [{ kind: "five_hour", unit: "messages", used: 60, limit: 100,
           started_at: hour(-2), observed_at: hour(0), resets_at: hour(3) },
-        { kind: "weekly", unit: "credits", used: 40, started_at: hour(-20), observed_at: hour(0), resets_at: hour(148), shared: true }],
+        { kind: "weekly", unit: "credits", used: 40, started_at: hour(-20), observed_at: hour(0), resets_at: hour(148), shared: true },
+        { kind: "monthly", unit: "percent", used: 32, limit: 100,
+          started_at: hour(-384), observed_at: hour(0), resets_at: hour(360) }],
         sessions: { context_used: 12000, context_capacity: 32000, handovers: 2, dead: 1, name: "private-thread" } },
       { provider: "Claude", work: 500, issues: [{ number: 43, work: 250 }], categories: [], sessions: { handovers: 0 } },
       { provider: "private-machine", work: 100 }],
@@ -424,8 +426,11 @@ async function verify(browser, origin, viewport) {
     assert.deepEqual(await workers.getByRole("button").locator("strong").allInnerTexts(), ["Codex", "Claude", "Gemini", "Grok", "Muse"]);
     assert.match(await workers.getByRole("button", { name: /Codex/ }).innerText(), /Codex\s+Implementation\s+1,800 work tokens/);
     assert.match(await workerDetail.innerText(), /Issue assignments[\s\S]*#42 · 800 work tokens[\s\S]*Design & documents · 250 work tokens/);
+    assert.doesNotMatch(await workerDetail.locator(".token-worker-assignments").innerText(), /%/);
     assert.match(await workerDetail.innerText(), /5-hour window[\s\S]*60 \/ 100 messages[\s\S]*30 messages \/ hour[\s\S]*limit could be reached by/);
     assert.match(await workerDetail.innerText(), /Weekly window · Shared[\s\S]*40 \/ Unknown credits/);
+    const percentWindow = workerDetail.locator(".token-worker-windows li").filter({ hasText: "Monthly window" });
+    assert.match(await percentWindow.innerText(), /Used \/ limit · 32 \/ 100 %[\s\S]*Observed pace · 0\.0833 % \/ hour/);
     const workerOutput = workerDetail.locator(".token-output"), outputDate = workerOutput.getByLabel("Output observation date");
     assert.deepEqual(await workerOutput.locator(".token-trend-readout").allInnerTexts(), ["1,250", "2,500"]);
     assert.match(await workerOutput.locator(".token-output-day").innerText(), /800 work tokens[\s\S]*Skill adoption · Codex · PR #56[\s\S]*Process improvement · PR #902/);
@@ -443,7 +448,7 @@ async function verify(browser, origin, viewport) {
     await workers.getByRole("button", { name: /Gemini/ }).click();
     assert.match(await workerDetail.innerText(), /Gemini · Advice[\s\S]*Assignments unavailable[\s\S]*Context occupancy · Unavailable/);
     assert.match(await workerOutput.innerText(), /Daily landed counts and measured work are unavailable for the same scope/);
-    assert.doesNotMatch(await workers.innerText(), /private-machine|private-thread|%/);
+    assert.doesNotMatch(await workers.innerText(), /private-machine|private-thread/);
     const trends = tokenPanel.locator(".token-trends");
     const trendDate = trends.getByLabel("Observation date");
     assert.equal(await trends.getByRole("img", { name: "Daily assignment rate" }).count(), 1);
@@ -541,6 +546,8 @@ async function verify(browser, origin, viewport) {
     assert.match(await tokenPanel.locator(".token-freshness").innerText(), /取得時点 .* · 日別対象期間 /);
     assert.match(await tokenPanel.innerText(), /計測総量[\s\S]*計測カバー率[\s\S]*日別の計測作業量と割り付け先[\s\S]*Issue 以外への割り付け[\s\S]*日別の未帰属残差[\s\S]*日別の割り付け率/);
     assert.match(await workers.innerText(), /Codex\s+実装担当\s+1,800 作業トークン[\s\S]*5 時間枠[\s\S]*文脈占有 · 12,000 \/ 32,000 トークン/);
+    const percentWindowJa = workerDetail.locator(".token-worker-windows li").filter({ hasText: "月次枠" });
+    assert.match(await percentWindowJa.innerText(), /使用量 \/ 上限 · 32 \/ 100 %[\s\S]*観測した消費ペース · 0\.0833 % \/ 時間/);
     await workers.getByRole("button", { name: /Muse/ }).click();
     assert.match(await workerDetail.innerText(), /Muse · 調整担当[\s\S]*割り付けデータ未取得[\s\S]*継続不能セッション · 未取得/);
     assert.doesNotMatch(await tokenPanel.innerText(), /配分|内訳|共有・横断/);
