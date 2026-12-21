@@ -491,3 +491,38 @@
 .md-typeset .flow-overview-toolbar .flow-live-status { width: 2rem; min-width: 2rem; flex: 0 0 2rem; }
 .flow-overview-toolbar .flow-toolbar-filters { gap: .6rem; }
 .flow-overview-toolbar .flow-live-status { order: 6; }
+
+.flow-review-toolbar { border: 1px solid var(--flow-border, #718096); border-radius: .5rem; padding: .65rem 1rem; margin: .7rem 0; display: flex; align-items: center; flex-wrap: wrap; gap: .5rem 1rem; }
+.flow-review-toolbar small { margin-inline-start: auto; opacity: .8; }
+.flow-review-grid { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%, 13rem),1fr)); gap: .75rem; }
+.flow-review-metric { display: flex; flex-direction: column; gap: .3rem; }
+.flow-review-metric strong, .flow-slice-value { font-size: 1.45rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.flow-slice-verdict { font-weight: 600; }
+
+.flow-failure-unit { display: flex; align-items: center; flex-wrap: wrap; gap: .4rem; }
+#next-release-work .flow-review-metric, #recent-ci-failures .flow-failure-cell,
+#recent-ci-failures .flow-failure-delta { font-variant-numeric: tabular-nums; }
+#recent-ci-failures .flow-failure-delta { white-space: nowrap; }
+#next-release-work .flow-review-metric { padding: .6rem .85rem; margin-block: .4rem; }
+
+#ci-quality > .flow-review-toolbar { grid-column: 1 / -1; margin-block: 0; }
+#ci-quality .flow-quality-figure { white-space: nowrap; }
+#ci-quality .flow-live-mini { min-width: 0; }
+
+.flow-review-metric > strong, .flow-live-spark > strong { display: block; white-space: nowrap; }
+.flow-review-metric > small, .flow-review-metric > span, .flow-live-spark > small { display: block; margin-block: .25rem; }
+.flow-live-spark svg text { font-size: 10px; }
+.flow-review-toolbar { min-width: 0; }
+
+.token-page .flow-review-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.token-page .flow-review-metric { min-width: 0; padding: .65rem; }
+.token-page .flow-review-metric strong { font-size: clamp(1rem, 1.7vw, 1.45rem); }
+@media (max-width: 700px) {
+  .token-page .flow-review-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .token-page .flow-review-metric strong { font-size: clamp(.85rem, 3.4vw, 1.25rem); }
+}
+
+.flow-slice-overlay-item, .flow-slice-overlay-item > *, .flow-route-judgment > small { display: block; }
+.flow-live-routing .flow-route-judgment small { font-size: .75rem; }
+.flow-live-spark svg text, .flow-live-mini svg text { font-size: 10px; }
+.flow-review-metric strong { font-variant-numeric: tabular-nums; }

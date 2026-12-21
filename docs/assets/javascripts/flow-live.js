@@ -11,6 +11,7 @@
     dependencies: 180, resources: 360, local: 360, owners: 120, lifecycle: 180, tokens: 30 };
   const streams = {}, pending = new Set(), timers = {}, failures = {}, issueViews = new Map();
   let host, fallback, body, status, empty, dialog, templates, context, redrawTimer, active = false, ownerChoice = "all", waitOS = "all", period = "rolling";
+  let tokenDisplayDays = 30, tokenCompact = false;
   let effortScope = "all", showCandidates = false, routeSelectedDate = null, tokenSelectedDate = null;
   let tokenTrendDate = null;
   let selectedTokenProvider = null, tokenInterventionSelection = null, tokenOutputScope = "organization";
@@ -388,6 +389,26 @@
   }
 
   function tokenCount(value) { return Array.isArray(value) ? value.length : Number.isInteger(value) ? value : null; }
+  function reviewToolbar(label, sources = []) {
+    const bar = el("div", undefined, "flow-live-toolbar flow-review-toolbar");
+    bar.setAttribute("role", "region");
+    bar.setAttribute("aria-label", label);
+    bar.append(el("strong", label));
+    const stamps = sources.map(k => streams[k]?.last_complete_success_at || streams[k]?.last_success_at || streams[k]?.data?.generated_at)
+      .filter(t => t && Number.isFinite(Date.parse(t))).sort();
+    const attempts = sources.map(k => streams[k]?.attempted_at).filter(t => t && Number.isFinite(Date.parse(t))).sort();
+    const stamp = stamps[0] || attempts.at(-1);
+    bar.append(el("small", (stamps.length ? tr("Source updated ", "取得更新 ") : tr("Last attempt ", "最終取得試行 ")) +
+      (stamp ? stamp.slice(0, 16).replace("T", " ") + " UTC" : tr("No timestamp published", "時刻の公開なし"))));
+    return bar;
+  }
+  function reviewMetric(label, value, previous = null, verdict = null, unit = "") {
+    const card = el("article", undefined, "flow-live-mini flow-review-metric");
+    card.append(el("h3", label + (unit ? " · " + unit : "")), el("strong", value == null ? "—" : fmt(value, "")));
+    card.append(el("span", verdict || tr("Comparison unavailable · judgment pending", "比較根拠なし・判定保留")),
+      el("small", tr("Previous period ", "前期間 ") + (previous == null ? "—" : fmt(previous, unit))));
+    return card;
+  }
   function tokenStats(items) {
     const grid = el("div", undefined, "token-summary");
     items.forEach(([label, value, detailText]) => {
@@ -685,7 +706,7 @@
   }
   function tokenTrendFigure(parent, days, title, series, { isRate = false, markers, limitMarkers, valueText = tokenAmount } = {}) {
     const figure = el("figure", undefined, "token-trend-figure");
-    figure.append(el("figcaption", title));
+    figure.append(el("figcaption", title + " · " + tr("daily observation", "日次観測")));
     parent.append(figure);
     const values = series.flatMap(([key]) => days.map(day => day[key])).filter(core.valid);
     if (!values.length) {
@@ -696,7 +717,7 @@
     const { high, ticks } = core.issueValueScale(values, isRate ? 1 : null);
     const compact = new Intl.NumberFormat(document.documentElement.lang, { notation: "compact", maximumFractionDigits: 2 });
     const amount = value => value === null ? tokenUnavailable() : isRate ? fmt(value * 100, "%") : valueText(value);
-    const left = 55, right = 350, bottom = 108;
+    const left = 76, right = 350, bottom = 108;
     const top = markers || limitMarkers ? 36 : 12;
     const x = index => days.length === 1 ? (left + right) / 2 : left + (right - left) * index / (days.length - 1);
     const y = value => bottom - (bottom - top) * value / high;
@@ -739,7 +760,7 @@
         point.append(svg("title", {}, `${day.date} · ${label} · ${amount(day[key])}`));
         group.append(point);
       });
-      group.prepend(svg("path", { d: segments.join(" "), class: "token-trend-line" }));
+
       graph.append(group);
     });
     const labels = days.length === 1 ? [0] : [0, days.length - 1];
@@ -1341,6 +1362,7 @@
     nav.setAttribute("aria-label", tr("Token management loop", "トークン管理の流れ"));
     nav.append(links);
     const chart = data && core.tokenChart(data), markers = tokenOutputMarkers(data);
+    if (chart) chart.days = chart.days.slice(-tokenDisplayDays);
     const initialDate = markers.has(tokenInterventionSelection) ? tokenInterventionSelection : tokenDefaultInterventionDate(data, markers);
     const output = tokenOutput(data, markers, initialDate);
     const assignment = [];
@@ -1413,6 +1435,35 @@
       return root;
     }
     root.append(el("h1", tr("Agent work and token management", "エージェントの作業とトークン管理")), tokenOperatorIntro(data));
+    const bar = reviewToolbar(tr("Token management · controls", "トークン管理・操作"), ["tokens"]);
+    const periodLabel = el("label", tr("Daily charts · display period", "日別グラフの表示期間"));
+    const periodSelect = el("select");
+    [7, 30, 90, 180].forEach(n => { const opt = el("option", n + tr(" days", "日")); opt.value = n; periodSelect.append(opt); });
+    periodSelect.value = String(tokenDisplayDays);
+    periodSelect.dataset.liveFocus = "token-display-period";
+    periodSelect.addEventListener("change", () => { tokenDisplayDays = Number(periodSelect.value); queueRender(true); });
+    periodLabel.append(periodSelect);
+    const unitLabel = el("label", tr("Summary number format", "概要の数値表示"));
+    const unitSelect = el("select");
+    [false, true].forEach(compact => { const opt = el("option", compact ? tr("Compact", "短縮") : tr("Full", "全桁")); opt.value = String(compact); unitSelect.append(opt); });
+    unitSelect.value = String(tokenCompact);
+    unitSelect.dataset.liveFocus = "token-display-format";
+    unitSelect.addEventListener("change", () => { tokenCompact = unitSelect.value === "true"; queueRender(true); });
+    unitLabel.append(unitSelect);
+    bar.append(periodLabel, unitLabel);
+    root.append(bar);
+    if (data?.coverage) {
+      const c = data.coverage, grid = el("div", undefined, "flow-review-grid");
+      grid.append(reviewMetric(tr("Measured total", "計測合計"), c.total_work, null, null, tokenUnits()),
+        reviewMetric(tr("Assigned work", "割り付け済み"), c.attributed_work, null, null, tokenUnits()),
+        reviewMetric(tr("Unattributed residual", "未帰属残差"), c.unattributed_work, null, null, tokenUnits()));
+      grid.append(reviewMetric(tr("Assignment rate", "割り付け率"), c.total_work > 0 ? 100 * c.attributed_work / c.total_work : null, null, null, "%"));
+      if (tokenCompact) grid.querySelectorAll("strong").forEach((node, i) => {
+        const value = [c.total_work, c.attributed_work, c.unattributed_work][i];
+        if (core.valid(value)) node.textContent = new Intl.NumberFormat(document.documentElement.lang, { notation: "compact", maximumFractionDigits: 2 }).format(value) + " " + tokenUnits();
+      });
+      root.append(grid);
+    }
     if (!data) {
       root.append(...tokenManagementLoop(null));
       return root;
@@ -1907,7 +1958,8 @@
     if (!rows.length) {
       box.append(el("span", "—", "flow-live-inline-stat")); return box;
     }
-    box.append(el("strong", fmt(timeline.at(-1)[field], unit)));
+    box.append(el("strong", fmt(timeline.at(-1)[field], unit)),
+      el("small", tr("Comparison unavailable · judgment pending", "比較根拠なし・判定保留")));
     if (timeline.length === 1) { box.append(el("small", " · " + dateLabel(rows[0].at))); return box; }
     const s = svg("svg", { viewBox: "0 0 340 94", role: "img", "aria-label": title });
     const rawMin = Math.min(...rows.map(r => r[field])), rawMax = Math.max(...rows.map(r => r[field]));
@@ -1919,25 +1971,28 @@
       "," + y(r[field]));
     [min, max].forEach(v => s.append(svg("path", { d: "M69 " + y(v) + " H329", class: "flow-grid-line" }),
       svg("text", { x: 65, y: y(v) + 3, "text-anchor": "end" }, fmt(v, unit))));
-    let segment = [], index = 0;
-    for (const row of [...timeline, null]) {
-      if (row && core.valid(row[field])) segment.push(points[index++]);
-      else {
-        if (segment.length > 1) s.append(svg("polyline", { points: segment.join(" "), class: "flow-outcome-line" }));
-        segment = [];
-      }
-    }
     points.forEach((p, i) => {
       const [x, y] = p.split(","); const dot = svg("circle", { cx: x, cy: y, r: 2, class: "flow-outcome-point" });
       dot.append(svg("title", {}, dateLabel(rows[i].at) + " · " + fmt(rows[i][field], unit))); s.append(dot);
     });
     s.append(svg("text", { x: 69, y: 89 }, dateLabel(timeline[0].at).slice(5)),
       svg("text", { x: 329, y: 89, "text-anchor": "end" }, dateLabel(timeline.at(-1).at).slice(5)));
+    // SVG text scales with its viewBox. Keep labels near 11 CSS pixels at any card width.
+    const resizeLabels = new ResizeObserver(() => {
+      if (!s.isConnected) { resizeLabels.disconnect(); return; }
+      const width = s.getBoundingClientRect().width;
+      if (width > 0) s.querySelectorAll("text").forEach(text => {
+        text.style.fontSize = (11 * 340 / width) + "px";
+      });
+    });
+    resizeLabels.observe(s);
     box.append(s); return box;
   }
   function workQueue() {
     const sec = section("next-release-work", tr("Review queue and release gates", "レビュー待ちと公開条件"));
+    sec.append(reviewToolbar(tr("Review queue", "レビュー待ち・操作"), ["prs", "issues"]));
     const prs = Object.values(context.prs).filter(p => p.state === "open");
+    sec.append(reviewMetric(tr("Open PRs", "未完了 PR 合計"), prs.length, null, null, tr("PRs", "件")));
     const states = { requested_first: tr("First review", "初回依頼"), requested_again: tr("Re-review", "再依頼"),
       changes_requested: tr("Changes requested", "変更要求"), unrequested: tr("No request", "依頼なし"),
       draft: tr("Draft", "下書き"), unknown: tr("Unknown", "不明") };
@@ -1971,7 +2026,7 @@
       const b = el("article", undefined, "flow-live-mini"), h = el("h3", "v" + g.version + " · ");
       h.append(link("issues/" + Number(g.tracker), "#" + g.tracker)); b.append(h);
       if (!g.verified) {
-        b.append(el("span", tr("Evidence unverified", "根拠未確認"), "flow-live-inline-stat"));
+        b.append(el("span", tr("Comparison unavailable · judgment pending", "比較根拠なし・判定保留"), "flow-live-inline-stat"));
       }
       else {
         const groups = { open: [], closed: [], unknown: [] };
@@ -1987,6 +2042,7 @@
   }
   function ciFailures(today) {
     const sec = section("recent-ci-failures", tr("CI failure breakdown", "CI 失敗率の内訳"));
+    sec.append(reviewToolbar(tr("CI failures · fixed weekly comparison", "CI 失敗・固定週比較"), ["runs"]));
     const weeks = [-14, -7].map(offset => core.failureBreakdown(context, core.day(today, offset), core.day(today, offset + 6)));
     const [prior, current] = weeks;
     const named = key => !["unidentified", "legacyGroup", "missingName", "unmappedJob", "Other"].includes(key);
@@ -2002,10 +2058,17 @@
     const dates = w => w.start.slice(5).replace("-", "/") + "–" + w.end.slice(5).replace("-", "/");
     const toggle = button(tr("Counts", "件数"), () => {
       const showing = grid.classList.toggle("show-counts");
-      toggle.textContent = showing ? tr("Rates", "割合") : tr("Counts", "件数");
+      toggle.textContent = showing ? tr("Counts shown", "件数表示中") : tr("Rates shown", "割合表示中");
+      toggle.setAttribute("aria-pressed", String(showing));
     });
+    toggle.textContent = tr("Rates shown", "割合表示中");
     toggle.dataset.liveFocus = "failure-unit";
-    grid.append(toggle, ...weeks.map(w => el("span", dates(w))));
+    toggle.setAttribute("aria-label", tr("Display unit: counts or rates", "表示単位：件数・割合"));
+    toggle.setAttribute("aria-pressed", "false");
+    const unitControl = el("label", tr("CI failure table · display unit", "CI 失敗表の表示単位"), "flow-failure-unit");
+    unitControl.append(toggle);
+    sec.querySelector(".flow-review-toolbar").append(unitControl);
+    grid.append(el("span", tr("Failure rate", "失敗率")), ...weeks.map(w => el("span", dates(w))));
     if (comparable) {
       grid.classList.add("with-change"); grid.append(el("span", tr("Δ pp", "差 pt")));
     }
@@ -2022,13 +2085,13 @@
         cell.replaceChildren(el("span", label));
         if (fraction) cell.append(el("small", fraction));
         cell.setAttribute("aria-label", [name, dates(w), label, fraction].join(" · "));
-        const scale = key === "total" ? 100 : jobMax;
+        const scale = 100;
         const bar = el("i"); bar.style.width = (pct == null ? 0 : 100 * pct / scale) + "%";
         cell.append(bar); grid.append(cell);
       }
       if (comparable) {
         const change = delta(key);
-        const mark = el("span", signed(change, ""), "flow-failure-delta");
+        const mark = el("span", signed(change, "") + " · " + (change > 0 ? tr("Worse", "悪化") : change < 0 ? tr("Better", "改善") : tr("Unchanged", "変化なし")), "flow-failure-delta");
         mark.classList.add(change > 0 ? "up" : "down");
         mark.style.setProperty("--size", (50 * Math.abs(change) / spread) + "%");
         grid.append(mark);
@@ -2049,6 +2112,8 @@
     const outcomeRows = weeks.map(w => ({ w, counts: core.outcomeCounts(context.runs, w.start, w.end) }));
     const outcomeMax = Math.max(1, ...outcomeRows.map(row => Object.values(row.counts).reduce((a, b) => a + b, 0)));
     const mix = el("div", undefined, "flow-failure-mix");
+    const sharedKey = el("div", undefined, "flow-failure-mix-key");
+    const presentKeys = new Set();
     outcomeRows.forEach(({ w, counts }) => {
       const present = outcomeOrder.filter(key => counts[key]);
       Object.keys(counts).forEach(key => { if (!outcomeOrder.includes(key) && counts[key]) present.push(key); });
@@ -2076,10 +2141,17 @@
       });
       bar.setAttribute("aria-label", parts.join(", "));
       scale.append(bar);
-      row.append(scale, keyEl);
+      row.append(scale);
+      present.forEach(key => {
+        if (presentKeys.has(key)) return;
+        presentKeys.add(key);
+        const item = el("span", outcomeNames[key] || key);
+        item.style.setProperty("--flow-key-color", outcomeColors[key] || "#6b8f71");
+        sharedKey.append(item);
+      });
       mix.append(row);
     });
-    if (mix.childElementCount) sec.append(mix);
+    if (mix.childElementCount) { mix.append(sharedKey); sec.append(mix); }
     sec.append(grid);
     drill(sec.firstElementChild, "failures", { from: current.start, to: current.end },
       tr("Job failures including retries", "再試行を含む失敗記録"));
@@ -2087,6 +2159,7 @@
   }
   function quality(today) {
     const sec = section("ci-quality", tr("CI verification and resources", "CI 検証と資源"));
+    sec.append(reviewToolbar(tr("CI verification", "CI 検証・操作"), ["runs", "local"]));
     const target = core.ciTarget(context.runs, core.day(today, -1), !context.sourceFailed.runs && context.complete.runs &&
       !!context.through.runs && dateLabel(context.through.runs) >= today);
     const card = el("article", undefined, "flow-live-mini");
@@ -2124,6 +2197,7 @@
     const shareLabel = el("div");
     shareLabel.append(el("strong", shareText, "flow-quality-figure"), el("small", tr("First-attempt successes", "初回成功")));
     share.append(shareLabel, shareTrack);
+    card.append(el("small", tr("Comparison unavailable · judgment pending", "比較根拠なし・判定保留")));
     card.append(bullet(target.median, tr("Median", "中央値"), 25), bullet(target.p90, "P90", 35), share);
     const days = Array.from({ length: 30 }, (_, i) => core.day(today, i - 30));
     const values = days.map(d => core.ciTarget(context.runs, d, !context.sourceFailed.runs && context.complete.runs &&
@@ -2230,6 +2304,7 @@
     if (target.cost_n || values.some(v => Number.isFinite(v.cost))) {
       const costCard = el("article", undefined, "flow-live-mini");
       const caption = el("small", "n=" + target.cost_n, "flow-quality-caption");
+      costCard.append(el("small", tr("Comparison unavailable · judgment pending", "比較根拠なし・判定保留")));
       costCard.append(el("h3", tr("Median job time / run", "実行あたりのジョブ時間の中央値")),
         el("strong", fmt(target.cost, "min"), "flow-quality-figure"), caption);
       const line = jobLine();
@@ -2389,10 +2464,7 @@
         item.classList.add("flow-route-" + key);
         legend.append(item);
       }
-      if (thin && !days.some(d => d.missing)) {
-        chart.append(legend);
-        return;
-      }
+      if (thin && !days.some(d => d.missing)) return;
       legend.append(el("span", "0–" + peak, "flow-route-scale"));
       const strip = el("div", undefined, "flow-route-strip");
       if (thin) strip.classList.add("flow-route-thin");
@@ -2407,7 +2479,8 @@
         }
         strip.append(column);
       }
-      chart.append(legend, strip);
+      if (thin) chart.append(legend);
+      chart.append(strip);
     }
     const processTotal = days.reduce((sum, d) => sum + d.n, 0);
     const missingTotal = days.reduce((sum, d) => sum + d.missing, 0);
@@ -2417,6 +2490,7 @@
       const node = value !== "—" && params ? detail("routing", { ...range, ...params }, spoken) : el("div");
       node.classList.add("flow-route-judgment", "flow-route-" + key);
       const parts = [el("span", value, "flow-route-judgment-value"), el("span", label, "flow-route-judgment-label")];
+      parts.push(el("small", tr("Comparison unavailable · judgment pending", "比較根拠なし・判定保留")));
       if (extra) parts.push(el("span", extra, "flow-route-judgment-jobs"));
       node.replaceChildren(...parts);
       if (node.tagName === "A") node.setAttribute("aria-label", spoken);
@@ -2489,6 +2563,7 @@
   }
   function routingPanel(today) {
     const sec = section("routing-impact", tr("Process-only main pushes", "工程の main 更新"));
+    sec.append(reviewToolbar(tr("Main updates", "main 更新・操作"), ["routing"]));
     sec.classList.add("flow-live-routing");
     const data = streams.routing?.data;
     if (!data?.runs || !data.through) return sec;
@@ -2504,6 +2579,7 @@
   }
   function additional(today) {
     const sec = section("measurement-context", tr("Measurement context", "計測の内訳"));
+    sec.append(reviewToolbar(tr("Measurement context", "計測の内訳・操作"), ["lifecycle", "dependencies", "local"]));
     const lifecycle = streams.lifecycle?.data?.prs || {};
     const stageRows = [];
     Object.values(context.prs).filter(p => p.merged && dateLabel(p.merged) < today && dateLabel(p.merged) >= core.day(today, -30)).forEach(p => {

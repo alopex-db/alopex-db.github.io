@@ -5,6 +5,9 @@
   const words = {
     merge: ["PR merge time", "PR マージ時間"], effort: ["CI job-hours / run", "CI ジョブ時間 / 実行"],
     wait: ["Build job start delay · estimate", "Build ジョブ開始遅延（推計）"], failure: ["CI failure rate", "CI 失敗率"],
+    currentSummary: ["Current values", "現在値の要約"], pending: ["Pending", "判定保留"], better: ["Improved", "改善"], worse: ["Worse", "悪化"],
+    unchanged: ["Unchanged", "変化なし"], previous: ["Previous period", "前期間"],
+    noComparison: ["No comparison evidence", "比較根拠なし"],
     notApplicable: ["Not applicable", "対象外"], product: ["Product", "製品"], process: ["Process", "工程"],
     all: ["Overall", "全体"], unknown: ["Unknown", "不明"], conflict: ["Conflicting versions", "版競合"],
     none: ["Unlabelled issue", "無ラベル"], unlinked: ["No linked issue", "関連 Issue 未特定"],
@@ -93,18 +96,7 @@
     [0, Math.floor(rows.length / 2), rows.length - 1].forEach(i => {
       if (rows[i]) s.append(svg("text", { x: x(i), y: 144, "text-anchor": i === 0 ? "start" : i === rows.length - 1 ? "end" : "middle" }, rows[i].date.slice(5)));
     });
-    let band = [];
-    function flushBand() {
-      if (band.length > 1) {
-        const upper = band.map(i => x(i) + "," + y(rows[i].upper));
-        const lower = band.slice().reverse().map(i => x(i) + "," + y(rows[i].value));
-        s.append(svg("polygon", { points: upper.concat(lower).join(" "), class: "slice-band" }));
-      }
-      band = [];
-    }
-    rows.forEach((r, i) => { if (r.value === null || r.upper === null) flushBand(); else band.push(i); });
-    flushBand();
-    ["upper", "value"].forEach(field => {
+    ["value"].forEach(field => {
       let points = [];
       function flush() {
         if (points.length > 1) s.append(svg("polyline", { points: points.join(" "), class: "slice-" + field }));
@@ -211,14 +203,19 @@
       const card = el("article", undefined, "flow-slice-facet");
       card.append(el("h3", name + " · " + unit + " / " + periodLabel()));
       const latest = rows[rows.length - 1];
-      if (latest.value !== null) card.append(el("p", fmt(latest.value, unit) + " · n=" + latest.n +
-        (latest.upper !== null ? " · " + t("p90") + " " + fmt(latest.upper, unit) : ""), "flow-slice-value"));
+      const windowSize = data.period === "daily" ? 1 : 7;
+      const previous = rows.at(-1 - windowSize);
+      const value = latest.value, baseline = previous?.value ?? null;
+      card.append(el("strong", fmt(value, unit), "flow-slice-value"));
+      const comparable = value !== null && baseline !== null && baseline > 0;
+      const delta = comparable ? 100 * (baseline - value) / baseline : null;
+      const verdict = delta === null ? t("pending") : delta > 0 ? t("better") : delta < 0 ? t("worse") : t("unchanged");
+      card.append(el("p", verdict + " · " + (delta === null ? t("noComparison") : Math.abs(delta).toFixed(1) + "%"),
+        "flow-slice-verdict"), el("small", t("previous") + " " + fmt(baseline, unit) + " · n=" + (latest.n ?? "—")));
+      if (latest.upper !== null) card.append(el("small", " · " + t("p90") + " " + fmt(latest.upper, unit)));
       if (rows.some(r => r.value !== null)) {
         card.append(plot(rows, unit, max, name + " · " + periodLabel()));
-        if (rows.some(r => r.upper !== null)) {
-          const key = el("div", undefined, "flow-slice-plot-key");
-          key.append(el("span", t("median")), el("span", t("p90"))); card.append(key);
-        }
+
       }
       else card.append(el("span", "—"));
       return card;
@@ -238,7 +235,7 @@
       });
       list.forEach(([name, , series], index) => {
         const color = slicePalette[index % slicePalette.length], shown = words[name] ? t(name) : name;
-        ["upper", "value"].forEach(field => {
+        ["value"].forEach(field => {
           let points = [];
           function flush() {
             if (points.length > 1) s.append(svg("polyline", { points: points.join(" "),
@@ -262,23 +259,26 @@
     function overlayCard(list, unit, kind) {
       const card = el("article", undefined, "flow-slice-facet flow-slice-overlay");
       card.append(el("h3", t(kind) + " · " + t(modeWord[mode])));
-      const legend = el("div", undefined, "flow-slice-overlay-legend");
+      const legend = el("aside", undefined, "flow-slice-overlay-legend");
+      legend.append(el("strong", t("currentSummary"), "flow-slice-summary-title"));
       list.forEach(([name, , series], index) => {
         const latest = series.slice().reverse().find(r => r.value !== null);
         const item = el("span", undefined, "flow-slice-overlay-item");
         item.style.setProperty("--slice-color", slicePalette[index % slicePalette.length]);
         item.append(el("span", words[name] ? t(name) : name),
-          el("strong", latest ? fmt(latest.value, unit) + " · n=" + latest.n +
-            (latest.upper !== null ? " · " + t("p90") + " " + fmt(latest.upper, unit) : "") : "—"));
+          el("strong", latest ? fmt(latest.value, unit) + " · n=" + latest.n : "—"));
+        if (latest?.upper != null) item.append(el("small", "· " + t("p90") + " " + fmt(latest.upper, unit)));
+        const indexLatest = series.findLastIndex(r => r.value !== null);
+        const prior = series[indexLatest - (data.period === "daily" ? 1 : 7)]?.value ?? null;
+        const change = latest && prior > 0 ? 100 * (prior - latest.value) / prior : null;
+        item.append(el("small", t("previous") + " " + fmt(prior, unit) + " · " +
+          (change === null ? t("noComparison") + " · " + t("pending") : change > 0 ? t("better") : change < 0 ? t("worse") : t("unchanged"))));
         legend.append(item);
       });
       card.append(legend);
-      const maximum = Math.max(1, ...list.flatMap(([, , r]) => r.flatMap(p => [p.value || 0, p.upper || 0])));
+      const maximum = Math.max(1, ...list.flatMap(([, , r]) => r.flatMap(p => [p.value || 0, 0])));
       card.append(overlayPlot(list, unit, maximum, t(kind) + " · " + t(modeWord[mode])));
-      if (list.some(([, , r]) => r.some(p => p.upper !== null))) {
-        const key = el("div", undefined, "flow-slice-plot-key");
-        key.append(el("span", t("median")), el("span", t("p90"))); card.append(key);
-      }
+
       return card;
     }
     function overview() {
@@ -370,6 +370,12 @@
       });
       [0, 14, 29].forEach(i => chart.append(svg("text", { x: 32 + i * 12, y: 144, "text-anchor": i === 29 ? "end" : "start" }, dates[i].slice(5))));
       chart.append(svg("text", { x: 27, y: 16, "text-anchor": "end" }, String(max)));
+      const summary = el("aside", undefined, "flow-slice-composition-summary");
+      const last = counts.at(-1);
+      summary.append(el("strong", t("currentSummary") + " · " + dates.at(-1)));
+      values.forEach((v, i) => summary.append(el("p", (words[v] ? t(v) : v) + " · " + last[i] +
+        " · " + t("previous") + " " + (counts.at(-2)?.[i] ?? "—") + " · " + t("pending"))));
+      section.append(summary);
       const legend = el("div", undefined, "flow-slice-composition-legend");
       values.forEach((v, i) => { const item = el("span", t(v)); item.style.setProperty("--slice-color", color(i)); legend.append(item); });
       section.append(chart, legend); return section;
@@ -432,7 +438,7 @@
         summaryNode.textContent = t(modeWord[mode]) + " · " + t(kind) + " · " +
           (names.length <= 5 ? names.join(", ") : names.length + " " + t("groups"));
       }
-      const max = Math.max(1, ...seriesList.flatMap(([, , r]) => r.flatMap(p => [p.value || 0, p.upper || 0])));
+      const max = Math.max(1, ...seriesList.flatMap(([, , r]) => r.flatMap(p => [p.value || 0, 0])));
       if (mode !== "condition") target.replaceChildren();
       if (mode === "label") {
         const label = el("label", t("labels") + " "), select = el("select");
@@ -488,6 +494,11 @@
       focus = null; update();
     });
     document.addEventListener("flowlanguagechange", update, { signal: lifetime.signal });
+    controls.classList.add("flow-review-toolbar");
+    controls.setAttribute("aria-label", t("conditions"));
+    const freshness = el("small", (document.documentElement.lang === "ja" ? "取得更新 " : "Source updated ") +
+      (Object.values(data.through || {}).filter(Boolean).sort()[0] || "—"));
+    controls.append(freshness, el("small", (document.documentElement.lang === "ja" ? "適用期間 " : "Period ") + periodLabel()));
     controls.hidden = false; update(); overview();
   }
   window.FlowSlices = {

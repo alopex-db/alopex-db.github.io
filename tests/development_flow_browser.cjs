@@ -314,10 +314,10 @@ async function verify(browser, origin, viewport) {
     assert.ok(await chart.evaluate(n => n.scrollWidth <= n.clientWidth + 1));
     const failurePanel = live.locator("#recent-ci-failures");
     assert.match(await failurePanel.innerText(), /All failures/);
-    assert.equal(await failurePanel.locator(".flow-failure-delta.up").last().innerText(), "+16.7");
+    assert.equal(await failurePanel.locator(".flow-failure-delta.up").last().innerText(), "+16.7 · Worse");
     const cells = failurePanel.locator(".flow-failure-grid");
     assert.doesNotMatch(await cells.innerText(), /1\/6/);
-    const units = cells.getByRole("button");
+    const units = failurePanel.locator(".flow-failure-unit").getByRole("button");
     if (viewport.width < 700) await units.tap(); else await units.press("Enter");
     assert.match(await cells.innerText(), /1\/6/);
     await units.click();
@@ -451,6 +451,7 @@ async function verify(browser, origin, viewport) {
     assert.deepEqual(await intro.getByRole("link").evaluateAll(links => links.map(link => [link.hash, !!document.querySelector(link.hash)])),
       [["#token-worker-limits", true], ["#token-work-continuity", true]]);
     assert.equal(await live.locator(".effect-card, #token-evidence").count(), 0);
+    assert.equal(await live.locator(".token-page .flow-review-toolbar select").count(), 2);
     const loop = live.getByRole("navigation", { name: "Token management loop" });
     const steps = tokenPanel.locator(".token-step > h2");
     assert.deepEqual(await steps.allInnerTexts(), ["Measured token use", "Work assigned to issues and categories",
@@ -571,8 +572,8 @@ async function verify(browser, origin, viewport) {
     assert.deepEqual(await trendValues.allInnerTexts(), ["250", "50%", "● Review · 0\n■ CI · 0"]);
     await trendDate.selectOption(day(-3));
     assert.deepEqual(await trendValues.allInnerTexts(), ["Unavailable", "Unavailable", "● Review · Unavailable\n■ CI · Unavailable"]);
-    const ratePath = await trends.locator(".token-trend-attributionRate path").getAttribute("d");
-    assert.match(ratePath, /^M[^L]+ M[^L]+$/, "missing dates break the assignment rate line");
+    assert.equal(await trends.locator(".token-trend-attributionRate path").count(), 0, "daily observations must not be connected");
+    assert.ok(await trends.locator(".token-trend-attributionRate circle").count() > 0, "daily observations remain visible");
     await trendDate.selectOption(day(-2));
     assert.match(await readout.innerText(), /Measured total 1,000 work tokens[\s\S]*#42 · 800[\s\S]*Non-issue assignments · 100[\s\S]*Unattributed residual · 100/);
     assert.equal(await tokenPlot.locator(".token-chart-gap").count(), 1);
@@ -653,7 +654,7 @@ async function verify(browser, origin, viewport) {
     assert.equal(await tokenNav.innerText(), "トークン管理");
     assert.match(await tokenNav.getAttribute("href"), /lang=ja&view=tokens$/);
     await tokenNav.click();
-    await live.getByRole("heading", { name: "エージェントの作業とトークン管理" }).waitFor();
+    await live.getByRole("heading", { name: "トークン管理" }).waitFor();
     await page.goto(origin + "/development/flow/?lang=ja&view=effects");
     await tokenEvidence.getByText(/割り付け率 50% → 90%/).waitFor();
     assert.match(await tokenEvidence.innerText(), /Issue から作業を追跡[\s\S]*日平均の未帰属残差 250 → 100 作業トークン/);
@@ -738,7 +739,7 @@ async function verify(browser, origin, viewport) {
     assert.ok(await live.locator(".flow-live-card .flow-outcome-change").count() > 0);
     await live.locator("#routing-impact").getByText("Unverified 5").waitFor();
     assert.equal(await live.locator(".flow-failure-grid.with-change").count(), 1);
-    assert.equal(await failurePanel.locator(".flow-failure-delta.up").last().innerText(), "+16.7");
+    assert.equal(await failurePanel.locator(".flow-failure-delta.up").last().innerText(), "+16.7 · Worse");
     assert.match(await live.locator(".flow-slices").innerText(), /n=7/);
     const modeButtons = live.locator("[data-slice-mode]");
     assert.equal(await modeButtons.count(), 4);
