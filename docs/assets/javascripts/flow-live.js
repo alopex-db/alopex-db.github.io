@@ -2356,16 +2356,22 @@
       b.dataset.liveFocus = "display-" + days;
       b.setAttribute("aria-pressed", String(overviewDays === days)); periodSwitch.append(b);
     });
-    const toolbar = el("div", undefined, "flow-live-toolbar"); toolbar.append(periodSwitch);
+    const toolbar = el("div", undefined, "flow-live-toolbar flow-overview-toolbar");
+    toolbar.setAttribute("role", "region"); toolbar.setAttribute("aria-label", tr("Dashboard controls", "全体操作"));
+    toolbar.append(el("strong", tr("Dashboard controls", "全体操作"), "flow-toolbar-title"));
     const freshness = ["prs", "ci"].map(k => streams[k]?.last_complete_success_at || streams[k]?.last_success_at)
       .filter(t => t && Number.isFinite(Date.parse(t))).sort();
     toolbar.append(el("small", tr("Source updated ", "取得更新 ") + (freshness[0] ? freshness[0].slice(0, 16).replace("T", " ") + " UTC" : "—"),
       "flow-overview-freshness"));
     const filterPanel = el("details", undefined, "flow-live-filters");
     filterPanel.dataset.liveKey = "filters";
-    const filterButton = el("summary"); filterButton.setAttribute("aria-label", tr("Filter", "絞り込み"));
-    filterButton.title = tr("Filter", "絞り込み"); filterButton.append(window.FlowNotes.icon("filter"));
-    filterPanel.append(filterButton, templates.filters.cloneNode(true)); toolbar.append(filterPanel, status);
+    const filterButton = el("summary", tr("Comparison filters", "比較の絞り込み"));
+    filterButton.setAttribute("aria-label", tr("Comparison filters", "比較の絞り込み"));
+
+    filterPanel.append(filterButton, templates.filters.cloneNode(true));
+    const filtersGroup = el("div", undefined, "flow-toolbar-filters");
+    filtersGroup.append(filterPanel);
+    toolbar.append(filtersGroup, periodSwitch, status);
     const grid = el("div", undefined, "flow-overview-grid");
     Object.keys(metrics).forEach(kind => grid.append(overviewCard(kind, today)));
     const expanded = el("details", undefined, "flow-overview-expanded");

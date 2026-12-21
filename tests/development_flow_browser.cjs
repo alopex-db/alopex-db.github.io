@@ -171,6 +171,12 @@ async function verify(browser, origin, viewport) {
     await page.goto(url, { waitUntil: "domcontentloaded" });
     const live = page.locator("#flow-live");
     await live.locator(".flow-live-card").nth(3).waitFor();
+    const toolbar = live.locator(".flow-overview-toolbar");
+    assert.equal(await toolbar.getByText("Display period", { exact: true }).count(), 1);
+    await toolbar.getByText("Comparison filters", { exact: true }).click();
+    assert.equal(await toolbar.locator(".flow-live-filters").evaluate(e => e.open), true);
+    await toolbar.getByText("Comparison filters", { exact: true }).click();
+    assert.equal(await live.locator(".flow-overview-tile").count(), 4);
     const previewDir = process.env.FLOW_PREVIEW_DIR || "flow-preview";
     fs.mkdirSync(previewDir, { recursive: true });
     if (viewport.width < 700) {
