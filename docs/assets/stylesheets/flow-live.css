@@ -543,3 +543,10 @@
 }
 #process-outcomes > .flow-area-header { display: flex; justify-content: space-between; align-items: baseline; }
 #process-outcomes > .flow-area-header .flow-area-freshness { font-size: .75rem; opacity: .8; }
+
+.token-page.flow-dashboard-area { border: 0; padding: 0; background: transparent; }
+.token-page .flow-dashboard-area { margin-block: .85rem; }
+.token-area-summary > .flow-review-toolbar { display: flex; flex-wrap: wrap; gap: .5rem; }
+.token-page .token-step > label { display: inline-flex; gap: .5rem; margin-block: .4rem; }
+
+.token-details-area > .token-assignment-details { border: 0; padding: 0; background: transparent; }
