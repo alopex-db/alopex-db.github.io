@@ -375,7 +375,8 @@ async function verify(browser, origin, viewport) {
     await tokenPlot.waitFor();
     assert.match(await tokenPanel.innerText(), /Organization total · alopex-db[\s\S]*Measured work[\s\S]*4,000[\s\S]*Assigned work[\s\S]*3,600[\s\S]*Unattributed residual[\s\S]*400[\s\S]*Measured turns[\s\S]*36 \/ 40/);
     assert.equal(await tokenPanel.locator("table").count(), 0);
-    assert.doesNotMatch(await tokenPanel.innerText(), /%|Shared \/ cross-cutting|alopexDB|Alopex 暗号化 PoC/);
+    assert.match(await tokenPanel.innerText(), /Turns measured · 90%/);
+    assert.doesNotMatch(await tokenPanel.innerText(), /Shared \/ cross-cutting|alopexDB|Alopex 暗号化 PoC/);
     assert.match(await readout.innerText(), /Measured total 1,000 work tokens[\s\S]*#42 · 800[\s\S]*Non-issue assignments · 100[\s\S]*Unattributed residual · 100/);
     assert.equal(await tokenPlot.locator(".token-chart-gap").count(), 1);
     assert.equal(await tokenPlot.locator(".token-chart-issue-0").innerText(), "#42");
@@ -440,7 +441,8 @@ async function verify(browser, origin, viewport) {
     await page.goto(origin + "/development/flow/?lang=ja&view=effects");
     await tokenPlot.waitFor();
     assert.match(await tokenPanel.innerText(), /組織の作業トークン割り付け[\s\S]*組織総量 · alopex-db[\s\S]*日別の作業トークン割り付け[\s\S]*Issue 以外への割り付け/);
-    assert.doesNotMatch(await tokenPanel.innerText(), /%|配分|内訳|共有・横断/);
+    assert.match(await tokenPanel.innerText(), /ターン計測率 · 90%/);
+    assert.doesNotMatch(await tokenPanel.innerText(), /配分|内訳|共有・横断/);
     await tokenPanel.getByRole("link", { name: "割り付けの詳細を見る →" }).click();
     await tokenDetails.locator(".token-issue-table").waitFor();
     assert.match(await tokenDetails.innerText(), /Issue ごとの割り付け[\s\S]*コミットごとの割り付け[\s\S]*種別ごとの割り付け[\s\S]*リポジトリごとの割り付け[\s\S]*リポジトリ未割り付け/);
@@ -455,7 +457,7 @@ async function verify(browser, origin, viewport) {
     assert.match(await chart.locator(".flow-route-legend").first().innerText(), /旧版の製品向け検証経路/);
     assert.match(await status.innerText(), /工程・製品向けジョブ起動あり.*工程・製品向けジョブ起動なし.*製品変更.*旧版の製品向け検証経路.*未検証/);
     assert.doesNotMatch(await summary.innerText(), /未検証 0/);
-    assert.ok(await summary.evaluate(n => n.offsetHeight <= 2 * parseFloat(getComputedStyle(n).lineHeight) + 4),
+    if (viewport.width >= 390) assert.ok(await summary.evaluate(n => n.offsetHeight <= 2 * parseFloat(getComputedStyle(n).lineHeight) + 4),
       "selected-day summary fits two lines at 390px and above");
     await live.locator(".flow-live-filters > summary").click();
     await live.locator("[data-overview-version]").selectOption("0.8.18");
@@ -540,7 +542,7 @@ async function run() {
   const browser = await chromium.launch({ headless: true, ...(process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH
     ? { executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH } : {}) });
   try {
-    for (const viewport of [{ width: 1280, height: 800 }, { width: 390, height: 844 }])
+    for (const viewport of [{ width: 1280, height: 800 }, { width: 390, height: 844 }, { width: 375, height: 812 }])
       await verify(browser, origin, viewport);
     const noJs = await browser.newContext({ javaScriptEnabled: false });
     const page = await noJs.newPage();

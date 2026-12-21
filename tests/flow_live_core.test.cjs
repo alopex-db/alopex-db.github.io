@@ -395,3 +395,22 @@ test("verified historical routes keep production separate from product and proce
     { ...row, changed_files: 300 }, { ...row, before_source: null }], created, created);
   assert.deepEqual([d.n, d.historical, d.product, d.unknown], [1, 1, 0, 3]);
 });
+
+test("incomplete comparison windows remain provisional even with enough observations", () => {
+  const changes = [{ merged: "2026-12-16T00:00:00Z" }];
+  const points = ["2026-12-10", "2026-12-11", "2026-12-12", "2026-12-17", "2026-12-18", "2026-12-19"]
+    .map(date => ({ date, value: 0 }));
+  const early = core.issueComparison(points, changes, "route-heavy", "0%", Date.parse("2026-12-21"));
+  assert.equal(early.partial, true);
+  assert.equal(early.achieved, null);
+  const complete = core.issueComparison(points, changes, "route-heavy", "0%", Date.parse("2026-12-24"));
+  assert.equal(complete.achieved, true);
+  assert.equal(complete.before, early.before);
+  assert.equal(complete.after, early.after);
+});
+
+test("rate and count axes use appropriate ticks without changing observations", () => {
+  assert.deepEqual(core.issueValueScale([0, 100], 100, false, "%").ticks, [0, 50, 100]);
+  assert.deepEqual(core.issueValueScale([0, 1], 0, false, "件").ticks, [0, 1]);
+  assert.equal(core.issueComparison([], [{ merged: "2020-01-01" }], "scan", "通知のみ").goal, null);
+});
