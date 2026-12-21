@@ -491,3 +491,10 @@
 .md-typeset .flow-overview-toolbar .flow-live-status { width: 2rem; min-width: 2rem; flex: 0 0 2rem; }
 .flow-overview-toolbar .flow-toolbar-filters { gap: .6rem; }
 .flow-overview-toolbar .flow-live-status { order: 6; }
+
+.flow-review-toolbar { border: 1px solid var(--flow-border, #718096); border-radius: .5rem; padding: .65rem 1rem; margin: .7rem 0; display: flex; align-items: center; flex-wrap: wrap; gap: .5rem 1rem; }
+.flow-review-toolbar small { margin-inline-start: auto; opacity: .8; }
+.flow-review-grid { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%, 13rem),1fr)); gap: .75rem; }
+.flow-review-metric { display: flex; flex-direction: column; gap: .3rem; }
+.flow-review-metric strong, .flow-slice-value { font-size: 1.45rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.flow-slice-verdict { font-weight: 600; }

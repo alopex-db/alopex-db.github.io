@@ -388,6 +388,24 @@
   }
 
   function tokenCount(value) { return Array.isArray(value) ? value.length : Number.isInteger(value) ? value : null; }
+  function reviewToolbar(label, sources = []) {
+    const bar = el("div", undefined, "flow-live-toolbar flow-review-toolbar");
+    bar.setAttribute("role", "region");
+    bar.setAttribute("aria-label", label);
+    bar.append(el("strong", label));
+    const stamps = sources.map(k => streams[k]?.last_complete_success_at || streams[k]?.last_success_at)
+      .filter(t => t && Number.isFinite(Date.parse(t))).sort();
+    bar.append(el("small", tr("Source updated ", "取得更新 ") +
+      (stamps.length ? stamps[0].slice(0, 16).replace("T", " ") + " UTC" : tr("Unavailable", "未取得"))));
+    return bar;
+  }
+  function reviewMetric(label, value, previous = null, verdict = null, unit = "") {
+    const card = el("article", undefined, "flow-live-mini flow-review-metric");
+    card.append(el("h3", label), el("strong", value == null ? "—" : fmt(value, unit)));
+    card.append(el("span", verdict || tr("Comparison unavailable · judgment pending", "比較根拠なし・判定保留")),
+      el("small", tr("Previous period ", "前期間 ") + (previous == null ? "—" : fmt(previous, unit))));
+    return card;
+  }
   function tokenStats(items) {
     const grid = el("div", undefined, "token-summary");
     items.forEach(([label, value, detailText]) => {
@@ -1087,6 +1105,16 @@
     root.append(el("h1", tr("How I manage agent work and token use", "私のエージェント運用とトークン管理")),
       el("p", tr("I manage the full token lifecycle and the efficiency of each task. I direct the agents’ work and change their instructions as I see where they spend tokens and what they deliver.",
         "私はトークン消費のライフサイクルとタスクの効率を管理しています。エージェントに仕事を指示し、トークンがどこで使われ、どんな成果が出たかを見て、指示を見直します。"), "token-intro"));
+    root.append(el("h1", tr("Token management", "トークン管理")));
+    const bar = reviewToolbar(tr("Token management · controls", "トークン管理・操作"), ["tokens"]);
+    root.append(bar);
+    if (data?.coverage) {
+      const c = data.coverage, grid = el("div", undefined, "flow-review-grid");
+      grid.append(reviewMetric(tr("Measured total", "計測合計"), c.total_work, null, null, tokenUnits()),
+        reviewMetric(tr("Assigned work", "割り付け済み"), c.attributed_work, null, null, tokenUnits()),
+        reviewMetric(tr("Unattributed residual", "未帰属残差"), c.unattributed_work, null, null, tokenUnits()));
+      root.append(grid);
+    }
     if (!data) {
       root.append(...tokenManagementLoop(null));
       return root;
@@ -1603,7 +1631,9 @@
   }
   function workQueue() {
     const sec = section("next-release-work", tr("Review queue and release gates", "レビュー待ちと公開条件"));
+    sec.append(reviewToolbar(tr("Review queue", "レビュー待ち・操作"), ["prs", "issues"]));
     const prs = Object.values(context.prs).filter(p => p.state === "open");
+    sec.append(reviewMetric(tr("Open PRs", "未完了 PR 合計"), prs.length, null, null, tr("PRs", "件")));
     const states = { requested_first: tr("First review", "初回依頼"), requested_again: tr("Re-review", "再依頼"),
       changes_requested: tr("Changes requested", "変更要求"), unrequested: tr("No request", "依頼なし"),
       draft: tr("Draft", "下書き"), unknown: tr("Unknown", "不明") };
@@ -1653,6 +1683,7 @@
   }
   function ciFailures(today) {
     const sec = section("recent-ci-failures", tr("CI failure breakdown", "CI 失敗率の内訳"));
+    sec.append(reviewToolbar(tr("CI failures · fixed weekly comparison", "CI 失敗・固定週比較"), ["runs"]));
     const weeks = [-14, -7].map(offset => core.failureBreakdown(context, core.day(today, offset), core.day(today, offset + 6)));
     const [prior, current] = weeks;
     const named = key => !["unidentified", "legacyGroup", "missingName", "unmappedJob", "Other"].includes(key);
@@ -1755,6 +1786,7 @@
   }
   function quality(today) {
     const sec = section("ci-quality", tr("CI verification and resources", "CI 検証と資源"));
+    sec.append(reviewToolbar(tr("CI verification", "CI 検証・操作"), ["runs", "local"]));
     const target = core.ciTarget(context.runs, core.day(today, -1), !context.sourceFailed.runs && context.complete.runs &&
       !!context.through.runs && dateLabel(context.through.runs) >= today);
     const card = el("article", undefined, "flow-live-mini");
@@ -2157,6 +2189,7 @@
   }
   function routingPanel(today) {
     const sec = section("routing-impact", tr("Process-only main pushes", "工程の main 更新"));
+    sec.append(reviewToolbar(tr("Main updates", "main 更新・操作"), ["routing"]));
     sec.classList.add("flow-live-routing");
     const data = streams.routing?.data;
     if (!data?.runs || !data.through) return sec;
@@ -2172,6 +2205,7 @@
   }
   function additional(today) {
     const sec = section("measurement-context", tr("Measurement context", "計測の内訳"));
+    sec.append(reviewToolbar(tr("Measurement context", "計測の内訳・操作"), ["lifecycle", "dependencies", "local"]));
     const lifecycle = streams.lifecycle?.data?.prs || {};
     const stageRows = [];
     Object.values(context.prs).filter(p => p.merged && dateLabel(p.merged) < today && dateLabel(p.merged) >= core.day(today, -30)).forEach(p => {
