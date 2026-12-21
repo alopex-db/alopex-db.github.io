@@ -421,9 +421,9 @@ async function verify(browser, origin, viewport) {
     await tokenPlot.waitFor();
     assert.match(page.url(), /view=tokens$/);
     assert.equal(await tokenNav.getAttribute("aria-current"), "page");
-    assert.equal(await live.getByRole("heading", { name: "How I manage agent work and token use" }).count(), 1);
+    assert.equal(await live.getByRole("heading", { name: "Token management" }).count(), 1);
     assert.equal(await live.locator(".effect-card, #token-evidence").count(), 0);
-    assert.match(await live.locator(".token-intro").innerText(), /I manage the full token lifecycle and the efficiency of each task\. I direct the agents’ work/);
+    assert.equal(await live.locator(".token-page .flow-review-toolbar select").count(), 2);
     const loop = live.getByRole("navigation", { name: "Token management loop" });
     const steps = tokenPanel.locator(".token-step > h2");
     assert.deepEqual(await steps.allInnerTexts(), ["Measure total token use", "Assign measured work to issues",
