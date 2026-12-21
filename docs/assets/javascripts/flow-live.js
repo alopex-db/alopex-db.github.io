@@ -1695,11 +1695,13 @@
       const high = Math.max(1, ...values), low = 0;
       const chart = svg("svg", { viewBox: "0 0 320 96", role: "img", "aria-label": tr("7-day rolling trend", "7日移動集計の推移") });
       const label = v => fmt(Number(v.toPrecision(3)), units[kind]);
-      chart.append(svg("text", { x: 4, y: 12, class: "flow-overview-axis" }, label(high)),
-        svg("text", { x: 4, y: 69, class: "flow-overview-axis" }, label(low)),
-        svg("path", { d: "M70 16 V66 H312 M70 16 H312", class: "flow-grid-line" }),
-        svg("text", { x: 70, y: 89, class: "flow-overview-axis" }, rows[0].date.slice(5)),
-        svg("text", { x: 312, y: 89, "text-anchor": "end", class: "flow-overview-axis" }, rows.at(-1).date.slice(5)));
+      const plot = el("div", undefined, "flow-overview-plot");
+      const scale = el("div", undefined, "flow-overview-scale");
+      scale.append(el("span", label(high)), el("span", label(low)));
+      const dates = el("div", undefined, "flow-overview-dates");
+      dates.append(el("span", rows[0].date.slice(5)), el("span", rows.at(-1).date.slice(5)));
+      chart.setAttribute("viewBox", "70 16 242 50");
+      chart.append(svg("path", { d: "M70 16 V66 H312 M70 16 H312", class: "flow-grid-line" }));
       let points = [];
       const flush = () => { if (points.length > 1) chart.append(svg("polyline", { points: points.join(" "), class: "flow-outcome-line" })); points = []; };
       rows.forEach((r, i) => {
@@ -1707,7 +1709,8 @@
         const x = 70 + 242 * i / Math.max(1, rows.length - 1), y = 66 - 50 * r.value / high;
         points.push(x + "," + y);
         chart.append(svg("circle", { cx: x, cy: y, r: 1.8, class: "flow-outcome-point" }));
-      }); flush(); card.append(chart);
+      }); flush();
+      plot.append(scale, chart, dates); card.append(plot);
     }
     const detail = el("details", undefined, "flow-overview-evidence");
     detail.dataset.liveKey = "overview-" + kind;
