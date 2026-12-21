@@ -127,8 +127,3 @@ jobs:
       - name: Verify desktop, mobile and static views
         run: node tests/development_flow_browser.cjs
 
-      - name: Upload dashboard previews
-        uses: actions/upload-artifact@v4
-        with:
-          name: development-flow-previews
-          path: flow-preview/

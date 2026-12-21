@@ -807,4 +807,6 @@ class FlowTests(unittest.TestCase):
         self.assertIn("development-flow-data", collector)
         self.assertIn("contents: read", wf)
         self.assertIn("render --data-dir .flow-data", wf)
-        self.assertIn("if: always() && !cancelled() && needs.build.result == 'success'", wf)
+        self.assertNotIn("upload-pages-artifact", wf)
+        self.assertNotIn("deploy-pages", wf)
+        self.assertIn("HEAD:gh-pages", wf)
