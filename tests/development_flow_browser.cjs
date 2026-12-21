@@ -74,15 +74,19 @@ async function verify(browser, origin, viewport) {
         repository_work: 3600, repository_unassigned_work: 400, attribution_rate: .9 },
       providers: [{ provider: "Codex", work: 1800, machine: "private-machine", thread: "private-thread",
         issues: [{ number: 42, work: 800, title: "private-thread" }], categories: [{ key: "design", work: 250 }],
+        daily: [{ date: day(-4), work: 250, landed_issues: 0, landed_commits: 1 },
+          { date: day(-2), work: 800, landed_issues: 1, landed_commits: 2 }],
         limit_windows: [{ kind: "five_hour", unit: "messages", used: 60, limit: 100,
           started_at: hour(-2), observed_at: hour(0), resets_at: hour(3) },
         { kind: "weekly", unit: "credits", used: 40, started_at: hour(-20), observed_at: hour(0), resets_at: hour(148), shared: true }],
         sessions: { context_used: 12000, context_capacity: 32000, handovers: 2, dead: 1, name: "private-thread" } },
       { provider: "Claude", work: 500, issues: [{ number: 43, work: 250 }], categories: [], sessions: { handovers: 0 } },
       { provider: "private-machine", work: 100 }],
+      efficiency_events: [{ date: day(-2), kind: "skill", provider: "codex", pr: 56, title: "private-thread" },
+        { date: day(-2), kind: "skill", provider: "grok", pr: 57 }],
       daily: [
-        { date: day(-4), work: 500, issue_work: 250, category_work: 0, residual_work: 250, turns: 4, measured_turns: 4 },
-        { date: day(-2), work: 1000, issue_work: 800, category_work: 100, residual_work: 100, turns: 8, measured_turns: 8 }
+        { date: day(-4), work: 500, issue_work: 250, category_work: 0, residual_work: 250, turns: 4, measured_turns: 4, landed_issues: 1, landed_commits: 1 },
+        { date: day(-2), work: 1000, issue_work: 800, category_work: 100, residual_work: 100, turns: 8, measured_turns: 8, landed_issues: 3, landed_commits: 4 }
       ],
       issues: [
         { number: 42, title: "Token attribution", state: "open", work: 1100, estimated_work: 100,
@@ -387,6 +391,7 @@ async function verify(browser, origin, viewport) {
     await tokenEvidence.getByText(/Assignment rate 50% → 90%/).waitFor();
     assert.equal(await tokenEvidence.evaluate(panel => panel.previousElementSibling.matches(".effect-card")), true);
     assert.match(await tokenEvidence.innerText(), /Average daily unattributed residual 250 → 100 work tokens[\s\S]*First vs. latest · 1 observed day each/);
+    assert.match(await tokenEvidence.innerText(), /Landed issues \(per million work tokens\) · 2,000 → 3,000[\s\S]*Landed commits \(per million work tokens\) · 2,000 → 4,000/);
     assert.equal(await tokenEvidence.locator("table, svg, .token-chart-plot").count(), 0);
     assert.equal(await tokenPanel.count(), 0);
     await tokenEvidence.getByRole("link", { name: "Open token management →" }).click();
@@ -405,12 +410,23 @@ async function verify(browser, origin, viewport) {
     assert.match(await workerDetail.innerText(), /Issue assignments[\s\S]*#42 · 800 work tokens[\s\S]*Design & documents · 250 work tokens/);
     assert.match(await workerDetail.innerText(), /5-hour window[\s\S]*60 \/ 100 messages[\s\S]*30 messages \/ hour[\s\S]*limit could be reached by/);
     assert.match(await workerDetail.innerText(), /Weekly window · Shared[\s\S]*40 \/ Unknown credits/);
+    const workerOutput = workerDetail.locator(".token-output"), outputDate = workerOutput.getByLabel("Output observation date");
+    assert.deepEqual(await workerOutput.locator(".token-trend-readout").allInnerTexts(), ["1,250", "2,500"]);
+    assert.match(await workerOutput.locator(".token-output-day").innerText(), /800 work tokens[\s\S]*Skill adoption · Codex · PR #56[\s\S]*Process improvement · PR #902/);
+    assert.equal(await workerOutput.getByRole("link", { name: /PR #57/ }).count(), 0);
+    assert.ok(await workerOutput.locator("svg .token-output-marker").count() > 0);
+    await outputDate.selectOption(day(-3));
+    assert.deepEqual(await workerOutput.locator(".token-trend-readout").allInnerTexts(), ["—", "—"]);
+    await outputDate.selectOption(day(-4));
+    assert.deepEqual(await workerOutput.locator(".token-trend-readout").allInnerTexts(), ["0", "4,000"]);
+    assert.deepEqual(await tokenPanel.locator(":scope > .token-output .token-trend-readout").allInnerTexts(), ["3,000", "4,000"]);
     assert.match(await workerDetail.innerText(), /Context occupancy · 12,000 \/ 32,000 tokens[\s\S]*Handovers · 2[\s\S]*Dead sessions · 1/);
     await workers.getByRole("button", { name: /Claude/ }).click();
     assert.equal(await workers.getByRole("button", { name: /Claude/ }).getAttribute("aria-pressed"), "true");
     assert.match(await workerDetail.innerText(), /Claude · Coordination[\s\S]*#43 · 250 work tokens[\s\S]*No assignments recorded[\s\S]*Limit windows and usage are unavailable[\s\S]*Handovers · 0[\s\S]*Dead sessions · Unavailable/);
     await workers.getByRole("button", { name: /Gemini/ }).click();
     assert.match(await workerDetail.innerText(), /Gemini · Advice[\s\S]*Assignments unavailable[\s\S]*Context occupancy · Unavailable/);
+    assert.match(await workerOutput.innerText(), /Daily landed counts and measured work are unavailable for the same scope/);
     assert.doesNotMatch(await workers.innerText(), /private-machine|private-thread|%/);
     const trends = tokenPanel.locator(".token-trends");
     const trendDate = trends.getByLabel("Observation date");
@@ -487,6 +503,7 @@ async function verify(browser, origin, viewport) {
     unavailable.add("tokens");
     await page.goto(url + "&view=effects");
     await tokenEvidence.getByText("Daily assignment observations are unavailable for comparison.").waitFor();
+    assert.match(await tokenEvidence.innerText(), /Work per token cannot be compared/);
     await live.locator(".effect-card").first().waitFor();
     await tokenEvidence.getByRole("link", { name: "Open token management →" }).click();
     await live.locator(".token-page .token-unavailable").waitFor();
@@ -502,6 +519,7 @@ async function verify(browser, origin, viewport) {
     await page.goto(origin + "/development/flow/?lang=ja&view=effects");
     await tokenEvidence.getByText(/割り付け率 50% → 90%/).waitFor();
     assert.match(await tokenEvidence.innerText(), /Issue から作業を追跡[\s\S]*日平均の未帰属残差 250 → 100 作業トークン/);
+    assert.match(await tokenEvidence.innerText(), /着地した Issue \(100 万作業トークン当たり\) · 2,000 → 3,000/);
     await tokenEvidence.getByRole("link", { name: "トークン管理を開く →" }).click();
     await tokenPlot.waitFor();
     assert.match(await tokenPanel.innerText(), /計測総量[\s\S]*計測カバー率[\s\S]*日別の計測作業量と割り付け先[\s\S]*Issue 以外への割り付け[\s\S]*日別の未帰属残差[\s\S]*日別の割り付け率/);

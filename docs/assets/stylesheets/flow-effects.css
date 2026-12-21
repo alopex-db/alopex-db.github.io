@@ -44,6 +44,13 @@
 [data-md-color-scheme="slate"] .token-trend-residualWork, [data-md-color-scheme="slate"] .token-trend-review { color: #ffba79; }
 [data-md-color-scheme="slate"] .token-trend-attributionRate, [data-md-color-scheme="slate"] .token-trend-ci { color: #74d8ca; }
 .token-trend-readout { display: flex; flex-wrap: wrap; gap: .35rem .8rem; font-size: .8rem; font-weight: 650; font-variant-numeric: tabular-nums; }
+.token-output { display: grid; gap: .5rem; min-width: 0; }
+.md-typeset .token-output h3, .md-typeset .token-output p { margin: 0; }
+.token-output p, .token-output small { font-size: .78rem; }
+.token-output-marker line { stroke: #935421; stroke-dasharray: 4 3; }
+.token-output-marker path { fill: #935421; }
+[data-md-color-scheme="slate"] .token-output-marker line { stroke: #ffba79; }
+[data-md-color-scheme="slate"] .token-output-marker path { fill: #ffba79; }
 .token-workers { display: grid; gap: .7rem; }
 .md-typeset .token-workers h2, .md-typeset .token-workers h3, .md-typeset .token-workers h4 { margin: 0; }
 .md-typeset .token-workers h2 { font-size: 1.14rem; }

@@ -14,6 +14,7 @@
   let effortScope = "all", showCandidates = false, routeSelectedDate = null, tokenSelectedDate = null;
   let tokenTrendDate = null;
   let selectedTokenProvider = null;
+  const tokenOutputSelection = new Map();
   const tr = (en, ja) => document.documentElement.lang === "ja" ? ja : en;
   function el(tag, text, cls) {
     const n = document.createElement(tag);
@@ -665,7 +666,7 @@
     });
     return figure;
   }
-  function tokenTrendFigure(parent, days, title, series, isRate = false) {
+  function tokenTrendFigure(parent, days, title, series, { isRate = false, markers, valueText = tokenAmount } = {}) {
     const figure = el("figure", undefined, "token-trend-figure");
     figure.append(el("figcaption", title));
     parent.append(figure);
@@ -677,7 +678,7 @@
 
     const { high, ticks } = core.issueValueScale(values, isRate ? 1 : null);
     const compact = new Intl.NumberFormat(document.documentElement.lang, { notation: "compact", maximumFractionDigits: 2 });
-    const amount = value => value === null ? "—" : isRate ? fmt(value * 100, "%") : tokenAmount(value);
+    const amount = value => value === null ? "—" : isRate ? fmt(value * 100, "%") : valueText(value);
     const left = 55, right = 350, bottom = 108;
     const x = index => days.length === 1 ? (left + right) / 2 : left + (right - left) * index / (days.length - 1);
     const y = value => bottom - (bottom - 12) * value / high;
@@ -686,6 +687,16 @@
       graph.append(svg("line", { x1: left, x2: right, y1: y(value), y2: y(value), class: "issue-grid" }),
         svg("text", { x: left - 6, y: y(value) + 4, "text-anchor": "end", class: "token-trend-tick" },
           isRate ? amount(value) : compact.format(value)));
+    });
+    if (markers) days.forEach(({ date }, index) => {
+      const changes = markers.get(date);
+      if (!changes?.length) return;
+      const at = x(index);
+      const marker = svg("g", { class: "token-output-marker" });
+      marker.append(svg("title", {}, date + " · " + changes.map(tokenOutputMarkerLabel).join(" / ")),
+        svg("line", { x1: at, x2: at, y1: 12, y2: bottom }),
+        svg("path", { d: `M ${at} 5 l 3 3 -3 3 -3 -3 Z` }));
+      graph.append(marker);
     });
     const cursor = svg("line", { y1: 12, y2: bottom, class: "token-trend-cursor" });
     graph.append(cursor);
@@ -725,7 +736,7 @@
     const review = tr("Review", "レビュー");
     const updates = [
       tokenTrendFigure(metrics, days, residual + " (" + tokenUnits() + ")", [["residualWork", residual]]),
-      tokenTrendFigure(metrics, days, rate, [["attributionRate", rate]], true)
+      tokenTrendFigure(metrics, days, rate, [["attributionRate", rate]], { isRate: true })
     ];
     if (days.some(day => day.review !== null || day.ci !== null)) {
       updates.push(tokenTrendFigure(section, days,
@@ -767,6 +778,67 @@
     claude: () => tr("Coordination", "調整担当"), gemini: () => tr("Advice", "助言担当"),
     grok: () => tr("Advice", "助言担当"), muse: () => tr("Coordination", "調整担当")
   };
+  const tokenOutputNumber = value => new Intl.NumberFormat(document.documentElement.lang, { maximumSignificantDigits: 3 }).format(value);
+  const tokenOutputUnit = () => tr("per million work tokens", "100 万作業トークン当たり");
+  function tokenOutputMarkerLabel(change) {
+    const label = change.kind === "skill" ? tr("Skill adoption", "スキル化") : tr("Process improvement", "プロセス改善");
+    return label + (change.provider ? " · " + tokenWorkerNames[change.provider] : "") + (change.pr ? " · PR #" + change.pr : "");
+  }
+  function tokenOutputMarkers(data, provider) {
+    const published = data.efficiencyEvents.filter(change => !provider || !change.provider || change.provider === provider);
+    const process = events().filter(change => change.target_basis === "declared" && Number.isFinite(Date.parse(change.merged)) &&
+      Number.isSafeInteger(change.number) && change.number > 0).map(change => ({
+      kind: "process", pr: change.number, date: new Date(change.merged).toISOString().slice(0, 10)
+    }));
+    const byDate = new Map();
+    for (const change of [...published, ...process]) {
+      const group = byDate.get(change.date) ?? [];
+      if (!group.some(item => tokenOutputMarkerLabel(item) === tokenOutputMarkerLabel(change))) group.push(change);
+      byDate.set(change.date, group);
+    }
+    return byDate;
+  }
+  function tokenOutputTrends(data, provider = null) {
+    const section = el("section", undefined, "token-output");
+    const title = tr("Work landed per token", "トークン当たりの仕事量");
+    section.append(el(provider ? "h4" : "h3", title));
+    const days = core.tokenOutputDays(provider ? data?.providers[provider]?.daily : data?.daily, data?.generated_at);
+    const latest = days.findLastIndex(day => day.issuesPerWork !== null || day.commitsPerWork !== null);
+    if (latest < 0) {
+      section.append(el("p", tr("Daily landed counts and measured work are unavailable for the same scope.",
+        "同じ範囲の日別着地件数と計測作業量を取得できません。")));
+      return section;
+    }
+    const markers = tokenOutputMarkers(data, provider), graphs = el("div", undefined, "token-trend-metrics");
+    const issues = tr("Landed issues", "着地した Issue"), commits = tr("Landed commits", "着地したコミット");
+    const options = { markers, valueText: tokenOutputNumber };
+    const updates = [tokenTrendFigure(graphs, days, issues, [["issuesPerWork", issues]], options),
+      tokenTrendFigure(graphs, days, commits, [["commitsPerWork", commits]], options)];
+    const select = el("select"), control = el("label", tr("Output observation date", "仕事量の観測日"), "token-trend-date");
+    const readout = el("p", undefined, "token-output-day"); readout.setAttribute("aria-live", "polite");
+    const scope = provider ?? "organization";
+    select.dataset.liveFocus = "token-output-date-" + scope;
+    days.forEach(day => select.append(el("option", day.date)));
+    const saved = days.findIndex(day => day.date === tokenOutputSelection.get(scope));
+    select.selectedIndex = saved < 0 ? latest : saved;
+    const showDay = () => {
+      const observation = days[select.selectedIndex];
+      updates.forEach(update => update?.(select.selectedIndex));
+      readout.replaceChildren(tr("Measured work", "計測作業量") + " · " + tokenAmount(observation.work) + " " + tokenUnits() +
+        " · " + issues + " " + tokenAmount(observation.landedIssues) + " · " + commits + " " + tokenAmount(observation.landedCommits));
+      for (const change of markers.get(observation.date) ?? []) {
+        const label = tokenOutputMarkerLabel(change);
+        readout.append(" · ", change.pr ? link("pull/" + change.pr, label) : label);
+      }
+    };
+    select.addEventListener("change", () => { tokenOutputSelection.set(scope, select.value); showDay(); });
+    control.append(select); showDay();
+    section.append(el("p", tr("Landed counts per million measured work tokens on complete UTC days.",
+      "観測が完了した UTC 日の着地件数を、100 万作業トークン当たりで表示します。")), control, graphs, readout);
+    if (days.some(day => markers.has(day.date))) section.append(el("small", tr(
+      "◆ Intervention dates. Changes in output and work can occur on different days.", "◆ は施策日。着地と作業の計測日はずれる場合があります。")));
+    return section;
+  }
   function tokenWorkerAssignments(worker, issues) {
     const group = el("div", undefined, "token-worker-assignments");
     const assignment = (title, rows, label) => {
@@ -849,8 +921,8 @@
     const renderWorker = key => {
       buttons.forEach((control, provider) => control.setAttribute("aria-pressed", String(provider === key)));
       const worker = providers[key], heading = el("h3", tokenWorkerNames[key] + " · " + tokenWorkerRoles[key]());
-      content.replaceChildren(heading, tokenWorkerAssignments(worker, issues),
-        tokenWorkerLimits(worker?.windows), tokenWorkerSessions(worker?.sessions));
+      content.replaceChildren(heading, tokenWorkerAssignments(worker, issues), tokenWorkerLimits(worker?.windows),
+        tokenOutputTrends(data, key), tokenWorkerSessions(worker?.sessions));
     };
     const buttons = new Map(Object.entries(tokenWorkerNames).map(([key, name]) => {
       const control = button(null, () => { selectedTokenProvider = key; renderWorker(key); });
@@ -881,7 +953,7 @@
     ]));
     if (streams.tokens.status === "partial") panel.append(el("p",
       tr("The latest token snapshot is partial.", "最新のトークン計測結果は一部のみです。"), "token-partial"));
-    panel.append(tokenWorkers(data), tokenChart(chart), tokenTrends(chart, data.categories));
+    panel.append(tokenWorkers(data), tokenOutputTrends(data), tokenChart(chart), tokenTrends(chart, data.categories));
     return panel;
   }
   function tokenManagementPage() {
@@ -925,18 +997,36 @@
     const section = el("section", undefined, "token-evidence-summary"); section.id = "token-evidence";
     section.append(el("h2", tr("Tracking work through issues", "Issue から作業を追跡")));
     const data = core.tokenData(streams.tokens), evidence = data && core.tokenEvidence(data);
-    if (evidence) {
-      const { before, after, count } = evidence;
+    const comparisonDates = ({ before, after, count }) => {
       const range = period => period.from === period.to ? period.from : period.from + "–" + period.to;
+      return tr(`First vs. latest · ${count} observed ${count === 1 ? "day" : "days"} each`, `初期と直近の各 ${count} 観測日`) +
+        " (UTC) · " + range(before) + " → " + range(after) +
+        (streams.tokens.status === "partial" ? tr(" · Partial snapshot", " · 一部取得") : "");
+    };
+    if (evidence) {
+      const { before, after } = evidence;
       section.append(el("p", tr("Assignment rate", "割り付け率") + " " +
         fmt(before.rate * 100, "%") + " → " + fmt(after.rate * 100, "%") + " · " +
         tr("Average daily unattributed residual", "日平均の未帰属残差") + " " +
         fmt(before.residual) + " → " + fmt(after.residual) + " " + tokenUnits()),
-        el("small", tr(`First vs. latest · ${count} observed ${count === 1 ? "day" : "days"} each`, `初期と直近の各 ${count} 観測日`) +
-          " (UTC) · " + range(before) + " → " + range(after) +
-          (streams.tokens.status === "partial" ? tr(" · Partial snapshot", " · 一部取得") : "")));
+        el("small", comparisonDates(evidence)));
     } else {
       section.append(el("p", tr("Daily assignment observations are unavailable for comparison.", "日別の割り付けを比較できる観測がありません。")));
+    }
+    const output = core.tokenOutputEvidence(data?.daily, data?.generated_at);
+    if (output.issues || output.commits) {
+      [[tr("Landed issues", "着地した Issue"), output.issues], [tr("Landed commits", "着地したコミット"), output.commits]]
+        .forEach(([label, comparison]) => {
+          if (!comparison) {
+            section.append(el("p", label + " · " + tr("comparison unavailable", "比較データ未取得")));
+            return;
+          }
+          section.append(el("p", label + " (" + tokenOutputUnit() + ") · " + tokenOutputNumber(comparison.before.rate) +
+            " → " + tokenOutputNumber(comparison.after.rate)), el("small", comparisonDates(comparison)));
+        });
+    } else {
+      section.append(el("p", tr("Work per token cannot be compared until daily landed counts are available.",
+        "日別の着地件数が未取得のため、トークン当たりの仕事量の比較は保留です。")));
     }
     section.append(detail("tokens", {}, tr("Open token management →", "トークン管理を開く →")));
     return section;
