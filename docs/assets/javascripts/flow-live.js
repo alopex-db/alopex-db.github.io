@@ -12,6 +12,7 @@
   const streams = {}, pending = new Set(), timers = {}, failures = {}, issueViews = new Map();
   let host, fallback, body, status, empty, dialog, templates, context, redrawTimer, active = false, ownerChoice = "all", waitOS = "all", period = "rolling";
   let effortScope = "all", showCandidates = false, routeSelectedDate = null, tokenSelectedDate = null;
+  let tokenTrendDate = null;
   const tr = (en, ja) => document.documentElement.lang === "ja" ? ja : en;
   function el(tag, text, cls) {
     const n = document.createElement(tag);
@@ -554,10 +555,9 @@
     return block;
   }
 
-  function tokenChart(data) {
+  function tokenChart(chart) {
     const figure = el("figure", undefined, "token-assignment-chart");
-    figure.append(el("figcaption", tr("Daily work-token assignments", "日別の作業トークン割り付け")));
-    const chart = core.tokenChart(data);
+    figure.append(el("figcaption", tr("Daily measured work by assignment", "日別の計測作業量と割り付け先")));
     if (!chart) {
       figure.append(el("p", tr("Daily measurements are unavailable.", "日別の計測データを取得できません。"), "token-empty"));
       return figure;
@@ -664,9 +664,105 @@
     });
     return figure;
   }
+  function tokenTrendFigure(parent, days, title, series, isRate = false) {
+    const figure = el("figure", undefined, "token-trend-figure");
+    figure.append(el("figcaption", title));
+    parent.append(figure);
+    const values = series.flatMap(([key]) => days.map(day => day[key])).filter(core.valid);
+    if (!values.length) {
+      figure.append(el("p", tr("Daily observations are unavailable.", "日別データを取得できません。"), "token-empty"));
+      return;
+    }
+
+    const { high, ticks } = core.issueValueScale(values, isRate ? 1 : null);
+    const compact = new Intl.NumberFormat(document.documentElement.lang, { notation: "compact", maximumFractionDigits: 2 });
+    const amount = value => value === null ? "—" : isRate ? fmt(value * 100, "%") : tokenAmount(value);
+    const left = 55, right = 350, bottom = 108;
+    const x = index => days.length === 1 ? (left + right) / 2 : left + (right - left) * index / (days.length - 1);
+    const y = value => bottom - (bottom - 12) * value / high;
+    const graph = svg("svg", { viewBox: "0 0 360 135", role: "img", "aria-label": title });
+    ticks.forEach(value => {
+      graph.append(svg("line", { x1: left, x2: right, y1: y(value), y2: y(value), class: "issue-grid" }),
+        svg("text", { x: left - 6, y: y(value) + 4, "text-anchor": "end", class: "token-trend-tick" },
+          isRate ? amount(value) : compact.format(value)));
+    });
+    const cursor = svg("line", { y1: 12, y2: bottom, class: "token-trend-cursor" });
+    graph.append(cursor);
+    series.forEach(([key, label]) => {
+      const group = svg("g", { class: "token-trend-series token-trend-" + key });
+      const segments = [];
+      days.forEach((day, index) => {
+        if (day[key] === null) return;
+        const cx = x(index), cy = y(day[key]);
+        segments.push((index > 0 && days[index - 1][key] !== null ? "L" : "M") + cx + " " + cy);
+        const point = key === "ci" ? svg("rect", { x: cx - 2.75, y: cy - 2.75, width: 5.5, height: 5.5 }) :
+          svg("circle", { cx, cy, r: 2.75 });
+        point.append(svg("title", {}, `${day.date} · ${label} · ${amount(day[key])}`));
+        group.append(point);
+      });
+      group.prepend(svg("path", { d: segments.join(" "), class: "token-trend-line" }));
+      graph.append(group);
+    });
+    const labels = days.length === 1 ? [0] : [0, days.length - 1];
+    labels.forEach(index => graph.append(svg("text", { x: x(index), y: 128, class: "token-trend-tick",
+      "text-anchor": days.length === 1 ? "middle" : index === 0 ? "start" : "end" }, days[index].date.slice(5))));
+    const readout = el("div", undefined, "token-trend-readout");
+    readout.setAttribute("aria-live", "polite");
+    figure.append(graph, readout);
+    return index => {
+      cursor.setAttribute("x1", x(index)); cursor.setAttribute("x2", x(index));
+      readout.replaceChildren(...series.map(([key, label, symbol]) =>
+        el("span", (symbol ? symbol + " " + label + " · " : "") + amount(days[index][key]), "token-trend-" + key)));
+    };
+  }
+  function tokenTrends(chart, categories) {
+    const section = el("div", undefined, "token-trends"), days = chart?.days ?? [];
+    const metrics = el("div", undefined, "token-trend-metrics");
+    section.append(metrics);
+    const residual = tr("Daily unattributed residual", "日別の未帰属残差");
+    const rate = tr("Daily assignment rate", "日別の割り付け率");
+    const review = tr("Review", "レビュー");
+    const updates = [
+      tokenTrendFigure(metrics, days, residual + " (" + tokenUnits() + ")", [["residualWork", residual]]),
+      tokenTrendFigure(metrics, days, rate, [["attributionRate", rate]], true)
+    ];
+    if (days.some(day => day.review !== null || day.ci !== null)) {
+      updates.push(tokenTrendFigure(section, days,
+        tr("Daily review and CI assignments", "レビュー・CI への日別割り付け") + " (" + tokenUnits() + ")",
+        [["review", review, "●"], ["ci", "CI", "■"]]));
+    } else {
+      const totals = [["review", review], ["ci", "CI"]].flatMap(([key, label]) => {
+        const row = categories?.find(category => category.key === key);
+        return row ? [label + " · " + tokenAmount(core.tokenAssignedWork(row))] : [];
+      });
+      const note = el("p", tr("Daily review and CI assignments are unavailable.", "レビュー・CI への日別の割り付けを取得できません。"));
+      if (totals.length) note.append(" ", tr("Published totals (", "公開計測の合計（") + tokenUnits() +
+        tr(") · ", "） · ") + totals.join(" / "));
+      section.append(note);
+    }
+    if (updates.some(Boolean)) {
+      const control = el("label", tr("Observation date", "観測日"), "token-trend-date");
+      const select = el("select");
+      select.dataset.liveFocus = "token-trend-date";
+      days.forEach(day => select.append(el("option", day.date)));
+      const saved = days.findIndex(day => day.date === tokenTrendDate);
+      const latest = days.findLastIndex(day => [day.residualWork, day.attributionRate, day.review, day.ci].some(core.valid));
+      select.selectedIndex = saved < 0 ? latest : saved;
+      const selectDate = () => {
+        tokenTrendDate = select.value;
+        updates.forEach(update => update?.(select.selectedIndex));
+      };
+      select.addEventListener("change", selectDate);
+      selectDate();
+      control.append(select);
+      section.prepend(control);
+      section.append(el("small", tr("Gaps indicate missing daily observations.", "グラフの空白は日別データの欠損を示します。")));
+    }
+    return section;
+  }
   function tokenPanel() {
     const panel = el("section", undefined, "token-panel"); panel.id = "token-work";
-    panel.append(el("h2", tr("Organization work-token assignments", "組織の作業トークン割り付け")));
+    panel.append(el("h2", tr("Tracking work through issues", "Issue で作業を追跡できるように")));
     const snapshot = streams.tokens, data = core.tokenData(snapshot);
     if (!data) {
       panel.append(el("p", tr("Token measurements are unavailable.", "トークン計測を取得できません。"), "token-unavailable"));
@@ -675,12 +771,18 @@
     if (snapshot.status === "partial") panel.append(el("p",
       tr("The latest token snapshot is partial.", "最新のトークン計測結果は一部のみです。"), "token-partial"));
     const coverage = data.coverage;
-    panel.append(el("h3", tr("Organization total", "組織総量") + " · " + data.scope), tokenStats([
-      [tr("Measured work", "計測作業量"), tokenAmount(coverage.total_work), tokenUnits()],
-      [tr("Assigned work", "割り付け済み作業量"), tokenAmount(coverage.attributed_work), tokenUnits()],
-      [tr("Unattributed residual", "未帰属の残差"), tokenAmount(coverage.unattributed_work), tokenUnits()],
-      [tr("Measured turns", "計測済みターン"), tokenAmount(coverage.measured_turns) + " / " + tokenAmount(coverage.turns)]
-    ]), tokenChart(data), detail("effects", { token_detail: 1 }, tr("View assignment details →", "割り付けの詳細を見る →")));
+    const chart = core.tokenChart(data);
+    const quality = (part, total) => total > 0 && part <= total ? fmt(part / total * 100, "%") : "—";
+    panel.append(el("p", tr(
+      "Assigning measured alopex-db work to issues and work categories makes it traceable. The daily residual shows how much work remains unassigned. The assignment rate measures how much of the measured work has an issue or category.",
+      "alopex-db の計測作業を Issue や作業種別へ割り付けることで、作業の行き先を追跡できます。日別の未帰属残差は行き先が不明な作業量を、割り付け率は計測作業のうち Issue または作業種別へ割り付けられた割合を示します。"), "token-evidence-intro"),
+      tokenTrends(chart, data.categories), tokenStats([
+        [tr("Overall assignment rate", "全体の割り付け率"), quality(coverage.attributed_work, coverage.total_work)],
+        [tr("Measurement coverage", "計測カバー率"), quality(coverage.measured_turns, coverage.turns),
+          tokenAmount(coverage.measured_turns) + " / " + tokenAmount(coverage.turns) + " " + tr("turns", "ターン")],
+        [tr("Assigned work", "割り付け済み作業量"), tokenAmount(coverage.attributed_work), tokenUnits()],
+        [tr("Measured work", "計測作業量"), tokenAmount(coverage.total_work), tokenUnits()]
+      ]), tokenChart(chart), detail("effects", { token_detail: 1 }, tr("View assignment details →", "割り付けの詳細を見る →")));
     return panel;
   }
   function tokenDetailsPage(selected) {
@@ -716,7 +818,6 @@
     const root = el("section", undefined, "flow-details-view effect-page");
     root.append(detail(null, {}, tr("← Dashboard", "← ダッシュボード")),
       el("h1", tr("Development interventions", "開発プロセスの改善")));
-    root.append(tokenPanel());
     const selected = params.get("issue");
     if (selected) root.append(detail("effects", {}, tr("All issues", "すべての Issue")));
     const groups = new Map();
@@ -779,6 +880,7 @@
       }
       root.append(card);
     });
+    root.append(tokenPanel());
     return root;
   }
   function drawMetric(kind, today) {

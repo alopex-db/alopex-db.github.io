@@ -188,6 +188,40 @@ test("daily totals survive incomplete splits and unavailable or irreconcilable i
   assert.equal(core.tokenChart({ daily: [], issues }), null);
 });
 
+test("daily traceability uses measured totals, valid published rates and reconciled assignments", () => {
+  const data = core.tokenData({ schema: "flow-live-v2", stream: "tokens", definition: "1", status: "complete", data: {
+    scope: "alopex-db", generated_at: "2026-12-21T00:00:00Z",
+    coverage: { turns: 12, measured_turns: 10, total_work: 800, attributed_work: 560, unattributed_work: 240 },
+    daily: [
+      { date: "2026-12-10", total: 200, issue_work: 80, category_work: 40, residual_work: 80 },
+      { date: "2026-12-12", work: 100, residual_work: 60, attribution_rate: .4 },
+      { date: "2026-12-13", work: 100, issue_work: 60, category_work: 20, residual_work: 20, attribution_rate: 8 },
+      { date: "2026-12-14", work: 100, issue_work: 60, category_work: 20, residual_work: 30 },
+      { date: "2026-12-15", work: 100, residual_work: 50 },
+      { date: "2026-12-16", work: 100 },
+      { date: "2026-12-17", work: 0, issue_work: 0, category_work: 0, residual_work: 0, measured_turns: 1 },
+      { date: "2026-12-18", work: 0, issue_work: 0, category_work: 0, residual_work: 0, measured_turns: 0 }
+    ],
+    categories: [{ key: "review", work: 5, estimated_work: 5, turns: 2,
+      tiers: { confirmed: 5, allocated: 0, estimated: 5 },
+      daily: [{ date: "2026-12-10", work: 5, estimated_work: 5 }, { date: "2026-12-12", work: 0 },
+        { date: "2026-12-13", work: 5, estimated_work: -5 }] }]
+  } });
+  const { days } = core.tokenChart(data);
+  assert.deepEqual(days.map(({ work, residualWork, attributionRate, review, ci }) =>
+    [work, residualWork, attributionRate, review, ci]), [
+    [200, 80, .6, 10, null],
+    [null, null, null, null, null],
+    [100, 60, .4, 0, null],
+    [100, 20, .8, null, null],
+    [100, null, null, null, null],
+    [100, 50, null, null, null],
+    [100, null, null, null, null],
+    [0, 0, null, null, null],
+    [null, null, null, null, null]
+  ]);
+});
+
 test("legacy routing is visible only as retained evidence and rejects old contracts", () => {
   const hash = core.definitions.routing.split("-")[1];
   const old = { schema: "flow-live-v1", stream: "routing", status: "ok", data: { runs: {

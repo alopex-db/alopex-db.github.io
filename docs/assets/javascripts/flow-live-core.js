@@ -60,7 +60,8 @@
       Array.isArray(commit.issues) && commit.issues.every(Number.isInteger) && valid(commit.work) &&
       Number.isInteger(commit.turns) && commit.turns >= 0 && ["confirmed", "allocated", "estimated"].includes(commit.tier) &&
       ["hook", "github"].includes(commit.source) && Number.isFinite(Date.parse(commit.committed_at)));
-    const daily = (Array.isArray(data.daily) ? data.daily : []).filter(tokenDay);
+    const daily = (Array.isArray(data.daily) ? data.daily : []).filter(row => row && typeof row === "object")
+      .map(row => row.work == null ? { ...row, work: row.total } : row).filter(tokenDay);
     const categoryKeys = new Set(["investigation", "design", "visualization", "release", "ci", "review"]);
     const categories = Array.isArray(data.categories) ? data.categories
       .filter(row => categoryKeys.has(row?.key) && tokenAllocation(row) && tokenTiers(row.tiers))
@@ -106,15 +107,29 @@
     }
     const top = [...byIssue.values()].sort((a, b) => b.work - a.work || a.number - b.number).slice(0, 5);
     const series = top.map(({ number }, index) => ({ key: "issue-" + index, number }));
+    const categoryDaily = Object.fromEntries(["review", "ci"].map(key => {
+      const daily = data.categories?.find(category => category.key === key)?.daily;
+      const observations = Array.isArray(daily) ? daily.filter(row => tokenDay(row) &&
+        (row.estimated_work == null || valid(row.estimated_work))) : [];
+      return [key, new Map(observations.map(row => [row.date, tokenAssignedWork(row)]))];
+    }));
     const days = [];
     for (let date = start; date <= last; date = day(date, 1)) {
       const row = measured.get(date);
       if (!row || (row.work === 0 && row.measured_turns === 0)) {
-        days.push({ date, work: null, parts: [] });
+        days.push({ date, work: null, parts: [], residualWork: null, attributionRate: null, review: null, ci: null });
         continue;
       }
-      if (!splits.has(date)) {
-        days.push({ date, work: row.work, parts: [{ key: "unknown", work: row.work }] });
+      const split = splits.get(date);
+      const reportedRate = valid(row.attribution_rate) && row.attribution_rate <= 1 ? row.attribution_rate : null;
+      const derivedRate = split && row.work > 0 ? Math.min(1, (split.issue_work + split.category_work) / row.work) : null;
+      const sample = { date, work: row.work,
+        residualWork: valid(row.residual_work) && row.residual_work <= row.work &&
+          (split || ![row.issue_work, row.category_work].every(valid)) ? row.residual_work : null,
+        attributionRate: row.work > 0 ? reportedRate ?? derivedRate : null,
+        review: categoryDaily.review.get(date) ?? null, ci: categoryDaily.ci.get(date) ?? null };
+      if (!split) {
+        days.push({ ...sample, parts: [{ key: "unknown", work: row.work }] });
         continue;
       }
       const issues = series.map((item, index) => ({ ...item, work: top[index].byDate.get(date) ?? 0 }));
@@ -125,7 +140,7 @@
       const issueParts = namedWork <= row.issue_work && (individualData || row.issue_work === 0)
         ? [...issues, { key: "other", work: row.issue_work - namedWork }]
         : [{ key: "issues", work: row.issue_work }];
-      days.push({ date, work: row.work, parts: [...issueParts,
+      days.push({ ...sample, parts: [...issueParts,
         { key: "category", work: row.category_work }, { key: "residual", work: row.residual_work }] });
     }
     return { days };

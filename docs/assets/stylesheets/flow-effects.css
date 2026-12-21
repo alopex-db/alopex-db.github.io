@@ -9,7 +9,33 @@
 .token-panel { display: grid; gap: 1rem; min-width: 0; padding: 1.1rem 1.3rem; border: 1px solid var(--md-default-fg-color--lightest); border-radius: .45rem; }
 .token-panel > *, .token-detail > *, .token-commits { min-width: 0; }
 .token-panel > h2 { margin: 0; font-size: 1.25rem; }
-.token-panel > h3, .token-allocation h3, .token-repositories h3, .token-issues h3 { margin: 0 0 .45rem; font-size: .9rem; }
+.token-allocation h3, .token-repositories h3, .token-issues h3 { margin: 0 0 .45rem; font-size: .9rem; }
+.token-panel .token-evidence-intro, .token-trends > p { margin: 0; }
+.token-trends { display: grid; gap: .75rem; }
+.token-trends > p, .token-trends > small, .token-trend-date { font-size: .78rem; }
+.token-trend-date { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; }
+.token-trend-date select {
+  padding: .2rem .4rem; border: 1px solid var(--md-default-fg-color--light);
+  border-radius: .3rem; background: var(--md-default-bg-color); color: var(--md-default-fg-color);
+}
+.token-trend-metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); gap: .65rem; }
+.md-typeset .token-trend-figure {
+  display: block; width: 100%; min-width: 0; max-width: none; margin: 0; padding: .65rem;
+  border: 1px solid var(--md-default-fg-color--lightest); border-radius: .35rem; font-style: normal;
+}
+.md-typeset .token-trends > .token-trend-figure { max-width: 26rem; }
+.md-typeset .token-trend-figure figcaption { max-width: none; margin: 0; text-align: left; font-style: normal; font-weight: 650; }
+.token-trend-figure svg { display: block; width: 100%; }
+.token-trend-tick { fill: var(--md-default-fg-color); font-size: 15px; }
+.token-trend-cursor { stroke: var(--md-default-fg-color--light); stroke-dasharray: 3 3; }
+.token-trend-series { stroke: currentColor; fill: currentColor; }
+.token-trend-line { fill: none; stroke-width: 1.75; vector-effect: non-scaling-stroke; }
+.token-trend-ci .token-trend-line { stroke-dasharray: 5 3; }
+.token-trend-residualWork, .token-trend-review { color: #935421; }
+.token-trend-attributionRate, .token-trend-ci { color: #086d65; }
+[data-md-color-scheme="slate"] .token-trend-residualWork, [data-md-color-scheme="slate"] .token-trend-review { color: #ffba79; }
+[data-md-color-scheme="slate"] .token-trend-attributionRate, [data-md-color-scheme="slate"] .token-trend-ci { color: #74d8ca; }
+.token-trend-readout { display: flex; flex-wrap: wrap; gap: .35rem .8rem; font-size: .8rem; font-weight: 650; font-variant-numeric: tabular-nums; }
 .token-summary { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .65rem; }
 .token-stat { display: grid; gap: .15rem; align-content: start; min-width: 0; padding: .7rem; background: var(--md-default-fg-color--lightest); border-radius: .35rem; }
 .token-stat small, .token-stat span, .token-generated { color: var(--md-default-fg-color--light); font-size: .72rem; }
