@@ -702,7 +702,7 @@
     });
     return figure;
   }
-  function tokenTrendFigure(parent, days, title, series, { isRate = false, markers, valueText = tokenAmount } = {}) {
+  function tokenTrendFigure(parent, days, title, series, { isRate = false, markers, limitMarkers, valueText = tokenAmount } = {}) {
     const figure = el("figure", undefined, "token-trend-figure");
     figure.append(el("figcaption", title + " · " + tr("daily observation", "日次観測")));
     parent.append(figure);
@@ -724,15 +724,23 @@
         svg("text", { x: left - 6, y: y(value) + 4, "text-anchor": "end", class: "token-trend-tick" },
           isRate ? amount(value) : compact.format(value)));
     });
-    if (markers) days.forEach(({ date }, index) => {
-      const changes = markers.get(date);
-      if (!changes?.length) return;
+    if (markers || limitMarkers) days.forEach(({ date }, index) => {
+      const changes = markers?.get(date) ?? [], limits = limitMarkers?.get(date) ?? [];
       const at = x(index);
-      const marker = svg("g", { class: "token-output-marker" });
-      marker.append(svg("title", {}, date + " · " + changes.map(tokenOutputMarkerLabel).join(" / ")),
-        svg("line", { x1: at, x2: at, y1: 12, y2: bottom }),
-        svg("path", { d: `M ${at} 5 l 3 3 -3 3 -3 -3 Z` }));
-      graph.append(marker);
+      if (changes.length) {
+        const marker = svg("g", { class: "token-output-marker" });
+        marker.append(svg("title", {}, date + " · " + changes.map(tokenOutputMarkerLabel).join(" / ")),
+          svg("line", { x1: at, x2: at, y1: 12, y2: bottom }),
+          svg("path", { d: `M ${at} 5 l 3 3 -3 3 -3 -3 Z` }));
+        graph.append(marker);
+      }
+      if (limits.length) {
+        const marker = svg("g", { class: "token-limit-marker" }), top = changes.length ? 16 : 5;
+        marker.append(svg("title", {}, date + " · " + limits.map(tokenLimitEventLabel).join(" / ")),
+          svg("line", { x1: at, x2: at, y1: top + 6, y2: bottom }),
+          svg("path", { d: `M ${at} ${top} l 3.5 6 h -7 Z` }));
+        graph.append(marker);
+      }
     });
     const cursor = svg("line", { y1: 12, y2: bottom, class: "token-trend-cursor" });
     graph.append(cursor);
@@ -814,30 +822,85 @@
     claude: () => tr("Coordination", "調整担当"), gemini: () => tr("Advice", "助言担当"),
     grok: () => tr("Advice", "助言担当"), muse: () => tr("Coordination", "調整担当")
   };
-  const tokenWorkerInstructions = {
-    codex: () => tr("Implement the assigned issue and verify the change.", "担当 Issue を実装し、変更を検証する。"),
-    claude: () => tr("Plan the sequence of work and coordinate handovers.", "作業の順序を決め、引き継ぎを調整する。"),
-    gemini: () => tr("Advise on designs and alternatives. Leave implementation to Codex.", "設計案や代替案を助言し、実装は Codex に任せる。"),
-    grok: () => tr("Give a second opinion on decisions and flag overlooked risks.", "判断に別の視点を出し、見落としたリスクを指摘する。"),
-    muse: () => tr("Coordinate the agents and track which decisions need my input.", "エージェント間を調整し、私が判断すべき事項を把握する。")
+  const tokenWindowKinds = {
+    five_hour: () => tr("5-hour window", "5 時間枠"), daily: () => tr("Daily window", "日次枠"),
+    weekly: () => tr("Weekly window", "週次枠"), monthly: () => tr("Monthly window", "月次枠"),
+    rolling: () => tr("Rolling window", "移動窓")
   };
+  const tokenLimitUnits = {
+    tokens: () => tr("tokens", "トークン"), requests: () => tr("requests", "リクエスト"),
+    messages: () => tr("messages", "メッセージ"), credits: () => tr("credits", "クレジット"), percent: () => "%"
+  };
+  const tokenLimitEventKinds = {
+    usage_drop: () => tr("Usage dropped", "使用量の低下"), reset_shift: () => tr("Reported reset moved", "リセット予定の移動"),
+    window_change: () => tr("Limit window changed", "制限枠の変更")
+  };
+  const tokenLimitEventCauses = {
+    early_reset: () => tr("Early reset", "早期リセット"), extra_grant: () => tr("Additional grant", "追加付与"),
+    campaign: () => tr("Provider campaign", "提供元のキャンペーン")
+  };
+  const tokenTransitionKinds = {
+    reassign: () => tr("Reassigned", "振り替え"), handover: () => tr("Handed over", "引継ぎ"),
+    reserve: () => tr("Capacity reserved", "利用枠を温存")
+  };
+  const tokenTime = iso => iso ? iso.slice(0, 16).replace("T", " ") + " UTC" : tokenUnavailable();
   const tokenOutputNumber = value => new Intl.NumberFormat(document.documentElement.lang, { maximumSignificantDigits: 3 }).format(value);
   const tokenOutputUnit = () => tr("per million work tokens", "100 万作業トークン当たり");
+  const tokenRecordedChange = change => change.kind === "process" || change.skillsChanged !== 0 || change.skillNames?.length > 0;
+  function tokenLimitEventLabel(event) {
+    return tokenWorkerNames[event.provider] + " · " + (event.recovered ? tr("Capacity recovery observed", "利用枠の回復を観測") + " · " : "") +
+      tokenLimitEventKinds[event.kind]() +
+      (event.cause ? " · " + tokenLimitEventCauses[event.cause]() : "");
+  }
+  function tokenLimitEventItem(event) {
+    const item = el("li");
+    const parts = [tokenTime(event.at), tokenLimitEventLabel(event)];
+    if (event.windowKind) parts.push(tokenWindowKinds[event.windowKind]());
+    if (event.shared) parts.push(tr("Shared", "共有枠"));
+    item.append(el("strong", parts.join(" · ")));
+    const unit = tokenLimitUnits[event.unit]?.() ?? tr("unit unknown", "単位不明");
+    const amount = value => value === null ? tokenUnavailable() : tokenAmount(value) + " " + unit;
+    const duration = value => value === null ? tokenUnavailable() : tokenAmount(value) + tr(" min", " 分");
+    [[tr("Used", "使用量"), "used", amount], [tr("Limit", "上限"), "limit", amount],
+      [tr("Reported reset", "リセット予定"), "resetsAt", tokenTime],
+      [tr("Window duration", "枠の長さ"), "duration", duration]].forEach(([label, key, format]) => {
+      if (event.before[key] !== event.after[key]) item.append(el("small", label + " · " + format(event.before[key]) + " → " + format(event.after[key])));
+    });
+    return item;
+  }
+  function tokenLimitEventList(events) {
+    const list = el("ul", undefined, "token-limit-events");
+    list.append(...events.map(tokenLimitEventItem));
+    return list;
+  }
+  function tokenScopeLimitEvents(data, provider) {
+    if (provider) return data?.providers[provider]?.limitEvents ?? null;
+    const known = Object.values(data?.providers ?? {}).map(worker => worker.limitEvents).filter(Array.isArray);
+    return known.length ? known.flat().sort((a, b) => a.at.localeCompare(b.at)) : null;
+  }
   function tokenOutputMarkerLabel(change) {
-    const label = change.kind === "skill" ? tr("Skill adoption", "スキル化") : tr("Process improvement", "プロセス改善");
-    return label + (change.provider ? " · " + tokenWorkerNames[change.provider] : "") + (change.pr ? " · PR #" + change.pr : "");
+    const label = change.kind === "process" ? tr("Process improvement", "プロセス改善") :
+      tokenRecordedChange(change) ? tr("Skill update", "スキル更新") : tr("Skill repository activity", "スキルリポジトリの活動");
+    return label + (change.provider ? " · " + tokenWorkerNames[change.provider] : "") + (change.pr ? " · PR #" + change.pr : "") +
+      (change.skillNames?.length ? " · " + change.skillNames.join(", ") : "");
   }
   function tokenOutputMarkers(data) {
     const published = data?.efficiencyEvents ?? [];
     const process = events().filter(change => change.target_basis === "declared" && Number.isFinite(Date.parse(change.merged)) &&
       Number.isSafeInteger(change.number) && change.number > 0).map(change => ({
-      kind: "process", pr: change.number, date: new Date(change.merged).toISOString().slice(0, 10)
+      kind: "process", pr: change.number, date: new Date(change.merged).toISOString().slice(0, 10),
+      expectedEffects: Array.isArray(change.targets) ? change.targets : []
     }));
+    const declared = new Map(process.map(change => [change.pr, change]));
     const byDate = new Map();
     for (const change of [...published, ...process]) {
       const group = byDate.get(change.date) ?? [];
       if (!group.some(item => item.kind === change.kind && item.pr === change.pr &&
-          (item.provider ?? null) === (change.provider ?? null))) group.push(change);
+          (item.provider ?? null) === (change.provider ?? null) && (item.appliedDate ?? null) === (change.appliedDate ?? null) &&
+          (item.changedBy ?? null) === (change.changedBy ?? null) && (item.skillNames ?? []).join() === (change.skillNames ?? []).join())) {
+        const effects = change.kind === "process" ? declared.get(change.pr)?.expectedEffects ?? [] : [];
+        group.push({ ...change, expectedEffects: [...new Set([...(change.expectedEffects ?? []), ...effects])] });
+      }
       byDate.set(change.date, group);
     }
     return byDate;
@@ -846,7 +909,7 @@
     const label = tokenOutputMarkerLabel(change);
     return change.pr ? link("pull/" + change.pr, label) : label;
   }
-  function tokenInterventions(markers) {
+  function tokenInterventions(markers, onDateChange) {
     const dates = [...markers.keys()].sort().reverse();
     const block = el("div", undefined, "token-interventions");
     if (!dates.length) {
@@ -859,32 +922,92 @@
     list.setAttribute("aria-live", "polite");
     dates.forEach(date => select.append(el("option", date)));
     select.value = markers.has(tokenInterventionDate) ? tokenInterventionDate : dates[0];
-    const showDate = () => list.replaceChildren(...markers.get(select.value).map(change => {
-      const item = el("li"); item.append(tokenInterventionLabel(change)); return item;
-    }));
-    select.addEventListener("change", () => { tokenInterventionDate = select.value; showDate(); });
+    const showDate = () => {
+      tokenInterventionDate = select.value;
+      list.replaceChildren(...markers.get(select.value).map(change => {
+        const item = el("li"); item.append(tokenInterventionLabel(change));
+        if (change.kind === "skill") {
+          const counts = [[tr("Changed skills", "変更スキル数"), change.skillsChanged], [tr("Commits", "コミット"), change.skillCommits]];
+          item.append(el("small", counts.map(([label, count]) => label + " · " + tokenObservedAmount(count)).join(" · ")));
+          if (change.skillsChanged !== 0 && !change.skillNames?.length) {
+            item.append(el("small", tr("Skill names", "スキル名") + " · " + tokenUnavailable()));
+          }
+        }
+        item.append(el("small", tr("Changed by", "変更したエージェント") + " · " + (tokenWorkerNames[change.changedBy] ?? tokenUnavailable())));
+        item.append(el("small", tr("Applied to", "適用先") + " · " + (tokenWorkerNames[change.provider] ?? tokenUnavailable()) +
+          " · " + tr("Applied date", "適用日") + " · " + (change.appliedDate ?? tokenUnavailable())));
+        const effects = [...change.expectedEffects].flatMap(key => {
+          if (Object.hasOwn(metrics, key)) return [metrics[key]()];
+          if (key === "routing") return [tr("CI routing", "CI 経路")];
+          if (key === "work_per_token") return [tr("Work per token", "トークン当たりの仕事量")];
+          return [];
+        });
+        item.append(el("small", tr("Expected effect", "期待効果") + " · " + (effects.join(" / ") || tokenUnavailable())));
+        return item;
+      }));
+      onDateChange();
+    };
+    select.addEventListener("change", showDate);
     control.append(select); showDate(); block.append(control, list);
     return block;
   }
-  function tokenOutputTrends(data, interventions, scope) {
+  function tokenLandedItems(observation) {
+    const list = el("ul");
+    [
+      [tr("Issue references", "着地 Issue の参照"), observation.issueRefs, "issues", "number"],
+      [tr("Commit references", "着地コミットの参照"), observation.commitRefs, "commit", "sha"]
+    ].forEach(([title, refs, kind, field]) => {
+      const row = el("li", title + " · ");
+      if (!refs?.length) {
+        row.append(refs ? tr("No landings", "着地0件") : tr("Landing references for this scope and date are unavailable",
+          "この範囲・日付の着地参照は未取得"));
+      } else {
+        refs.forEach((ref, index) => {
+          if (index) row.append(", ");
+          const label = field === "number" ? "#" + ref.number : ref.sha.slice(0, 8);
+          const anchor = el("a", ref.repo + " " + label);
+          anchor.href = "https://github.com/alopex-db/" + ref.repo + "/" + kind + "/" + ref[field];
+          row.append(anchor);
+        });
+      }
+      list.append(row);
+    });
+    return list;
+  }
+  function tokenOutputTrends(data, interventions, scope, limitEvents) {
     const section = el("div", undefined, "token-output");
     const provider = scope === "organization" ? null : scope;
     const days = core.tokenOutputDays(provider ? data?.providers[provider]?.daily : data?.daily, data?.generated_at);
-    const latest = days.findLastIndex(day => day.issuesPerWork !== null || day.commitsPerWork !== null);
-    if (latest < 0) {
+    const latest = days.findLastIndex(day => day.landedIssues !== null || day.landedCommits !== null);
+    if (!days.some(day => day.issuesPerWork !== null || day.commitsPerWork !== null)) {
       section.append(el("p", tr("Daily landed counts and measured work are unavailable for the same scope.",
         "同じ範囲の日別着地件数と計測作業量の組は未取得です。"), "token-empty"));
-      return section;
     }
-    const markers = new Map([...interventions].map(([date, changes]) =>
-      [date, changes.filter(change => !provider || !change.provider || change.provider === provider)]));
+    if (latest < 0) return section;
+    const markers = new Map();
+    interventions.forEach((changes, date) => changes.forEach(change => {
+      if (!tokenRecordedChange(change)) return;
+      if (provider && (change.provider || change.changedBy) && change.provider !== provider && change.changedBy !== provider) return;
+      const plottedDate = provider && change.provider === provider ? change.appliedDate ?? date : date;
+      const group = markers.get(plottedDate) ?? [];
+      group.push(change); markers.set(plottedDate, group);
+    }));
+    const limitMarkers = new Map();
+    limitEvents?.forEach(event => {
+      const date = event.at.slice(0, 10), group = limitMarkers.get(date) ?? [];
+      group.push(event); limitMarkers.set(date, group);
+    });
     const graphs = el("div", undefined, "token-trend-metrics");
     const issues = tr("Landed issues", "着地した Issue"), commits = tr("Landed commits", "着地したコミット");
-    const options = { markers, valueText: tokenOutputNumber };
-    const updates = [tokenTrendFigure(graphs, days, issues, [["issuesPerWork", issues]], options),
-      tokenTrendFigure(graphs, days, commits, [["commitsPerWork", commits]], options)];
+    const options = { markers, limitMarkers, valueText: tokenOutputNumber };
+    const series = [["issuesPerWork", issues], ["commitsPerWork", commits]];
+    const updates = series.filter(([key]) => days.some(day => day[key] !== null))
+      .map(([key, label]) => tokenTrendFigure(graphs, days, label, [[key, label]], options));
     const select = el("select"), control = el("label", tr("Output observation date", "仕事量の観測日"), "token-trend-date");
     const readout = el("p", undefined, "token-output-day"); readout.setAttribute("aria-live", "polite");
+    const landed = el("details", undefined, "token-landed-items"), landedRows = el("div"), dayLimits = el("div");
+    landed.dataset.liveKey = "token-landed-items-" + scope;
+    landed.append(el("summary", tr("Landed issues and commits on this date", "選択日の着地 Issue・コミット")), landedRows);
     select.dataset.liveFocus = "token-output-date-" + scope;
     days.forEach(day => select.append(el("option", day.date)));
     const saved = days.findIndex(day => day.date === tokenOutputSelection.get(scope));
@@ -898,28 +1021,88 @@
       for (const change of markers.get(observation.date) ?? []) {
         readout.append(" · ", tokenInterventionLabel(change));
       }
+      landedRows.replaceChildren(tokenLandedItems(observation));
+      const limitChanges = limitMarkers.get(observation.date) ?? [];
+      dayLimits.replaceChildren(...(limitChanges.length ? [tokenLimitEventList(limitChanges)] : []));
     };
     select.addEventListener("change", () => { tokenOutputSelection.set(scope, select.value); showDay(); });
     control.append(select); showDay();
-    section.append(el("p", tr("Landed counts per million measured work tokens on complete UTC days.",
-      "観測が完了した UTC 日の着地件数を、100 万作業トークン当たりで表示します。")), control, graphs, readout);
-    if (days.some(day => markers.get(day.date)?.length)) section.append(el("small", tr(
-      "◆ Intervention dates. Changes in output and work can occur on different days.", "◆ は施策日。着地と作業の計測日はずれる場合があります。")));
+    section.append(control);
+    if (updates.length) section.append(el("p", tr("Landed counts per million measured work tokens on complete UTC days.",
+      "観測が完了した UTC 日の着地件数を、100 万作業トークン当たりで表示します。")), graphs);
+    section.append(readout, dayLimits, landed);
+    if (updates.length && days.some(day => markers.get(day.date)?.length)) section.append(el("small", tr(
+      "◆ Published change dates, or recorded application dates for the selected agent.",
+      "◆ は公開変更日、または選択したエージェントの適用記録日。")));
+    if (updates.length && days.some(day => limitMarkers.has(day.date))) section.append(el("small", tr(
+      "▲ Observed provider limit changes.", "▲ は提供元の制限枠で観測された変化。")));
     return section;
   }
   function tokenOutput(data, markers) {
     const control = el("label", tr("Work output scope", "仕事量の集計範囲"), "token-trend-date");
-    const select = el("select"), output = el("div");
+    const select = el("select"), output = el("div"), comparison = el("section", undefined, "token-intervention-comparison");
     select.dataset.liveFocus = "token-output-scope";
     const scopes = { organization: tr("Organization", "組織全体"), ...tokenWorkerNames };
     Object.entries(scopes).forEach(([scope, label]) => {
       const option = el("option", label); option.value = scope; select.append(option);
     });
     select.value = tokenOutputScope;
-    const render = () => output.replaceChildren(tokenOutputTrends(data, markers, select.value));
-    select.addEventListener("change", () => { tokenOutputScope = select.value; render(); });
+    const showComparison = () => {
+      const changes = (markers.get(tokenInterventionDate) ?? []).filter(tokenRecordedChange), scope = select.value;
+      const date = tokenInterventionDate;
+      const heading = el("h3", tr("Before and after the selected change date", "選択した変更日の前後比較"));
+      comparison.replaceChildren(heading);
+      if (!date) {
+        comparison.append(el("p", tr("Published change dates are unavailable.", "公開変更日は未取得です。")));
+        return;
+      }
+      if (!changes.length) {
+        comparison.append(el("p", date + " · " + tr("No skill or process change recorded for this date.",
+          "この日のスキル・プロセス変更は記録されていません。")));
+        return;
+      }
+      const provider = scope === "organization" ? null : scope;
+      const applied = provider ? [...new Set(changes.filter(change => change.provider === provider && change.appliedDate)
+        .map(change => change.appliedDate))].sort() : [date];
+      if (!applied.length) {
+        comparison.append(el("p", date + " · " + tr("An application date for this agent is unavailable from skill deployment or process rollout records.",
+          "このエージェントへの適用日は、スキルの導入記録・プロセスの適用記録から未取得です。")));
+        return;
+      }
+      const days = core.tokenOutputDays(provider ? data?.providers[provider]?.daily : data?.daily, data?.generated_at);
+      comparison.append(el("small", tr("Up to seven calendar days on each side, excluding the change day.",
+        "変更当日を除き、前後各7暦日から比較します。")));
+      applied.forEach(day => {
+        const result = core.tokenInterventionComparison(days, day), list = el("ul");
+        [[tr("Landed issues", "着地した Issue"), result.issues], [tr("Landed commits", "着地したコミット"), result.commits]]
+          .forEach(([metric, values]) => list.append(el("li", metric + " · " + (values
+            ? tokenOutputNumber(values.before) + " → " + tokenOutputNumber(values.after) +
+              tr(" · " + values.count + (values.count === 1 ? " observed day" : " observed days") + " on each side",
+                " · 前後各 " + values.count + " 観測日")
+            : tr("Paired daily landing counts and work tokens unavailable before or after the change",
+              "変更前後のいずれかで、同じ範囲の日別着地件数と作業トークンの組は未取得")))));
+        comparison.append(el("p", day + " (UTC) · " + tokenOutputUnit()), list);
+        const periods = [result.issues, result.commits].filter(Boolean);
+        if (!periods.length) return;
+        const from = periods.map(period => period.from).sort()[0], through = periods.map(period => period.through).sort().at(-1);
+        const limitEvents = tokenScopeLimitEvents(data, provider);
+        const context = limitEvents?.filter(event => event.at.slice(0, 10) >= from && event.at.slice(0, 10) <= through);
+        const label = tr("Limit changes in the comparison period", "比較対象期間の制限枠の変化");
+        comparison.append(el("h4", label));
+        if (context?.length) comparison.append(tokenLimitEventList(context));
+        else comparison.append(el("p", context ? tr("No limit changes recorded.", "制限枠の変化の記録はありません。") :
+          tr("Limit change observations are unavailable.", "制限枠の変化の観測記録は未取得です。")));
+      });
+    };
+    const render = () => {
+      const provider = select.value === "organization" ? null : select.value;
+      output.replaceChildren(tokenOutputTrends(data, markers, select.value, tokenScopeLimitEvents(data, provider)));
+      showComparison();
+    };
+    const changeScope = scope => { tokenOutputScope = select.value = scope; render(); };
+    select.addEventListener("change", () => changeScope(select.value));
     control.append(select); render();
-    return [control, output];
+    return { elements: [control, output, comparison], showComparison, changeScope };
   }
   function tokenWorkerAssignments(worker, issues) {
     const group = el("div", undefined, "token-worker-assignments");
@@ -933,6 +1116,9 @@
       const list = el("ul");
       rows.slice().sort((a, b) => b.work - a.work).forEach(row => {
         const item = el("li"); item.append(label(row), " · " + tokenAmount(row.work) + " " + tokenUnits());
+        const tiers = row.tiers ? Object.entries(row.tiers).map(([key, value]) =>
+          tokenTier(key) + " " + tokenAmount(value)).join(" · ") : tr("Assignment tier unavailable", "割り付けの確度は未取得");
+        item.append(el("small", tiers, "token-assignment-tier"));
         list.append(item);
       });
       section.append(list); return section;
@@ -944,65 +1130,156 @@
       row => tokenCategoryLabels[row.key]()));
     return group;
   }
-  function tokenWorkerLimits(windows) {
-    const section = el("section"); section.append(el("h4", tr("Usage limits and pace", "使用量制限と消費ペース")));
+  function tokenWorkerInstructions(rows, issues) {
+    const section = el("section"); section.append(el("h4", tr("Recorded instructions", "指示の記録")));
+    if (!rows?.length) {
+      section.append(el("p", rows ? tr("No instructions recorded in this period.", "対象期間の指示記録は0件です。") :
+        tr("Task dispatch and handover instruction records are unavailable.", "タスク依頼・引継ぎの指示記録は未取得です。")));
+      return section;
+    }
+    const actions = {
+      implement: tr("Implement", "実装"), coordinate: tr("Coordinate", "調整"), advise: tr("Advise", "助言"),
+      handover: tr("Hand over", "引継ぎ"), pause: tr("Pause", "中断"), resume: tr("Resume", "再開")
+    };
+    const list = el("ul");
+    rows.slice().sort((a, b) => b.at.localeCompare(a.at)).slice(0, 5).forEach(row => {
+      const item = el("li");
+      item.append(tokenTime(row.at) + " · " + actions[row.action]);
+      if (row.issue) item.append(" · ", issues.has(row.issue)
+        ? detail("tokens", { token_issue: row.issue }, "#" + row.issue) : "#" + row.issue);
+      if (row.category) item.append(" · " + tokenCategoryLabels[row.category]());
+      list.append(item);
+    });
+    section.append(list);
+    if (rows.length > 5) section.append(el("small", tr("Latest 5 instructions", "直近5件の指示")));
+    return section;
+  }
+  function tokenWorkerLimits(windows, limitEvents) {
+    const section = el("section"); section.append(el("h4", tr("Last observed limits and pace", "直近に観測した制限枠とペース")));
     if (!windows?.length) {
       section.append(el("p", tr("Limit windows and usage are unavailable.", "上限の計測窓と消費量のデータ未取得。")));
       return section;
     }
-    const kinds = {
-      five_hour: tr("5-hour window", "5 時間枠"), daily: tr("Daily window", "日次枠"),
-      weekly: tr("Weekly window", "週次枠"), monthly: tr("Monthly window", "月次枠"), rolling: tr("Rolling window", "移動窓")
-    };
-    const units = {
-      tokens: tr("tokens", "トークン"), requests: tr("requests", "リクエスト"),
-      messages: tr("messages", "メッセージ"), credits: tr("credits", "クレジット"),
-      percent: "%"
-    };
-    const time = iso => iso ? iso.slice(0, 16).replace("T", " ") + " UTC" : tokenUnavailable();
     const paceFormat = new Intl.NumberFormat(document.documentElement.lang, { maximumSignificantDigits: 3 });
-    const list = el("ul", undefined, "token-worker-windows");
+    const measuredUnit = (value, unit) => value === null ? tokenUnavailable() : paceFormat.format(value) + " " + unit;
+    const list = el("ul", undefined, "token-worker-windows"), now = Date.now();
     windows.forEach(window => {
-      const item = el("li"), unit = units[window.unit] ?? tr("unit unknown", "単位不明");
-      const { perHour, reached, exhaustAt } = core.tokenWindowPace(window);
-      item.append(el("strong", (kinds[window.kind] ?? tr("Window unknown", "計測窓不明")) +
+      const item = el("li"), unit = tokenLimitUnits[window.unit]?.() ?? tr("unit unknown", "単位不明");
+      const { perHour, reached, expired, needsNewSnapshot, needsNewPace, projectedAtReset, exhaustAt } =
+        core.tokenWindowPace(window, now, limitEvents ?? []);
+      const projection = needsNewSnapshot ? tr("Awaiting a new limit observation", "変更後の制限枠の観測待ち") :
+        expired ? tr("Last reported reset time passed", "前回観測したリセット予定時刻を経過") :
+          needsNewPace && perHour === null ? tr("Awaiting pace after the change", "変更後のペースの観測待ち") :
+            measuredUnit(projectedAtReset, unit);
+      item.append(el("strong", (tokenWindowKinds[window.kind]?.() ?? tr("Window unknown", "計測窓不明")) +
         (window.shared ? tr(" · Shared", " · 共有枠") : "")),
         el("span", tr("Used / limit", "使用量 / 上限") + " · " + tokenObservedAmount(window.used) + " / " + tokenObservedAmount(window.limit) + " " + unit),
-        el("span", tr("Recorded at", "観測時刻") + " · " + time(window.observedAt) + " · " +
-          tr("Reset", "リセット") + " · " + time(window.resetsAt)),
+        el("span", tr("Recorded at", "観測時刻") + " · " + tokenTime(window.observedAt) + " · " +
+          tr("Reported reset", "観測時点のリセット予定") + " · " + tokenTime(window.resetsAt)),
+        el("span", tr("Window observations", "同一枠の観測件数") + " · " + tokenObservedAmount(window.observations)),
         el("span", tr("Observed pace", "観測した消費ペース") + " · " +
-          (perHour === null ? tokenUnavailable() : paceFormat.format(perHour) + " " + unit + tr(" / hour", " / 時間"))));
-      if (reached) item.append(el("strong", tr("Limit reached", "上限に到達"), "token-worker-alert"));
+          measuredUnit(perHour, unit + tr(" / hour", " / 時間"))),
+        el("span", tr("Projected demand by reported reset", "リセット予定までの消費見込み") + " · " + projection));
+      if (core.valid(window.duration)) item.append(el("span", tr("Reported window duration", "観測された枠の長さ") +
+        " · " + tokenAmount(window.duration) + tr(" min", " 分")));
+      if (reached) item.append(el("strong", tr("Limit reached at last observation", "前回の観測で上限に到達"), "token-worker-alert"));
       if (exhaustAt !== null) item.append(el("strong", tr("At this pace, limit could be reached by ", "このペースでの上限到達見込み ") +
-        time(new Date(exhaustAt).toISOString()), "token-worker-alert"));
+        tokenTime(new Date(exhaustAt).toISOString()), "token-worker-alert"));
       list.append(item);
     });
-    section.append(list); return section;
+    section.append(list, el("small", tr("Forecasts apply if the observed pace and reported reset hold. Provider recoveries become known when observed.",
+      "見込みは観測時点のペースとリセット予定が続く場合の値です。提供元による回復は観測して初めて分かります。")));
+    return section;
+  }
+  function tokenWorkTransitionItem(change, limitById) {
+    const item = el("li", undefined, "token-work-transition");
+    const direction = tokenWorkerNames[change.from] + (change.to ? " → " + tokenWorkerNames[change.to] : "");
+    item.append(el("strong", tokenTime(change.at) + " · " + tokenTransitionKinds[change.kind]() + " · " + direction));
+    if (change.issue || change.category) {
+      const task = el("small", tr("Task", "対象作業") + " · ");
+      if (change.issue) {
+        const label = (change.repo ? change.repo + " " : "") + "#" + change.issue;
+        if (change.repo) {
+          const issue = el("a", label);
+          issue.href = "https://github.com/alopex-db/" + change.repo + "/issues/" + change.issue;
+          task.append(issue);
+        } else task.append(label);
+      }
+      if (change.category) task.append(change.issue ? " · " : "", tokenCategoryLabels[change.category]());
+      item.append(task);
+    }
+    if (change.to) item.append(el("small", tr("Work resumed at", "作業の再開時刻") + " · " + tokenTime(change.resumedAt)));
+    const related = limitById.get(change.limitEventId);
+    if (related) {
+      const label = related.at > change.at ? tr("Limit change observed later", "後から確認した制限枠の変化") :
+        tr("Linked limit observation", "対応する制限の観測");
+      item.append(el("small", label + " · " + tokenTime(related.at) + " · " + tokenLimitEventLabel(related)));
+    }
+    return item;
+  }
+  function tokenWorkerContinuity(data, provider, events) {
+    const section = el("section", undefined, "token-continuity");
+    section.append(el("h4", tr("Observed limit changes and work continuity", "制限枠の変化と作業継続の記録")));
+    const transitions = data?.workTransitions?.filter(change => change.from === provider || change.to === provider);
+    if (!events?.length) {
+      section.append(el("p", events ? tr("No limit changes recorded.", "制限枠の変化の記録はありません。") :
+        tr("Limit change observations are unavailable.", "制限枠の変化の観測記録は未取得です。")));
+    }
+    if (!transitions?.length) {
+      section.append(el("p", transitions ? tr("No reassignments, handovers, or reservations recorded.", "振り替え・引継ぎ・利用枠温存の記録はありません。") :
+        tr("Reassignment, handover, and capacity reservation records are unavailable.",
+          "振り替え・引継ぎ・利用枠温存の実行記録は未取得です。")));
+    }
+    const allLimits = tokenScopeLimitEvents(data, null) ?? [];
+    const limitById = new Map(allLimits.filter(event => event.id).map(event => [event.id, event]));
+    const timeline = [...(events ?? []).map(event => ({ at: event.at, item: tokenLimitEventItem(event) })),
+      ...(transitions ?? []).map(change => ({ at: change.at, item: tokenWorkTransitionItem(change, limitById) }))]
+      .sort((a, b) => b.at.localeCompare(a.at));
+    if (timeline.length) {
+      const list = el("ul", undefined, "token-limit-events");
+      list.append(...timeline.slice(0, 6).map(entry => entry.item)); section.append(list);
+    }
+    if (timeline.length > 6) {
+      const earlier = el("details"), list = el("ul", undefined, "token-limit-events");
+      earlier.dataset.liveKey = "token-earlier-continuity-" + provider;
+      list.append(...timeline.slice(6).map(entry => entry.item));
+      earlier.append(el("summary", tr("Earlier observations and work transitions", "それ以前の観測・作業移管")), list);
+      section.append(earlier);
+    }
+    return section;
   }
   function tokenWorkerSessions(sessions) {
     const section = el("section"); section.append(el("h4", tr("Session lifecycle", "セッションのライフサイクル")));
-    const data = sessions ?? { contextUsed: null, contextCapacity: null, handovers: null, dead: null };
-    const context = data.contextUsed === null && data.contextCapacity === null ? tokenUnavailable() :
+    const data = sessions ?? {};
+    const context = data.contextUsed == null && data.contextCapacity == null ? tokenUnavailable() :
       tokenObservedAmount(data.contextUsed) + " / " + tokenObservedAmount(data.contextCapacity) + " " + tr("tokens", "トークン");
     const list = el("ul");
     [[tr("Context occupancy", "文脈占有"), context], [tr("Handovers", "引継ぎ"), tokenObservedAmount(data.handovers)],
-      [tr("Dead sessions", "継続不能セッション"), tokenObservedAmount(data.dead)]].forEach(([label, value]) => {
+      [tr("Dead sessions", "継続不能セッション"), tokenObservedAmount(data.dead)],
+      [tr("Threads", "スレッド"), tokenObservedAmount(data.threads)], [tr("Active in last 24 hours", "過去24時間の活動"), tokenObservedAmount(data.active24h)],
+      [tr("Active in last 7 days", "過去7日の活動"), tokenObservedAmount(data.active7d)], [tr("Ready", "待機"), tokenObservedAmount(data.ready)],
+      [tr("Stopped", "停止"), tokenObservedAmount(data.stopped)], [tr("Archived", "アーカイブ"), tokenObservedAmount(data.archived)],
+      [tr("State observed at", "状態の観測時刻"), tokenTime(data.observedAt)]].forEach(([label, value]) => {
       list.append(el("li", label + " · " + value));
     });
     section.append(list); return section;
   }
-  function tokenWorkers(data) {
+  function tokenWorkers(data, showOutcomes) {
     const section = el("div", undefined, "token-workers");
     const controls = el("div", undefined, "token-worker-controls");
     controls.setAttribute("role", "group");
-    controls.setAttribute("aria-labelledby", "token-worker-instructions");
+    controls.setAttribute("aria-label", tr("Choose an agent", "エージェントを選択"));
     const content = el("section", undefined, "token-worker-detail"); content.id = "token-worker-detail";
     const providers = data?.providers ?? {}, issues = new Set((data?.issues ?? []).map(issue => issue.number));
     const renderWorker = key => {
       buttons.forEach((control, provider) => control.setAttribute("aria-pressed", String(provider === key)));
       const worker = providers[key], heading = el("h3", tokenWorkerNames[key] + " · " + tokenWorkerRoles[key]());
-      content.replaceChildren(heading, tokenWorkerLimits(worker?.windows), tokenWorkerAssignments(worker, issues),
-        tokenWorkerSessions(worker?.sessions));
+      const outcomes = el("a", tr("View " + tokenWorkerNames[key] + " outcomes", tokenWorkerNames[key] + " の成果を見る"));
+      outcomes.href = "#token-efficiency";
+      outcomes.addEventListener("click", () => showOutcomes(key));
+      content.replaceChildren(heading, tokenWorkerLimits(worker?.windows, worker?.limitEvents),
+        tokenWorkerContinuity(data, key, worker?.limitEvents), tokenWorkerAssignments(worker, issues),
+        tokenWorkerInstructions(worker?.instructions, issues), tokenWorkerSessions(worker?.sessions), outcomes);
     };
     const buttons = new Map(Object.entries(tokenWorkerNames).map(([key, name]) => {
       const control = button(null, () => { selectedTokenProvider = key; renderWorker(key); });
@@ -1010,14 +1287,11 @@
       control.setAttribute("aria-controls", content.id);
       const work = providers[key]?.work;
       control.append(el("strong", name), el("span", tokenWorkerRoles[key]()),
-        el("small", core.valid(work) ? tokenAmount(work) + " " + tokenUnits() : tr("Work data unavailable", "作業量未取得")),
-        el("span", tokenWorkerInstructions[key](), "token-worker-instruction"));
+        el("small", core.valid(work) ? tokenAmount(work) + " " + tokenUnits() : tr("Work data unavailable", "作業量未取得")));
       controls.append(control);
       return [key, control];
     }));
-    const instructions = el("h3", tr("My instructions to each agent", "各エージェントへの私の指示"));
-    instructions.id = "token-worker-instructions";
-    section.append(instructions, controls, content);
+    section.append(controls, content);
     renderWorker(selectedTokenProvider ?? Object.keys(providers)[0] ?? "codex");
     return section;
   }
@@ -1050,6 +1324,8 @@
     nav.append(links);
     const chart = data && core.tokenChart(data), markers = tokenOutputMarkers(data);
     if (chart) chart.days = chart.days.slice(-tokenDisplayDays);
+    tokenInterventionDate = markers.has(tokenInterventionDate) ? tokenInterventionDate : [...markers.keys()].sort().at(-1) ?? null;
+    const output = tokenOutput(data, markers);
     const assignment = [];
     if (data) {
       const { attributed_work, unattributed_work, total_work } = data.coverage;
@@ -1068,29 +1344,17 @@
       assignment.push(jump);
     }
     const steps = [
-      ["token-measure", tr("Measure", "全体を測る"), tr("Measure total token use", "トークンの消費総量を測る"),
-        tr("I start with all measured work and check how many turns the measurement covers.",
-          "まず計測できた作業の総量を把握し、どこまでターンを計測できているかを確かめます。"), tokenMeasurement(data, chart)],
-      ["token-assign", tr("Assign", "Issue に割り付ける"), tr("Assign measured work to issues", "計測した作業量を Issue に割り付ける"),
-        tr("I trace work to issues and work categories, and track the amount still unattributed.",
-          "作業量を Issue や作業種別にひも付け、未帰属の作業量も追います。"), ...assignment],
-      ["token-workers", tr("Manage pace", "消費ペースを管理する"), tr("Pace each agent against its limits", "エージェントごとの制限枠に合わせて消費ペースを管理する"),
-        tr("I check each agent’s usage, pace, and reset times before deciding what to assign or hand over. I reserve scarce agents for advice and use smaller models for routine work.",
-          "エージェントごとの使用量、消費ペース、リセット時刻を見て、誰に何を任せ、いつ引き継ぐかを決めます。利用枠が限られるエージェントは助言に温存し、定型作業は小型モデルに任せます。"), tokenWorkers(data)],
-      ["token-intervene", tr("Intervene", "スキル化・工程改善を行う"), tr("Intervene with skills and process changes", "スキル化とプロセス改善で介入する"),
-        tr("I turn recurring instructions into skills and revise how agents work so they can spend more of their capacity on the task itself.",
-          "繰り返し出す指示をスキルにまとめ、エージェントが本来の作業に利用枠を使えるように手順を見直します。"), tokenInterventions(markers)],
-      ["token-efficiency", tr("Check the result", "仕事量への効果を確かめる"), tr("Get more work done per token", "トークン当たりの仕事量を増やす"),
-        tr("I compare work per token around intervention dates and use the results to decide who gets the next tasks.",
-          "施策の前後でトークン当たりの仕事量を比べ、次のタスクを誰に任せるかの判断に使います。"), ...tokenOutput(data, markers)]
+      ["token-measure", tr("Measure", "計測"), tr("Measured token use", "トークン消費の計測"), tokenMeasurement(data, chart)],
+      ["token-assign", tr("Assignments", "割り付け"), tr("Work assigned to issues and categories", "Issue・作業種別への割り付け"), ...assignment],
+      ["token-workers", tr("Agents", "エージェント"), tr("Agent work, limits, and sessions", "エージェント別の作業・制限枠・セッション"), tokenWorkers(data, output.changeScope)],
+      ["token-intervene", tr("Changes", "変更"), tr("Skill updates and process changes", "スキル更新・プロセス変更"), tokenInterventions(markers, output.showComparison)],
+      ["token-efficiency", tr("Outcomes", "成果"), tr("Work landed per token", "トークン当たりの仕事量"), ...output.elements]
     ];
-    steps.forEach(([id, label, title, description, ...children]) => {
+    steps.forEach(([id, label, title, ...children]) => {
       const anchor = el("a", label); anchor.href = "#" + id;
       const item = el("li"); item.append(anchor); links.append(item);
       const step = el("section", undefined, "token-panel token-step"); step.id = id;
-      const explanation = el("details", undefined, "token-step-purpose");
-      explanation.append(el("summary", tr("Context", "説明")), el("p", description));
-      step.append(el("h2", title), explanation, ...children);
+      step.append(el("h2", title), ...children);
       panel.append(step);
     });
     return [nav, panel];
