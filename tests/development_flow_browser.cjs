@@ -90,6 +90,8 @@ async function verify(browser, origin, viewport) {
         sessions: { context_used: 12000, context_capacity: 32000, handovers: 2, dead: 1, name: "private-thread",
           active_24h: 0, active_7d: 4, ready: 3, stopped: 2, archived: 1, threads: 8, observed_at: hour(0) } },
       { provider: "Claude", work: 500, issues: [{ number: 43, work: 250 }], categories: [], sessions: { handovers: 0 } },
+      { provider: "Grok", work: 0,
+        daily: [{ date: day(-2), work: 0, landed_issues: 1, landed_issue_refs: [{ repo: "alopex", number: 43 }] }] },
       { provider: "private-machine", work: 100 }],
       efficiency_events: [{ date: day(-2), kind: "skill", provider: "codex", pr: 56, title: "private-thread",
         applied_date: day(-3), changed_by_provider: "claude", skills_changed: 2, commits: 3, skill_names: ["verification", "../secret"], expected_effects: ["work_per_token"] },
@@ -496,6 +498,11 @@ async function verify(browser, origin, viewport) {
     await outputScope.selectOption("gemini");
     assert.match(await output.innerText(), /Daily landed counts and measured work are unavailable for the same scope/);
     assert.match(await changeComparison.innerText(), /An application date for this agent is unavailable/);
+    await outputScope.selectOption("grok");
+    assert.equal(await output.locator("svg[role='img']").count(), 0);
+    assert.match(await output.locator(".token-output-day").innerText(), /Landed issues 1 · Landed commits Unavailable/);
+    await landed.locator("summary").click();
+    assert.equal(await landed.getByRole("link", { name: "alopex #43" }).count(), 1);
     await outputScope.selectOption("codex");
     assert.equal(await outputDate.inputValue(), day(-4));
     await outputScope.selectOption("organization");

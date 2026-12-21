@@ -899,12 +899,12 @@
     const section = el("div", undefined, "token-output");
     const provider = scope === "organization" ? null : scope;
     const days = core.tokenOutputDays(provider ? data?.providers[provider]?.daily : data?.daily, data?.generated_at);
-    const latest = days.findLastIndex(day => day.issuesPerWork !== null || day.commitsPerWork !== null);
-    if (latest < 0) {
+    const latest = days.findLastIndex(day => day.landedIssues !== null || day.landedCommits !== null);
+    if (!days.some(day => day.issuesPerWork !== null || day.commitsPerWork !== null)) {
       section.append(el("p", tr("Daily landed counts and measured work are unavailable for the same scope.",
         "同じ範囲の日別着地件数と計測作業量の組は未取得です。"), "token-empty"));
-      return section;
     }
+    if (latest < 0) return section;
     const markers = new Map();
     interventions.forEach((changes, date) => changes.forEach(change => {
       if (!tokenRecordedChange(change)) return;
@@ -916,8 +916,9 @@
     const graphs = el("div", undefined, "token-trend-metrics");
     const issues = tr("Landed issues", "着地した Issue"), commits = tr("Landed commits", "着地したコミット");
     const options = { markers, valueText: tokenOutputNumber };
-    const updates = [tokenTrendFigure(graphs, days, issues, [["issuesPerWork", issues]], options),
-      tokenTrendFigure(graphs, days, commits, [["commitsPerWork", commits]], options)];
+    const series = [["issuesPerWork", issues], ["commitsPerWork", commits]];
+    const updates = series.filter(([key]) => days.some(day => day[key] !== null))
+      .map(([key, label]) => tokenTrendFigure(graphs, days, label, [[key, label]], options));
     const select = el("select"), control = el("label", tr("Output observation date", "仕事量の観測日"), "token-trend-date");
     const readout = el("p", undefined, "token-output-day"); readout.setAttribute("aria-live", "polite");
     const landed = el("details", undefined, "token-landed-items"), landedRows = el("div");
@@ -940,9 +941,11 @@
     };
     select.addEventListener("change", () => { tokenOutputSelection.set(scope, select.value); showDay(); });
     control.append(select); showDay();
-    section.append(el("p", tr("Landed counts per million measured work tokens on complete UTC days.",
-      "観測が完了した UTC 日の着地件数を、100 万作業トークン当たりで表示します。")), control, graphs, readout, landed);
-    if (days.some(day => markers.get(day.date)?.length)) section.append(el("small", tr(
+    section.append(control);
+    if (updates.length) section.append(el("p", tr("Landed counts per million measured work tokens on complete UTC days.",
+      "観測が完了した UTC 日の着地件数を、100 万作業トークン当たりで表示します。")), graphs);
+    section.append(readout, landed);
+    if (updates.length && days.some(day => markers.get(day.date)?.length)) section.append(el("small", tr(
       "◆ Published change dates, or recorded application dates for the selected agent.",
       "◆ は公開変更日、または選択したエージェントの適用記録日。")));
     return section;
