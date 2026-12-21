@@ -279,6 +279,23 @@
         prior.value > 0 ? 100 * (prior.value - last.value) / prior.value : null) : null;
     return { rows, last, prior, improvement };
   }
+  // Explain only conditions observable in the published inventory.
+  function mergeObservation(context, start, end) {
+    const observation = windowValue("merge", context, start, end);
+    const through = context.through?.prs?.slice(0, 10);
+    let reason = null;
+    if (!context.complete.prs || !through) reason = "inventory";
+    else if (end >= through) reason = "unfinished";
+    else if (context.sourceFailed?.prs) reason = "source";
+    else if (observation.value === null) reason = observation.eligible > 0 ? "timestamps" : "no-prs";
+    else if (!observation.complete) reason = "timestamps";
+    return { ...observation, start, end, reason };
+  }
+  function mergeReduction(before, after) {
+    if (!before.complete || !after.complete || before.value === null || after.value === null || before.value <= 0)
+      return null;
+    return 100 * (before.value - after.value) / before.value;
+  }
   function ciTarget(runs, end, complete) {
     const ordered = Object.values(runs).filter(r => r.created && r.created.slice(0, 10) <= end &&
       r.event === "pull_request").sort((a, b) => b.created.localeCompare(a.created) || b.id - a.id);
@@ -404,8 +421,10 @@
       return { ...row, n, startedRate: n ? row.heavy / n : null, missingRate: n ? row.missing / n : null };
     });
   }
-  function issueValueScale(values, target, allowLog = false) {
+  function issueValueScale(values, target, allowLog = false, unit = "") {
     const all = values.filter(Number.isFinite).concat(target === null ? [] : [target]);
+    if (unit === "%" && all.every(v => v >= 0 && v <= 100))
+      return { low: 0, high: 100, transform: v => v, ticks: [0, 50, 100], base: null };
     let low = Math.min(0, ...all), high = Math.max(0, ...all);
     if (low === high) high = low + 1;
     const center = median(values.filter(v => Number.isFinite(v) && v > 0));
@@ -423,7 +442,8 @@
       ticks.push(high);
       return { low, high, transform, ticks, base };
     }
-    return { low, high, transform: v => v, ticks: [low, (low + high) / 2, high], base: null };
+    const mid = unit === "件" ? Math.ceil((low + high) / 2) : (low + high) / 2;
+    return { low, high, transform: v => v, ticks: [...new Set([low, mid, high])], base: null };
   }
 
   // Compress long periods without observations or merge events and mark the breaks.
@@ -545,7 +565,7 @@
     }
     return [{ name: "", points: points.sort((a, b) => a.date.localeCompare(b.date)) }];
   }
-  function issueComparison(points, changes, kind, target) {
+  function issueComparison(points, changes, kind, target, now = Date.now()) {
     const times = changes.map(c => Date.parse(c.merged)).filter(Number.isFinite);
     if (!times.length) return null;
     const boundary = Math.min(...times), span = 7 * 86400000;
@@ -562,12 +582,13 @@
     const low = !["qualification", "release-source", "route-required"].includes(kind);
     const goal = typeof target === "string" && /^\d+(?:\.\d+)?(?:%| 件)$/.test(target) ? parseFloat(target) : null;
     const a = aggregate(before), b = aggregate(after);
-    const sufficient = before.length >= 3 && after.length >= 3;
+    const partial = now < boundary + span;
+    const sufficient = before.length >= 3 && after.length >= 3 && !partial;
     return { boundary, start: boundary - span, end: boundary + span, before: a, after: b,
-      nBefore: before.length, nAfter: after.length, sufficient, goal,
+      nBefore: before.length, nAfter: after.length, sufficient, partial, minimum: 3, goal,
       rate, low, change: sufficient ? (rate ? b - a : a !== 0 ? 100 * (b - a) / Math.abs(a) : null) : null,
       improved: sufficient && a !== b ? (low ? b < a : b > a) : null,
       achieved: sufficient && goal !== null ? (low ? b <= goal : b >= goal) : null };
   }
-  return { issueComparison, issueRange, issueValueScale, issueTimeScale, issueFlags, issueSeries, restoreEvidence, finalFailureBucket, failureBreakdown, definitions, filename, legacyEnvelope, routingDays, versionReason, outcomeCounts, artifactBytes, failureGroups, routeCategory, day, valid, median, p90, envelope, tokenData, tokenChart, tokenAssignedWork, tokenRepository, tokenIssueRows, tokenCommits, join, windowValue, series, ciTarget, effortMix, interventionGroups };
+  return { issueComparison, issueRange, issueValueScale, issueTimeScale, issueFlags, issueSeries, restoreEvidence, finalFailureBucket, failureBreakdown, definitions, filename, legacyEnvelope, routingDays, versionReason, outcomeCounts, artifactBytes, failureGroups, routeCategory, day, valid, median, p90, envelope, tokenData, tokenChart, tokenAssignedWork, tokenRepository, tokenIssueRows, tokenCommits, join, windowValue, series, mergeObservation, mergeReduction, ciTarget, effortMix, interventionGroups };
 });

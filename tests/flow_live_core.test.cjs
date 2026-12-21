@@ -395,3 +395,39 @@ test("verified historical routes keep production separate from product and proce
     { ...row, changed_files: 300 }, { ...row, before_source: null }], created, created);
   assert.deepEqual([d.n, d.historical, d.product, d.unknown], [1, 1, 0, 3]);
 });
+
+test("incomplete comparison windows remain provisional even with enough observations", () => {
+  const changes = [{ merged: "2026-12-16T00:00:00Z" }];
+  const points = ["2026-12-10", "2026-12-11", "2026-12-12", "2026-12-17", "2026-12-18", "2026-12-19"]
+    .map(date => ({ date, value: 0 }));
+  const early = core.issueComparison(points, changes, "route-heavy", "0%", Date.parse("2026-12-21"));
+  assert.equal(early.partial, true);
+  assert.equal(early.achieved, null);
+  const complete = core.issueComparison(points, changes, "route-heavy", "0%", Date.parse("2026-12-24"));
+  assert.equal(complete.achieved, true);
+  assert.equal(complete.before, early.before);
+  assert.equal(complete.after, early.after);
+});
+
+test("rate and count axes use appropriate ticks without changing observations", () => {
+  assert.deepEqual(core.issueValueScale([0, 100], 100, false, "%").ticks, [0, 50, 100]);
+  assert.deepEqual(core.issueValueScale([0, 1], 0, false, "件").ticks, [0, 1]);
+  assert.equal(core.issueComparison([], [{ merged: "2020-01-01" }], "scan", "通知のみ").goal, null);
+});
+
+test("merge card explains missing observations and computes signed comparisons", () => {
+  const ctx = sample();
+  const start = core.day(today, -7), end = core.day(today, -1);
+  const current = core.mergeObservation(ctx, start, end);
+  assert.equal(current.value, 3); assert.equal(current.upper, 3); assert.equal(current.n, 7);
+  assert.equal(current.reason, null);
+  assert.equal(core.mergeObservation(ctx, today, today).reason, "unfinished");
+  assert.equal(core.mergeObservation(ctx, "2000-01-01", "2000-01-02").reason, "no-prs");
+  const broken = { ...ctx, prs: { 1: { merged: start + "T03:00:00Z", created: "invalid" } } };
+  assert.equal(core.mergeObservation(broken, start, end).reason, "timestamps");
+  assert.equal(core.mergeObservation({ ...ctx, complete: { ...ctx.complete, prs: false } }, start, end).reason, "inventory");
+  assert.equal(core.mergeReduction({ complete: true, value: 10 }, { complete: true, value: 8 }), 20);
+  assert.equal(core.mergeReduction({ complete: true, value: 10 }, { complete: true, value: 12 }), -20);
+  assert.equal(core.mergeReduction({ complete: true, value: 0 }, { complete: true, value: 1 }), null);
+  assert.equal(core.mergeReduction({ complete: true, value: 10 }, { complete: false, value: 8 }), null);
+});

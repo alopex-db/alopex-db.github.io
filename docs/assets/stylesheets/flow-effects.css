@@ -130,3 +130,17 @@
   .issue-tick, .issue-flag-label { font-size: 11px; }
   .issue-charts { gap: 1.25rem; }
 }
+
+/* Keep values intact and give the chart the full available width. */
+.token-stat strong { white-space: nowrap; overflow-wrap: normal; font-size: clamp(.85rem, 2.2vw, 1.15rem); }
+.token-chart-bars { width: 100%; grid-template-columns: repeat(var(--token-day-count), minmax(0, 1fr)); }
+.token-chart-day { min-width: 0; padding-inline: 0; }
+.token-chart-scroll { overflow-x: hidden; }
+.token-chart-key { display: flex; flex-wrap: wrap; gap: .3rem .8rem; list-style: none; padding: 0; }
+.token-chart-key li { display: flex; align-items: center; gap: .3rem; }
+.issue-time-controls > small { display: block; }
+.token-freshness { font-size: .75rem; }
+@media (max-width: 600px) {
+  .token-summary { grid-template-columns: minmax(0, 1fr); }
+  .token-stat strong { font-size: 1.1rem; }
+}

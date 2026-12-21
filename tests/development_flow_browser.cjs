@@ -155,11 +155,13 @@ async function verify(browser, origin, viewport) {
       await page.setViewportSize(viewport);
     }
     await page.screenshot({ path: path.join(previewDir, (viewport.width > 700 ? "desktop" : "mobile") + ".png"), fullPage: true });
+    // Full-page capture can trigger a resize and the dashboard redraw is debounced.
+    await page.waitForTimeout(500);
     assert.equal(await page.locator("#flow-static:visible, .flow-live-archive, .flow-history").count(), 0);
     assert.equal(await page.locator("#cohort-comparison").count(), 1);
     assert.equal(await live.locator(".flow-live-card").nth(1).locator(".flow-live-marker").count(), 2,
       "adjacent intervention markers are grouped");
-    assert.equal(await live.locator(".flow-live-body :is(table, ul, ol, .flow-live-failure-row, .flow-failure-evidence, details:not(.flow-live-filters, .flow-live-status))").count(),
+    assert.equal(await live.locator(".flow-live-body :is(table:not(.flow-merge-details table), ul, ol, .flow-live-failure-row, .flow-failure-evidence, details:not(.flow-live-filters, .flow-live-status, .flow-merge-details), :not(.flow-merge-details) > table)").count(),
       0, "keep record lists and disclosures off the dashboard");
     assert.equal(await live.locator("#routing-impact .flow-live-marker").count(), 0);
     assert.match(await live.locator("#routing-impact > h2").innerText(), /Process-only main pushes/);
@@ -180,6 +182,11 @@ async function verify(browser, origin, viewport) {
     ]);
     assert.equal(await live.locator(".flow-route-summary").count(), 0);
     assert.equal(await live.locator(".flow-shared-key").count(), 1);
+    const merge = live.locator(".flow-merge-card");
+    assert.match(await merge.innerText(), /Current P50[\s\S]*3 h[\s\S]*n=7[\s\S]*No declared change/);
+    assert.match(await merge.locator(".flow-merge-comparison").innerText(), /No change/);
+    assert.equal(await merge.locator(":scope > svg .flow-live-accel, :scope > svg .flow-live-positive").count(), 0);
+    assert.equal(await merge.locator(".flow-merge-details").evaluate(n => n.open), false);
     const stats = live.locator(".flow-live-card .flow-note-button").first();
     await stats.focus();
     assert.match(await live.locator(".flow-live-card [role=tooltip]:visible").innerText(), /n=7.*n=7/);
@@ -210,10 +217,10 @@ async function verify(browser, origin, viewport) {
       const box = await control.boundingBox();
       assert.ok(box.width >= 44 && box.height >= 44);
     }
-    assert.ok(await chart.locator(".flow-route-axis span:visible").evaluateAll(ticks => {
-      const boxes = ticks.map(t => t.getBoundingClientRect());
-      return boxes.length >= 3 && boxes.every((box, i) => !i || boxes[i - 1].right < box.left);
-    }));
+    const tickBoxes = await chart.locator(".flow-route-axis span:visible").evaluateAll(ticks =>
+      ticks.map(t => { const b = t.getBoundingClientRect(); return { left: b.left, right: b.right }; }));
+    assert.ok(tickBoxes.length >= 3 && tickBoxes.every((box, i) => !i || tickBoxes[i - 1].right < box.left),
+      "Route axis at " + viewport.width + "px: " + JSON.stringify(tickBoxes));
     if (viewport.width < 700) {
       await prev.tap();
       assert.equal(await slider.inputValue(), "27");
@@ -375,7 +382,8 @@ async function verify(browser, origin, viewport) {
     await tokenPlot.waitFor();
     assert.match(await tokenPanel.innerText(), /Organization total · alopex-db[\s\S]*Measured work[\s\S]*4,000[\s\S]*Assigned work[\s\S]*3,600[\s\S]*Unattributed residual[\s\S]*400[\s\S]*Measured turns[\s\S]*36 \/ 40/);
     assert.equal(await tokenPanel.locator("table").count(), 0);
-    assert.doesNotMatch(await tokenPanel.innerText(), /%|Shared \/ cross-cutting|alopexDB|Alopex 暗号化 PoC/);
+    assert.match(await tokenPanel.innerText(), /Turns measured · 90%/);
+    assert.doesNotMatch(await tokenPanel.innerText(), /Shared \/ cross-cutting|alopexDB|Alopex 暗号化 PoC/);
     assert.match(await readout.innerText(), /Measured total 1,000 work tokens[\s\S]*#42 · 800[\s\S]*Non-issue assignments · 100[\s\S]*Unattributed residual · 100/);
     assert.equal(await tokenPlot.locator(".token-chart-gap").count(), 1);
     assert.equal(await tokenPlot.locator(".token-chart-issue-0").innerText(), "#42");
@@ -440,7 +448,8 @@ async function verify(browser, origin, viewport) {
     await page.goto(origin + "/development/flow/?lang=ja&view=effects");
     await tokenPlot.waitFor();
     assert.match(await tokenPanel.innerText(), /組織の作業トークン割り付け[\s\S]*組織総量 · alopex-db[\s\S]*日別の作業トークン割り付け[\s\S]*Issue 以外への割り付け/);
-    assert.doesNotMatch(await tokenPanel.innerText(), /%|配分|内訳|共有・横断/);
+    assert.match(await tokenPanel.innerText(), /ターン計測率 · 90%/);
+    assert.doesNotMatch(await tokenPanel.innerText(), /配分|内訳|共有・横断/);
     await tokenPanel.getByRole("link", { name: "割り付けの詳細を見る →" }).click();
     await tokenDetails.locator(".token-issue-table").waitFor();
     assert.match(await tokenDetails.innerText(), /Issue ごとの割り付け[\s\S]*コミットごとの割り付け[\s\S]*種別ごとの割り付け[\s\S]*リポジトリごとの割り付け[\s\S]*リポジトリ未割り付け/);
@@ -455,7 +464,7 @@ async function verify(browser, origin, viewport) {
     assert.match(await chart.locator(".flow-route-legend").first().innerText(), /旧版の製品向け検証経路/);
     assert.match(await status.innerText(), /工程・製品向けジョブ起動あり.*工程・製品向けジョブ起動なし.*製品変更.*旧版の製品向け検証経路.*未検証/);
     assert.doesNotMatch(await summary.innerText(), /未検証 0/);
-    assert.ok(await summary.evaluate(n => n.offsetHeight <= 2 * parseFloat(getComputedStyle(n).lineHeight) + 4),
+    if (viewport.width >= 390) assert.ok(await summary.evaluate(n => n.offsetHeight <= 2 * parseFloat(getComputedStyle(n).lineHeight) + 4),
       "selected-day summary fits two lines at 390px and above");
     await live.locator(".flow-live-filters > summary").click();
     await live.locator("[data-overview-version]").selectOption("0.8.18");
@@ -520,11 +529,19 @@ async function verify(browser, origin, viewport) {
     assert.equal(await live.locator("#cohort-comparison .flow-slice-facet").count(), 1,
       "overlaid groups no longer need one thin card each");
     assert.doesNotMatch(await live.locator("#routing-impact").innerText(), /Legacy routing contract/);
-    assert.equal(await plot.getAttribute("viewBox"), "0 0 440 237");
+    assert.equal(await plot.getAttribute("viewBox"), "0 0 440 200");
     if (viewport.width < 700) {
       await plot.tap();
       await live.locator(".flow-live-inspect").first().waitFor();
     }
+    data.interventions.events.push({ number: 999, title: "Merge change", merged: day(-20) + "T00:00:00Z",
+      targets: ["merge"], target_basis: "declared", target_issues: [999] });
+    await page.goto(url);
+    await live.locator(".flow-merge-card .flow-merge-comparison").getByText(/Before \/ after change/).waitFor();
+    assert.match(await live.locator(".flow-merge-comparison").innerText(), /#999[\s\S]*n=14[\s\S]*n=14/);
+    Object.values(prs).forEach(p => { if (p.merged) p.created = "invalid"; });
+    await page.goto(url);
+    await live.locator(".flow-merge-card").getByText(/Missing PR timestamps/).first().waitFor();
     legacyStreams = new Set();
     unavailable = new Set(Object.keys(data));
     await page.goto(url);
@@ -540,7 +557,7 @@ async function run() {
   const browser = await chromium.launch({ headless: true, ...(process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH
     ? { executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH } : {}) });
   try {
-    for (const viewport of [{ width: 1280, height: 800 }, { width: 390, height: 844 }])
+    for (const viewport of [{ width: 1280, height: 800 }, { width: 390, height: 844 }, { width: 375, height: 812 }])
       await verify(browser, origin, viewport);
     const noJs = await browser.newContext({ javaScriptEnabled: false });
     const page = await noJs.newPage();

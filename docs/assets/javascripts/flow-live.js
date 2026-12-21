@@ -42,7 +42,7 @@
         n >= 1024 ? [1024, "KiB"] : [1, "B"];
       return fmt(n / scale[0], scale[1]);
     }
-    return new Intl.NumberFormat(document.documentElement.lang || "en", { maximumFractionDigits: 1 }).format(n) +
+    return new Intl.NumberFormat(document.documentElement.lang || "en", { maximumFractionDigits: 1 }).format(Object.is(n, -0) ? 0 : n) +
       (unit === "%" ? "%" : unit ? " " + unit : "");
   }
   function signed(n, unit) { return n == null ? "—" : (n > 0 ? "+" : "") + fmt(n, unit); }
@@ -210,11 +210,14 @@
       }
       const improvement = c.change == null ? null : (c.low ? -c.change : c.change);
       const delta = improvement == null ? "—" : (improvement > 0 ? "+" : "") + fmt(improvement, c.rate ? " pp" : "%");
-      const verdict = !c.sufficient ? tr("Insufficient samples", "件数不足で判定保留") :
+      const verdict = c.partial ? tr("Provisional · judgment pending", "暫定 · 判定保留") : !c.sufficient ? tr("Insufficient samples", "件数不足で判定保留") :
         c.improved === null ? tr("Unchanged", "変化なし") : c.improved ? tr("Improved", "改善方向") : tr("Worsened", "悪化方向");
       row.append(el("strong", (c.rate ? tr("Improvement ", "改善幅 ") : tr("Improvement ", "改善率 ")) + delta + " · " + verdict));
-      if (c.goal !== null) row.append(el("small", tr("Goal ", "ゴール ") + spec.target + " · " +
-        (c.achieved === null ? tr("Unconfirmed", "未判定") : c.achieved ? tr("Met", "達成") : tr("Not met", "未達"))));
+      row.append(el("small", c.goal === null ? tr("Goal unset · judgment pending", "ゴール未設定・判定保留") :
+        tr("Goal ", "ゴール ") + spec.target + " · " +
+        (c.achieved === null ? tr("Judgment pending", "判定保留") : c.achieved ? tr("Met", "達成") : tr("Not met", "未達"))));
+      row.append(el("small", tr("Complete window and at least 3 observations on each side.",
+        "判定条件 · 前後各3観測以上かつ比較期間の完了。")));
       panel.append(row);
     });
     return panel;
@@ -246,10 +249,11 @@
     const top = 22 + lanes * 20, bottom = top + (width < 600 ? 170 : 250), height = bottom + 38;
     const target = spec.target === "100%" ? 100 : ["0%", "0 件"].includes(spec.target) ? 0 : null;
     const values = points.map(p => p.value);
-    const valueScale = core.issueValueScale(values, target, spec.kind === "product-jobs");
+    const valueScale = core.issueValueScale(values, target, spec.kind === "product-jobs", ["qualification", "release-source", "route-heavy", "route-required"].includes(spec.kind) ? "%" : spec.unit === "件" ? "件" : "");
     const { low, high, transform } = valueScale;
     if (valueScale.base) figure.firstElementChild.append(el("small",
       " · log(1 + y / " + new Intl.NumberFormat(document.documentElement.lang || "en").format(valueScale.base) + ")", "issue-scale-note"));
+    if (!valueScale.base) figure.firstElementChild.append(el("small", tr(" · linear scale", " · 線形尺度"), "issue-scale-note"));
     const x = d => scale.position(Date.parse(d));
     const y = v => bottom - (bottom - top) * (transform(v) - transform(low)) / (transform(high) - transform(low));
     const number = v => new Intl.NumberFormat(document.documentElement.lang || "en",
@@ -294,6 +298,11 @@
     });
     chart.append(svg("text", { x: left, y: bottom + 27, class: "issue-tick" }, new Date(start).toISOString().slice(0, 10)),
       svg("text", { x: right, y: bottom + 27, "text-anchor": "end", class: "issue-tick" }, new Date(end).toISOString().slice(0, 10)));
+    if (right - left > 400 && end > start) {
+      const mid = Math.floor((start + end) / 2 / 86400000) * 86400000;
+      chart.append(svg("text", { x: scale.position(mid), y: bottom + 27, "text-anchor": "middle", class: "issue-tick" },
+        new Date(mid).toISOString().slice(0, 10)));
+    }
     scale.breaks.forEach(gap => {
       const mark = svg("text", { x: gap.x, y: bottom + 8, "text-anchor": "middle", class: "issue-break" }, "//");
       mark.append(svg("title", {}, new Date(gap.start).toISOString().slice(0, 10) + " – " + new Date(gap.end).toISOString().slice(0, 10)));
@@ -338,7 +347,7 @@
       b.setAttribute("aria-pressed", String(key === "custom" ? view.customOpen : !view.customOpen && view.preset === key));
       presets.append(b);
     });
-    bar.append(presets);
+    bar.append(el("small", tr("This issue only · comparison windows stay fixed.", "この Issue の表示期間・時間軸のみ変更。前後比較値は不変。")), presets);
     const modeLabel = el("label", tr("Time axis", "時間軸"), "issue-time-mode");
     const mode = el("select");
     [["compressed", tr("Compress long gaps", "長い空白を圧縮")], ["linear", tr("Linear", "等間隔")]].forEach(([key, label]) => {
@@ -654,7 +663,13 @@
       buttons[destinations[event.key]].focus();
     });
     bars.prepend(grid);
-    scroll.append(bars); plot.append(scale, scroll); figure.append(plot, readout);
+    const key = el("ul", undefined, "token-chart-key");
+    const parts = new Map(days.flatMap(d => d.parts).map(part => [part.key, part]));
+    parts.forEach(part => {
+      const item = el("li"), swatch = el("span", undefined, "token-chart-swatch token-chart-" + part.key);
+      item.append(swatch, el("span", partLabel(part))); key.append(item);
+    });
+    scroll.append(bars); plot.append(scale, scroll); figure.append(key, plot, readout);
     const saved = days.findIndex(day => day.date === tokenSelectedDate);
     const latestMeasured = days.findLastIndex(day => day.work !== null);
     const index = saved >= 0 ? saved : latestMeasured >= 0 ? latestMeasured : days.length - 1;
@@ -678,9 +693,17 @@
     panel.append(el("h3", tr("Organization total", "組織総量") + " · " + data.scope), tokenStats([
       [tr("Measured work", "計測作業量"), tokenAmount(coverage.total_work), tokenUnits()],
       [tr("Assigned work", "割り付け済み作業量"), tokenAmount(coverage.attributed_work), tokenUnits()],
-      [tr("Unattributed residual", "未帰属の残差"), tokenAmount(coverage.unattributed_work), tokenUnits()],
-      [tr("Measured turns", "計測済みターン"), tokenAmount(coverage.measured_turns) + " / " + tokenAmount(coverage.turns)]
+      [tr("Unattributed residual", "未帰属の残差"), tokenAmount(coverage.unattributed_work),
+        tokenUnits() + " · " + (coverage.total_work ? fmt(100 * coverage.unattributed_work / coverage.total_work, "%") : "—")],
+      [tr("Measured turns", "計測済みターン"), tokenAmount(coverage.measured_turns) + " / " + tokenAmount(coverage.turns),
+        tr("Turns measured", "ターン計測率") + " · " + (coverage.turns ? fmt(100 * coverage.measured_turns / coverage.turns, "%") : "—")]
     ]), tokenChart(data), detail("effects", { token_detail: 1 }, tr("View assignment details →", "割り付けの詳細を見る →")));
+    panel.insertBefore(el("p", tr("Snapshot ", "取得時点 ") + (data.generated_at || "—") + " · " +
+      tr("Daily window ", "日別対象期間 ") + (data.daily[0]?.date || "—") + " – " +
+      (data.daily.at(-1)?.date || "—") + tr(" · Today may be partial", " · 当日分は途中経過"), "token-freshness"),
+      panel.querySelector(".token-summary"));
+    panel.querySelectorAll(".token-stat").forEach(card => card.append(el("small",
+      tr("Snapshot · no goal set", "取得時点の値 · ゴール未設定"))));
     return panel;
   }
   function tokenDetailsPage(selected) {
@@ -781,6 +804,65 @@
     });
     return root;
   }
+  function mergeReason(reason) {
+    const labels = {
+      inventory: tr("PR inventory unavailable", "PR 一覧を確認できません"),
+      unfinished: tr("Window not yet complete", "対象期間が未完了"),
+      source: tr("PR source unavailable or retained", "PR 取得に失敗し保持データを使用"),
+      timestamps: tr("Missing PR timestamps", "PR の作成・マージ時刻が不足"),
+      "no-prs": tr("No merged PRs in this window", "対象期間のマージ PR なし")
+    };
+    return labels[reason] || "";
+  }
+  function mergeSummary(result, today) {
+    const end = core.day(today, -1), start = core.day(end, period === "daily" ? 0 : -6);
+    const current = core.mergeObservation(context, start, end);
+    const box = el("div", undefined, "flow-merge-summary");
+    const value = el("div", undefined, "flow-merge-current");
+    value.append(el("small", tr("Current P50", "現在 P50")),
+      el("strong", fmt(current.value, "h")), el("span", "P90 " + fmt(current.upper, "h")),
+      el("small", start + " – " + end + " UTC · n=" + (current.n ?? "—")));
+    if (current.reason) value.append(el("small", (current.value === null ? "— · " : tr("Provisional · ", "暫定 · ")) + mergeReason(current.reason)));
+    box.append(value);
+    const group = core.interventionGroups(events().filter(e => e.target_basis === "declared" && e.targets?.includes("merge"))).at(-1);
+    let before, after, label;
+    if (group) {
+      const first = dateLabel(group.first), last = dateLabel(group.last);
+      before = core.mergeObservation(context, core.day(first, -14), core.day(first, -1));
+      after = core.mergeObservation(context, core.day(last, 1), core.day(last, 14));
+      label = tr("Before / after change", "施策前後") + " · " + group.events.map(e => "#" + e.number).join(", ");
+    } else {
+      before = core.mergeObservation(context, core.day(today, period === "daily" ? -2 : -14), core.day(today, period === "daily" ? -2 : -8));
+      after = current;
+      label = tr("No declared change · adjacent periods", "施策未指定 · 隣接期間の比較");
+    }
+    const reduction = core.mergeReduction(before, after);
+    const rounded = reduction === null ? null : Number(reduction.toFixed(1));
+    const direction = rounded === null ? tr("Pending", "判定保留") : rounded > 0 ? tr("↓ Shorter ", "↓ 短縮 ") + fmt(rounded, "%") :
+      rounded < 0 ? tr("↑ Longer ", "↑ 悪化 ") + fmt(-rounded, "%") : tr("→ No change", "→ 変化なし");
+    const compare = el("div", undefined, "flow-merge-comparison");
+    compare.append(el("small", label), el("strong", direction),
+      el("span", fmt(before.value, "h") + " (n=" + (before.n ?? "—") + ") → " + fmt(after.value, "h") + " (n=" + (after.n ?? "—") + ")"),
+      el("small", before.start + " – " + before.end + " → " + after.start + " – " + after.end + " UTC"));
+    if (reduction === null) {
+      const reason = mergeReason(before.reason) || mergeReason(after.reason) ||
+        (before.value === 0 ? tr("Zero baseline", "比較基準がゼロ") : tr("Comparison unavailable", "比較できません"));
+      compare.append(el("small", reason));
+    }
+    box.append(compare);
+    return box;
+  }
+  function mergeDetails(rows) {
+    const details = el("details", undefined, "flow-merge-details");
+    details.append(el("summary", tr("Supplementary daily changes · Δ / Δ²", "補助情報 · 日次変化 Δ / Δ²")));
+    const table = el("table"), head = el("tr");
+    [tr("Date", "日付"), "Δ (h/d)", "Δ² (h/d²)"].forEach(t => head.append(el("th", t)));
+    const thead = el("thead"); thead.append(head); table.append(thead);
+    const body = el("tbody");
+    rows.forEach(r => { const row = el("tr"); [r.date, signed(r.delta, "h/d"), signed(r.accel, "h/d²")]
+      .forEach(t => row.append(el("td", t))); body.append(row); });
+    table.append(body); details.append(table); return details;
+  }
   function drawMetric(kind, today) {
     const metricContext = kind === "wait" ? { ...context, runner: waitOS } :
       kind === "effort" ? { ...context, effortScope } : context;
@@ -806,6 +888,12 @@
       select.value = waitOS; select.dataset.liveFocus = "runner";
       select.addEventListener("change", () => { waitOS = select.value; queueRender(true); }); card.append(select);
     }
+    if (kind === "merge") {
+      card.classList.add("flow-merge-card");
+      note(card.firstElementChild, [result.prior, last].map(x => fmt(x.value, "h") + " · n=" + (x.n ?? "—")).join(" → "),
+        tr("Values and sample sizes", "比較値と標本数"));
+      card.append(mergeSummary(result, today));
+    } else {
     const head = el("div", undefined, "flow-outcome-head");
     head.append(el("strong", fmt(last.value, units[kind])));
     const change = result.improvement;
@@ -820,12 +908,13 @@
     const stats = [result.prior, last].map(x => fmt(x.value, units[kind]) + " · n=" + (x.n ?? "—"));
     note(card.firstElementChild, stats.join(" → "), tr("Values and sample sizes", "比較値と標本数"));
     card.append(head);
+    }
     if (!rows.some(r => r.value !== null)) {
-      if (kind === "wait" && waitOS !== "all") return card;
+      if (kind === "merge" || (kind === "wait" && waitOS !== "all")) return card;
       return null;
     }
-    const w = 440, l = 45, r = 397, top = 25, bottom = 124;
-    const hasDelta = rows.some(r => r.delta !== null), hasAccel = rows.some(r => r.accel !== null);
+    const w = 440, l = 45, r = 397, top = 25, bottom = kind === "merge" ? 170 : 124;
+    const hasDelta = kind !== "merge" && rows.some(r => r.delta !== null), hasAccel = kind !== "merge" && rows.some(r => r.accel !== null);
     const plotEnd = hasAccel ? 207 : hasDelta ? 166 : bottom;
     const s = svg("svg", { viewBox: "0 0 440 " + (plotEnd + 30), role: "group", tabindex: "0",
       "data-live-focus": "plot-" + kind,
@@ -896,12 +985,12 @@
       accel = [];
     }
     rows.forEach((row, i) => {
-      if (row.delta !== null) {
+      if (hasDelta && row.delta !== null) {
         const yy = cy(row.delta), rect = svg("rect", { x: x(i) - 3, y: Math.min(mid, yy), width: 6,
           height: Math.max(1, Math.abs(yy - mid)), class: row.delta >= 0 ? "flow-live-positive" : "flow-live-negative" });
         rect.append(svg("title", {}, row.date + " · Δ " + signed(row.delta, changeUnits[kind] + "/d"))); s.append(rect);
       }
-      if (row.accel === null) flushAccel(); else accel.push(x(i) + "," + ay(row.accel));
+      if (!hasAccel || row.accel === null) flushAccel(); else accel.push(x(i) + "," + ay(row.accel));
     }); flushAccel();
     [0, 14, 29].forEach(i => s.append(svg("text", { x: x(i), y: plotEnd + 25,
       "text-anchor": i === 0 ? "start" : i === 29 ? "end" : "middle" }, rows[i].date.slice(5))));
@@ -916,7 +1005,7 @@
         (items.every(e => e.target_basis === "candidate") ? " flow-live-candidate" : ""),
         "data-live-focus": "marker-" + kind + "-" + items.map(e => e.number).join("-"),
         "aria-label": items.map(e => "#" + e.number + " " + e.title).join(", ") });
-      indices.forEach(j => g.append(svg("path", { d: "M" + x(j) + " 25 V124", class: "flow-event-line" })));
+      indices.forEach(j => g.append(svg("path", { d: "M" + x(j) + " 25 V" + bottom, class: "flow-event-line" })));
       g.append(svg("title", {}, tr("Related changes", "関連施策") + " " + items.length),
         svg("circle", { cx: x(i), cy: 15, r: 8 }),
         svg("text", { x: x(i), y: 18, "text-anchor": "middle" }, String(items.length)));
@@ -927,6 +1016,7 @@
       s.append(g);
     });
     card.append(s);
+    if (kind === "merge") card.append(mergeDetails(rows));
     const inspect = el("output", undefined, "flow-live-inspect"); inspect.hidden = true;
     inspect.setAttribute("aria-live", "polite"); card.append(inspect);
     const crosshair = svg("path", { class: "flow-live-crosshair", d: "" }); s.append(crosshair);
@@ -1758,6 +1848,7 @@
   }
   function render(force = false) {
     const focused = body?.contains(document.activeElement) ? document.activeElement : null;
+    const focusTop = focused?.getBoundingClientRect().top;
     const focusKey = focused?.dataset?.liveFocus;
     const sliceFocus = focused && ["data-slice-mode", "data-slice-metric", "data-slice-filter",
       "data-overview-version", "data-overview-label", "data-overview-dimension", "data-overview-value"]
@@ -1781,6 +1872,10 @@
       active = true; fallback.hidden = true; host.hidden = false;
       if (focusKey) Array.from(body.querySelectorAll("[data-live-focus]"))
         .find(node => node.dataset.liveFocus === focusKey)?.focus({ preventScroll: true });
+      if (focusKey && Number.isFinite(focusTop)) {
+        const next = Array.from(body.querySelectorAll("[data-live-focus]")).find(node => node.dataset.liveFocus === focusKey);
+        if (next) window.scrollBy(0, next.getBoundingClientRect().top - focusTop);
+      }
       updateStatus(); return;
     }
     status.hidden = false;
