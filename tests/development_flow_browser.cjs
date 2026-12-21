@@ -218,7 +218,7 @@ async function verify(browser, origin, viewport) {
     assert.equal(await live.locator(".flow-live-body :is(table:not(.flow-merge-details table), ul, ol, .flow-live-failure-row, .flow-failure-evidence, details:not(.flow-live-filters, .flow-live-status, .flow-merge-details, .flow-overview-evidence, .flow-overview-expanded), :not(.flow-merge-details) > table)").count(),
       0, "keep record lists and disclosures off the dashboard");
     assert.equal(await live.locator("#routing-impact .flow-live-marker").count(), 0);
-    assert.match(await live.locator("#routing-impact > h2").innerText(), /Process-only main pushes/);
+    assert.match(await live.locator("#routing-impact .flow-area-header h2").innerText(), /Process-only main pushes/);
     const judgments = live.locator(".flow-route-judgment");
     assert.equal(await judgments.count(), 3);
     assert.match(await judgments.nth(0).innerText(), /1\/2[\s\S]*Product checks started · 30 days/);
@@ -446,7 +446,7 @@ async function verify(browser, origin, viewport) {
     assert.match(page.url(), /view=tokens$/);
     assert.equal(await tokenNav.getAttribute("aria-current"), "page");
     assert.equal(await live.getByRole("heading", { name: "Agent work and token management" }).count(), 1);
-    const intro = live.locator(".token-page > h1 + .token-operator-intro");
+    const intro = live.locator(".token-page > .token-operator-intro");
     assert.match(await intro.innerText(), /I develop AlopexDB on my own[\s\S]*I direct the agents[\s\S]*Published limit changes · 3[\s\S]*Campaign recoveries become known when observed[\s\S]*Published reassignments · 1/);
     assert.deepEqual(await intro.getByRole("link").evaluateAll(links => links.map(link => [link.hash, !!document.querySelector(link.hash)])),
       [["#token-worker-limits", true], ["#token-work-continuity", true]]);
@@ -689,7 +689,7 @@ async function verify(browser, origin, viewport) {
     assert.doesNotMatch(await tokenDetails.innerText(), /%|配分|内訳|共有・横断/);
     await live.getByRole("link", { name: "← ダッシュボード" }).click();
     await live.getByRole("heading", { name: "開発プロセスの改善度" }).waitFor();
-    assert.match(await live.locator("#routing-impact > h2").innerText(), /工程の main 更新/);
+    assert.match(await live.locator("#routing-impact .flow-area-header h2").innerText(), /工程の main 更新/);
     assert.match(await judgments.nth(0).innerText(), /1\/2[\s\S]*製品検証を起動 · 30日/);
     assert.match(await judgments.nth(1).innerText(), /1\/2[\s\S]*必須成功未確認 · 30日[\s\S]*CI Success/);
     assert.match(await chart.locator(".flow-route-legend").first().innerText(), /旧版の製品向け検証経路/);
