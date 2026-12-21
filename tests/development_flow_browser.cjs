@@ -421,39 +421,66 @@ async function verify(browser, origin, viewport) {
     await tokenPlot.waitFor();
     assert.match(page.url(), /view=tokens$/);
     assert.equal(await tokenNav.getAttribute("aria-current"), "page");
-    assert.equal(await live.getByRole("heading", { name: "Token management" }).count(), 1);
+    assert.equal(await live.getByRole("heading", { name: "How I manage agent work and token use" }).count(), 1);
     assert.equal(await live.locator(".effect-card, #token-evidence").count(), 0);
-    assert.match(await tokenPanel.innerText(), /Measured total\s+4,000[\s\S]*Assigned work\s+3,600[\s\S]*Unattributed residual\s+400[\s\S]*Overall assignment rate\s+90%[\s\S]*Measurement coverage\s+90%\s+36 \/ 40 turns/);
+    assert.match(await live.locator(".token-intro").innerText(), /I manage the full token lifecycle and the efficiency of each task\. I direct the agents’ work/);
+    const loop = live.getByRole("navigation", { name: "Token management loop" });
+    const steps = tokenPanel.locator(".token-step > h2");
+    assert.deepEqual(await steps.allInnerTexts(), ["Measure total token use", "Assign measured work to issues",
+      "Pace each agent against its limits", "Intervene with skills and process changes", "Get more work done per token"]);
+    assert.deepEqual(await loop.getByRole("link").evaluateAll(links => links.map(link => link.hash)),
+      ["#token-measure", "#token-assign", "#token-workers", "#token-intervene", "#token-efficiency"]);
+    assert.match(await tokenPanel.locator("#token-measure").innerText(), /Measured total\s+4,000[\s\S]*Measurement coverage\s+90%\s+36 \/ 40 turns/);
+    assert.match(await tokenPanel.locator("#token-assign").innerText(), /Assigned work\s+3,600[\s\S]*Unattributed residual\s+400[\s\S]*Overall assignment rate\s+90%/);
     assert.equal(await tokenPanel.locator("table").count(), 0);
     assert.match(await tokenPanel.locator(".token-freshness").innerText(), /Snapshot .* · Daily window /);
     assert.doesNotMatch(await tokenPanel.innerText(), /Shared \/ cross-cutting|alopexDB|Alopex 暗号化 PoC/);
     assert.doesNotMatch(await tokenPanel.locator(".token-assignment-chart").innerText(), /%/);
     const workers = live.locator("#token-workers"), workerDetail = workers.locator("#token-worker-detail");
     assert.deepEqual(await workers.getByRole("button").locator("strong").allInnerTexts(), ["Codex", "Claude", "Gemini", "Grok", "Muse"]);
-    assert.match(await workers.getByRole("button", { name: /Codex/ }).innerText(), /Codex\s+Implementation\s+1,800 work tokens/);
+    assert.deepEqual(await workers.locator(".token-worker-instruction").allInnerTexts(), [
+      "Implement the assigned issue and verify the change.", "Plan the sequence of work and coordinate handovers.",
+      "Advise on designs and alternatives. Leave implementation to Codex.", "Give a second opinion on decisions and flag overlooked risks.",
+      "Coordinate the agents and track which decisions need my input."]);
+    assert.match(await workers.locator(".token-step-purpose").innerText(), /reserve scarce agents for advice and use smaller models for routine work/);
+    assert.match(await workers.getByRole("button", { name: /^Codex/ }).innerText(), /Codex\s+Implementation\s+1,800 work tokens/);
     assert.match(await workerDetail.innerText(), /Issue assignments[\s\S]*#42 · 800 work tokens[\s\S]*Design & documents · 250 work tokens/);
     assert.doesNotMatch(await workerDetail.locator(".token-worker-assignments").innerText(), /%/);
     assert.match(await workerDetail.innerText(), /5-hour window[\s\S]*60 \/ 100 messages[\s\S]*30 messages \/ hour[\s\S]*limit could be reached by/);
-    assert.match(await workerDetail.innerText(), /Weekly window · Shared[\s\S]*40 \/ Unknown credits/);
+    assert.match(await workerDetail.innerText(), /Weekly window · Shared[\s\S]*40 \/ Unavailable credits/);
     const percentWindow = workerDetail.locator(".token-worker-windows li").filter({ hasText: "Monthly window" });
     assert.match(await percentWindow.innerText(), /Used \/ limit · 32 \/ 100 %[\s\S]*Observed pace · 0\.0833 % \/ hour/);
-    const workerOutput = workerDetail.locator(".token-output"), outputDate = workerOutput.getByLabel("Output observation date");
-    assert.deepEqual(await workerOutput.locator(".token-trend-readout").allInnerTexts(), ["1,250", "2,500"]);
-    assert.match(await workerOutput.locator(".token-output-day").innerText(), /800 work tokens[\s\S]*Skill adoption · Codex · PR #56[\s\S]*Process improvement · PR #902/);
-    assert.equal(await workerOutput.getByRole("link", { name: /PR #57/ }).count(), 0);
-    assert.ok(await workerOutput.locator("svg .token-output-marker").count() > 0);
+    const interventions = tokenPanel.locator("#token-intervene"), interventionDate = interventions.getByLabel("Intervention date (UTC)");
+    await loop.getByRole("link", { name: "Intervene" }).click();
+    assert.match(page.url(), /#token-intervene$/);
+    await interventionDate.selectOption(day(-2));
+    assert.match(await interventions.locator(".token-intervention-list").innerText(),
+      /Skill adoption · Codex · PR #56[\s\S]*Skill adoption · Grok · PR #57[\s\S]*Process improvement · PR #902/);
+    assert.equal(await interventions.getByRole("link", { name: /PR #56/ }).getAttribute("href"), "https://github.com/alopex-db/alopex/pull/56");
+    assert.doesNotMatch(await interventions.innerText(), /private-thread/);
+    const efficiency = tokenPanel.locator("#token-efficiency"), outputScope = efficiency.getByLabel("Work output scope");
+    const output = efficiency.locator(".token-output"), outputDate = output.getByLabel("Output observation date");
+    assert.deepEqual(await output.locator(".token-trend-readout").allInnerTexts(), ["3,000", "4,000"]);
+    await outputScope.selectOption("codex");
+    assert.deepEqual(await output.locator(".token-trend-readout").allInnerTexts(), ["1,250", "2,500"]);
+    assert.match(await output.locator(".token-output-day").innerText(), /800 work tokens[\s\S]*Skill adoption · Codex · PR #56[\s\S]*Process improvement · PR #902/);
+    assert.equal(await output.getByRole("link", { name: /PR #57/ }).count(), 0);
+    assert.ok(await output.locator("svg .token-output-marker").count() > 0);
     await outputDate.selectOption(day(-3));
-    assert.deepEqual(await workerOutput.locator(".token-trend-readout").allInnerTexts(), ["—", "—"]);
+    assert.deepEqual(await output.locator(".token-trend-readout").allInnerTexts(), ["Unavailable", "Unavailable"]);
     await outputDate.selectOption(day(-4));
-    assert.deepEqual(await workerOutput.locator(".token-trend-readout").allInnerTexts(), ["0", "4,000"]);
-    assert.deepEqual(await tokenPanel.locator(":scope > .token-output .token-trend-readout").allInnerTexts(), ["3,000", "4,000"]);
+    assert.deepEqual(await output.locator(".token-trend-readout").allInnerTexts(), ["0", "4,000"]);
+    await outputScope.selectOption("gemini");
+    assert.match(await output.innerText(), /Daily landed counts and measured work are unavailable for the same scope/);
+    await outputScope.selectOption("codex");
+    assert.equal(await outputDate.inputValue(), day(-4));
+    await outputScope.selectOption("organization");
     assert.match(await workerDetail.innerText(), /Context occupancy · 12,000 \/ 32,000 tokens[\s\S]*Handovers · 2[\s\S]*Dead sessions · 1/);
     await workers.getByRole("button", { name: /Claude/ }).click();
     assert.equal(await workers.getByRole("button", { name: /Claude/ }).getAttribute("aria-pressed"), "true");
-    assert.match(await workerDetail.innerText(), /Claude · Coordination[\s\S]*#43 · 250 work tokens[\s\S]*No assignments recorded[\s\S]*Limit windows and usage are unavailable[\s\S]*Handovers · 0[\s\S]*Dead sessions · Unavailable/);
+    assert.match(await workerDetail.innerText(), /Claude · Coordination[\s\S]*Limit windows and usage are unavailable[\s\S]*#43 · 250 work tokens[\s\S]*No assignments recorded[\s\S]*Handovers · 0[\s\S]*Dead sessions · Unavailable/);
     await workers.getByRole("button", { name: /Gemini/ }).click();
     assert.match(await workerDetail.innerText(), /Gemini · Advice[\s\S]*Assignments unavailable[\s\S]*Context occupancy · Unavailable/);
-    assert.match(await workerOutput.innerText(), /Daily landed counts and measured work are unavailable for the same scope/);
     assert.doesNotMatch(await workers.innerText(), /private-machine|private-thread/);
     const trends = tokenPanel.locator(".token-trends");
     const trendDate = trends.getByLabel("Observation date");
@@ -463,7 +490,7 @@ async function verify(browser, origin, viewport) {
     await trendDate.selectOption(day(-4));
     assert.deepEqual(await trendValues.allInnerTexts(), ["250", "50%", "● Review · 0\n■ CI · 0"]);
     await trendDate.selectOption(day(-3));
-    assert.deepEqual(await trendValues.allInnerTexts(), ["—", "—", "● Review · —\n■ CI · —"]);
+    assert.deepEqual(await trendValues.allInnerTexts(), ["Unavailable", "Unavailable", "● Review · Unavailable\n■ CI · Unavailable"]);
     const ratePath = await trends.locator(".token-trend-attributionRate path").getAttribute("d");
     assert.match(ratePath, /^M[^L]+ M[^L]+$/, "missing dates break the assignment rate line");
     await trendDate.selectOption(day(-2));
@@ -487,7 +514,7 @@ async function verify(browser, origin, viewport) {
     if (viewport.width < 700) assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), viewport.width);
 
     assert.equal(await tokenDetails.locator(".token-issue-table").isVisible(), false);
-    await tokenDetails.locator("summary").click();
+    await tokenPanel.getByRole("link", { name: "See assignment details" }).click();
     await tokenDetails.locator(".token-issue-table").waitFor();
     assert.equal(await tokenDetails.locator("table").count(), 4);
     assert.match(await tokenDetails.locator(".token-issue-table tbody").innerText(), /#42 · Token attribution[\s\S]*1,200[\s\S]*700[\s\S]*400[\s\S]*100/);
@@ -534,6 +561,10 @@ async function verify(browser, origin, viewport) {
     await live.locator(".effect-card").first().waitFor();
     await tokenEvidence.getByRole("link", { name: "Open token management →" }).click();
     await live.locator(".token-page .token-unavailable").waitFor();
+    assert.equal(await steps.count(), 5);
+    assert.match(await workers.locator(".token-worker-instruction").first().innerText(), /Implement the assigned issue/);
+    await interventions.getByRole("link", { name: /Process improvement/ }).first().waitFor();
+    assert.match(await output.innerText(), /Daily landed counts and measured work are unavailable for the same scope/);
     unavailable.delete("tokens");
     await page.goto(url);
     await live.locator(".flow-live-card").first().waitFor();
@@ -542,13 +573,21 @@ async function verify(browser, origin, viewport) {
     assert.equal(await tokenNav.innerText(), "トークン管理");
     assert.match(await tokenNav.getAttribute("href"), /lang=ja&view=tokens$/);
     await tokenNav.click();
-    await live.getByRole("heading", { name: "トークン管理" }).waitFor();
+    await live.getByRole("heading", { name: "私のエージェント運用とトークン管理" }).waitFor();
     await page.goto(origin + "/development/flow/?lang=ja&view=effects");
     await tokenEvidence.getByText(/割り付け率 50% → 90%/).waitFor();
     assert.match(await tokenEvidence.innerText(), /Issue から作業を追跡[\s\S]*日平均の未帰属残差 250 → 100 作業トークン/);
     assert.match(await tokenEvidence.innerText(), /着地した Issue \(100 万作業トークン当たり\) · 2,000 → 3,000/);
     await tokenEvidence.getByRole("link", { name: "トークン管理を開く →" }).click();
     await tokenPlot.waitFor();
+    assert.match(await live.locator(".token-intro").innerText(), /私はトークン消費のライフサイクルとタスクの効率を管理しています。エージェントに仕事を指示し/);
+    assert.deepEqual(await steps.allInnerTexts(), ["トークンの消費総量を測る", "計測した作業量を Issue に割り付ける",
+      "エージェントごとの制限枠に合わせて消費ペースを管理する", "スキル化とプロセス改善で介入する", "トークン当たりの仕事量を増やす"]);
+    assert.match(await workers.innerText(), /各エージェントへの私の指示[\s\S]*担当 Issue を実装し、変更を検証する。[\s\S]*エージェント間を調整し、私が判断すべき事項を把握する。/);
+    await interventions.getByLabel("施策日（UTC）").selectOption(day(-2));
+    assert.match(await interventions.locator(".token-intervention-list").innerText(), /スキル化 · Codex · PR #56[\s\S]*プロセス改善 · PR #902/);
+    await efficiency.getByLabel("仕事量の集計範囲").selectOption("muse");
+    assert.match(await output.innerText(), /未取得/);
     assert.match(await tokenPanel.locator(".token-freshness").innerText(), /取得時点 .* · 日別対象期間 /);
     assert.match(await tokenPanel.innerText(), /計測総量[\s\S]*計測カバー率[\s\S]*日別の計測作業量と割り付け先[\s\S]*Issue 以外への割り付け[\s\S]*日別の未帰属残差[\s\S]*日別の割り付け率/);
     assert.match(await workers.innerText(), /Codex\s+実装担当\s+1,800 作業トークン[\s\S]*5 時間枠[\s\S]*文脈占有 · 12,000 \/ 32,000 トークン/);

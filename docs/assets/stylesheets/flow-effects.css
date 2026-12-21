@@ -14,6 +14,20 @@
 .token-panel { display: grid; gap: 1rem; min-width: 0; padding: 1.1rem 1.3rem; border: 1px solid var(--md-default-fg-color--lightest); border-radius: .45rem; }
 .token-panel > *, .token-detail > *, .token-commits { min-width: 0; }
 .token-panel > h2 { margin: 0; font-size: 1.25rem; }
+.md-typeset .token-intro { max-width: 72ch; margin: 0; }
+.token-loop-nav {
+  padding: .55rem .65rem; border-inline-start: .2rem solid var(--md-accent-fg-color);
+  background: var(--md-default-fg-color--lightest); border-radius: .25rem;
+}
+.md-typeset .token-loop-nav ol { display: flex; flex-wrap: wrap; gap: .45rem 1.65rem; margin: 0 0 0 1rem; }
+.md-typeset .token-loop-nav li { margin: 0; padding-inline-start: .1rem; font-size: .8rem; }
+.token-loop-nav a { display: inline-block; padding-block: .15rem; text-decoration: underline; text-underline-offset: .15em; }
+.token-overview { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; }
+.token-step, .token-assignment-details { scroll-margin-block-start: 5rem; }
+.md-typeset .token-step-purpose { margin: 0; max-width: 76ch; font-size: .86rem; }
+.token-measurement, .token-interventions { display: grid; gap: .65rem; }
+.md-typeset .token-measurement > p, .md-typeset .token-intervention-list { margin-block: 0; }
+.token-intervention-list { font-size: .82rem; }
 .token-assignment-details { display: block; }
 .token-assignment-details > summary { cursor: pointer; font-weight: 650; }
 .token-assignment-sections { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; margin-top: 1rem; }
@@ -52,11 +66,10 @@
 [data-md-color-scheme="slate"] .token-output-marker line { stroke: #ffba79; }
 [data-md-color-scheme="slate"] .token-output-marker path { fill: #ffba79; }
 .token-workers { display: grid; gap: .7rem; }
-.md-typeset .token-workers h2, .md-typeset .token-workers h3, .md-typeset .token-workers h4 { margin: 0; }
-.md-typeset .token-workers h2 { font-size: 1.14rem; }
+.md-typeset .token-workers h3, .md-typeset .token-workers h4 { margin: 0; }
 .md-typeset .token-workers h3 { font-size: 1rem; }
 .md-typeset .token-workers h4 { font-size: .83rem; }
-.token-worker-controls { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 6rem), 1fr)); gap: .45rem; }
+.token-worker-controls { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr)); gap: .45rem; }
 .token-worker-controls button {
   display: grid; align-content: start; gap: .12rem; min-width: 0; padding: .48rem .55rem; text-align: start;
   border: 1px solid var(--md-default-fg-color--light); border-radius: .35rem; font: inherit; cursor: pointer;
@@ -65,6 +78,7 @@
 .token-worker-controls button[aria-pressed="true"] strong { text-decoration: underline; }
 .token-worker-controls button:focus-visible { outline: 2px solid var(--md-accent-fg-color); outline-offset: 2px; }
 .token-worker-controls span, .token-worker-controls small { font-size: .72rem; }
+.token-worker-instruction { padding-top: .35rem; margin-top: .2rem; border-top: 1px solid var(--md-default-fg-color--lightest); }
 .token-worker-detail { display: grid; gap: .65rem; min-width: 0; font-size: .82rem; }
 .token-worker-assignments, .md-typeset .token-worker-windows {
   display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); gap: .5rem;
@@ -78,7 +92,7 @@
 .token-worker-alert { color: #935421; }
 [data-md-color-scheme="slate"] .token-worker-alert { color: #ffba79; }
 .token-summary { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .65rem; }
-.token-overview .token-summary { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.token-overview .token-summary { grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr)); }
 .token-stat { display: grid; gap: .15rem; align-content: start; min-width: 0; padding: .7rem; background: var(--md-default-fg-color--lightest); border-radius: .35rem; }
 .token-stat small, .token-stat span, .token-generated { color: var(--md-default-fg-color--light); font-size: .72rem; }
 .token-stat strong { font-size: 1.15rem; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
@@ -192,8 +206,7 @@
 .effect-evidence section { margin-top: .6rem; }
 @media (max-width: 650px) {
   .token-panel { padding: .9rem; }
-  .token-summary, .token-overview .token-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .token-overview .token-stat:first-child { grid-column: 1 / -1; }
+  .token-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .token-stat strong { font-size: 1rem; }
   .token-chart-plot { --token-plot-height: 10rem; }
   .issue-tick, .issue-flag-label { font-size: 11px; }
