@@ -498,3 +498,9 @@
 .flow-review-metric { display: flex; flex-direction: column; gap: .3rem; }
 .flow-review-metric strong, .flow-slice-value { font-size: 1.45rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .flow-slice-verdict { font-weight: 600; }
+
+.flow-failure-unit { display: flex; align-items: center; flex-wrap: wrap; gap: .4rem; }
+#next-release-work .flow-review-metric, #recent-ci-failures .flow-failure-cell,
+#recent-ci-failures .flow-failure-delta { font-variant-numeric: tabular-nums; }
+#recent-ci-failures .flow-failure-delta { white-space: nowrap; }
+#next-release-work .flow-review-metric { padding: .6rem .85rem; margin-block: .4rem; }

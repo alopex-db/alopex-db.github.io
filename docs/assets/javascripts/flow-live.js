@@ -1953,7 +1953,7 @@
       const b = el("article", undefined, "flow-live-mini"), h = el("h3", "v" + g.version + " · ");
       h.append(link("issues/" + Number(g.tracker), "#" + g.tracker)); b.append(h);
       if (!g.verified) {
-        b.append(el("span", tr("Evidence unverified", "根拠未確認"), "flow-live-inline-stat"));
+        b.append(el("span", tr("Comparison unavailable · judgment pending", "比較根拠なし・判定保留"), "flow-live-inline-stat"));
       }
       else {
         const groups = { open: [], closed: [], unknown: [] };
@@ -1985,11 +1985,17 @@
     const dates = w => w.start.slice(5).replace("-", "/") + "–" + w.end.slice(5).replace("-", "/");
     const toggle = button(tr("Counts", "件数"), () => {
       const showing = grid.classList.toggle("show-counts");
-      toggle.textContent = showing ? tr("Rates", "割合") : tr("Counts", "件数");
+      toggle.textContent = showing ? tr("Counts shown", "件数表示中") : tr("Rates shown", "割合表示中");
+      toggle.setAttribute("aria-pressed", String(showing));
     });
+    toggle.textContent = tr("Rates shown", "割合表示中");
     toggle.dataset.liveFocus = "failure-unit";
     toggle.setAttribute("aria-label", tr("Display unit: counts or rates", "表示単位：件数・割合"));
-    grid.append(toggle, ...weeks.map(w => el("span", dates(w))));
+    toggle.setAttribute("aria-pressed", "false");
+    const unitControl = el("label", tr("CI failure table · display unit", "CI 失敗表の表示単位"), "flow-failure-unit");
+    unitControl.append(toggle);
+    sec.querySelector(".flow-review-toolbar").append(unitControl);
+    grid.append(el("span", tr("Failure rate", "失敗率")), ...weeks.map(w => el("span", dates(w))));
     if (comparable) {
       grid.classList.add("with-change"); grid.append(el("span", tr("Δ pp", "差 pt")));
     }
@@ -2033,6 +2039,8 @@
     const outcomeRows = weeks.map(w => ({ w, counts: core.outcomeCounts(context.runs, w.start, w.end) }));
     const outcomeMax = Math.max(1, ...outcomeRows.map(row => Object.values(row.counts).reduce((a, b) => a + b, 0)));
     const mix = el("div", undefined, "flow-failure-mix");
+    const sharedKey = el("div", undefined, "flow-failure-mix-key");
+    const presentKeys = new Set();
     outcomeRows.forEach(({ w, counts }) => {
       const present = outcomeOrder.filter(key => counts[key]);
       Object.keys(counts).forEach(key => { if (!outcomeOrder.includes(key) && counts[key]) present.push(key); });
@@ -2061,10 +2069,16 @@
       bar.setAttribute("aria-label", parts.join(", "));
       scale.append(bar);
       row.append(scale);
-      if (!mix.querySelector(".flow-failure-mix-key")) row.append(keyEl);
+      present.forEach(key => {
+        if (presentKeys.has(key)) return;
+        presentKeys.add(key);
+        const item = el("span", outcomeNames[key] || key);
+        item.style.setProperty("--flow-key-color", outcomeColors[key] || "#6b8f71");
+        sharedKey.append(item);
+      });
       mix.append(row);
     });
-    if (mix.childElementCount) sec.append(mix);
+    if (mix.childElementCount) { mix.append(sharedKey); sec.append(mix); }
     sec.append(grid);
     drill(sec.firstElementChild, "failures", { from: current.start, to: current.end },
       tr("Job failures including retries", "再試行を含む失敗記録"));
