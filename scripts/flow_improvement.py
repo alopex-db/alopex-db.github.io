@@ -165,7 +165,10 @@ def chart(days, series, unit, target=(), signed=False, markers=()):
     out = [plot(900, 210, False), plot(360, 180, True), '<div class="flow-impact-legend">']
     for i, (label, _) in enumerate(series):
         copy = bi(*label) if isinstance(label, tuple) else html.escape(label)
-        out.append(f'<span style="--series:{COLORS[i % 3]}">' + copy + '</span>')
+        if len(series) == 1:
+            out.append('<span>' + copy + ' · ' + html.escape(unit) + ' / ' + bi("day", "日") + '</span>')
+        else:
+            out.append(f'<span style="--series:{COLORS[i % 3]}">' + copy + '</span>')
     out.append('<span>' + html.escape(unit) + '</span>')
     if target:
         out.append('<span>' + bi("Targets", "目標") + ' ' + " / ".join(f"{v:g}" for v in target) + '</span>')

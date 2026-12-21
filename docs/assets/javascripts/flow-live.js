@@ -225,8 +225,9 @@
 
   function issueChart(spec, changes, sharedDates, range, compress) {
     const figure = el("figure", undefined, "effect-measure issue-chart");
-    figure.append(el("figcaption", spec.label + " · " + spec.unit));
     const series = core.issueSeries(spec.kind, context, streams, issueHistory);
+    const observation = series.some(s => s.points.some(p => p.href)) ? "run" : tr("day", "日");
+    figure.append(el("figcaption", spec.label + " · " + spec.unit + " / " + observation));
     figure.append(issueSummary(spec, changes, series));
     const inRange = date => {
       const t = Date.parse(date);
@@ -275,9 +276,7 @@
       const sorted = s.points.filter(p => inRange(p.date)).slice()
         .sort((a, b) => Date.parse(a.date) - Date.parse(b.date));
       for (let i = 0; i < sorted.length; i++) {
-        const p = sorted[i], previous = sorted[i - 1];
-        if (previous && Date.parse(p.date) - Date.parse(previous.date) <= 3 * 86400000)
-          chart.append(svg("path", { d: "M " + x(previous.date) + " " + y(previous.value) + " L " + x(p.date) + " " + y(p.value), class: color + " issue-line" }));
+        const p = sorted[i];
         const dot = svg("circle", { cx: x(p.date), cy: y(p.value), r: 3.5, class: color });
         dot.append(svg("title", {}, dateLabel(p.date) + " · " + (s.name ? s.name + " · " : "") + number(p.value) + " " + spec.unit + " · n=" + p.n));
         if (p.href) {
@@ -311,7 +310,7 @@
     figure.append(chart);
     if (!points.length) figure.append(el("small", tr("No verified observations", "検証済みの観測なし")));
     const legend = el("div", undefined, "issue-legend");
-    series.forEach((s, i) => {
+    if (series.length > 1) series.forEach((s, i) => {
       const name = s.name === "read_overhead_pct" ? "Read" : s.name === "write_overhead_pct" ? "Write" : spec.label;
       legend.append(el("span", "● " + name, i ? "issue-legend-alt" : "issue-legend-main"));
     });
@@ -869,7 +868,8 @@
     const result = core.series(kind, metricContext, today, 30, period),
       rows = result.rows, last = result.last;
     const card = el("article", undefined, "flow-outcome-card flow-live-card");
-    card.append(el("h3", metrics[kind]()));
+    card.append(el("h3", metrics[kind]() + " · " + units[kind] + " / " +
+      (period === "daily" ? tr("day", "日") : tr("7-day window", "7日窓"))));
     if (kind === "effort") {
       const select = el("select");
       select.setAttribute("aria-label", tr("CI execution scope", "CI 実行の対象"));
@@ -1015,6 +1015,8 @@
       g.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); open(); } });
       s.append(g);
     });
+    card.append(el("small", period === "daily" ? tr("Daily aggregation", "日次集計") :
+      tr("Rolling 7-day aggregation", "7日移動集計")));
     card.append(s);
     if (kind === "merge") card.append(mergeDetails(rows));
     const inspect = el("output", undefined, "flow-live-inspect"); inspect.hidden = true;
