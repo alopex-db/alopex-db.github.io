@@ -2712,25 +2712,72 @@
     return sec;
   }
   function frameDashboardAreas(root) {
+    const tokenPage = root.querySelector(".token-page");
+    if (tokenPage && !tokenPage.dataset.areaPrepared) {
+      tokenPage.dataset.areaPrepared = "true";
+      const summary = el("section", undefined, "token-area-summary");
+      const heading = tokenPage.querySelector(":scope > h1, :scope > h2");
+      if (heading) {
+        heading.before(summary);
+        summary.append(heading);
+        while (summary.nextElementSibling && !summary.nextElementSibling.matches("nav, .token-overview, .token-assignment-details")) {
+          summary.append(summary.nextElementSibling);
+        }
+      }
+      const bar = summary.querySelector(".flow-review-toolbar");
+      const period = bar?.querySelector('select[data-live-focus="token-display-period"]')?.closest("label");
+      const target = tokenPage.querySelector("#token-measure");
+      if (period && target) {
+        period.firstChild.textContent = tr("Daily charts across token areas · display period", "各トークンエリアの日別グラフ・表示期間");
+        target.querySelector("h2")?.after(period);
+      }
+      const details = tokenPage.querySelector(":scope > .token-assignment-details");
+      if (details) {
+        const area = el("section", undefined, "token-details-area");
+        details.before(area);
+        area.append(el("h2", tr("Assignment details", "割り付け詳細")), details);
+      }
+    }
     const selectors = ["#process-outcomes", "#cohort-comparison", "#next-release-work",
-      "#recent-ci-failures", "#routing-impact", "#ci-quality", "#measurement-context", ".token-page"];
+      "#recent-ci-failures", "#routing-impact", "#ci-quality", "#measurement-context",
+      ".token-area-summary", ".token-page .token-step", ".token-page .token-details-area"];
+    const formatStamp = value => {
+      const date = new Date(value);
+      return value && Number.isFinite(date.getTime()) ? date.toISOString().slice(0, 16).replace("T", " ") + " UTC" : null;
+    };
     root.querySelectorAll(selectors.join(",")).forEach(area => {
+      if (area.classList.contains("flow-dashboard-area")) return;
       area.classList.add("flow-dashboard-area");
-      const heading = area.querySelector(":scope > h1, :scope > h2");
+      let heading = area.querySelector(":scope > h1, :scope > h2");
+      if (!heading && area.matches("details")) {
+        heading = el("h2", tr("Assignment details", "割り付け詳細"));
+        area.prepend(heading);
+      }
       if (!heading) return;
       const header = el("header", undefined, "flow-area-header");
       heading.before(header);
       if (heading.tagName === "H1") {
-        const h = el("h2", heading.textContent);
-        header.append(h); heading.remove();
+        header.append(el("h2", heading.textContent)); heading.remove();
       } else header.append(heading);
-      const freshness = area.querySelector(".flow-overview-freshness, .flow-review-toolbar > small, .flow-overview-toolbar > small");
+      let freshness = area.querySelector(".flow-overview-freshness, .flow-review-toolbar > small, .flow-overview-toolbar > small");
+      const tokenArea = !!area.closest(".token-page");
+      if (!freshness && tokenArea) {
+        const stamp = formatStamp(streams.tokens?.last_complete_success_at || streams.tokens?.last_success_at);
+        freshness = el("small", stamp ? tr("Source updated ", "取得更新 ") + stamp :
+          tr("No successful token snapshot", "成功したトークン取得なし"));
+      }
       if (freshness) {
         freshness.classList.add("flow-area-freshness");
+        freshness.textContent = freshness.textContent.replace(/\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ/g, v => formatStamp(v) || v);
         header.append(freshness);
       }
-      area.querySelectorAll(".flow-toolbar-title").forEach(n => { n.textContent = tr("Area controls", "このエリアの操作"); });
-      area.querySelectorAll(".flow-review-toolbar > strong").forEach(n => { n.textContent = tr("Area controls", "このエリアの操作"); });
+      area.querySelectorAll(".flow-toolbar-title, .flow-review-toolbar > strong").forEach(n => n.remove());
+      area.querySelectorAll(".flow-review-toolbar").forEach(bar => {
+        if (!bar.querySelector("button, select, input, summary, label")) {
+          // Preserve supplemental period text while removing the empty control row.
+          bar.replaceWith(...bar.childNodes);
+        }
+      });
     });
   }
   function render(force = false) {
