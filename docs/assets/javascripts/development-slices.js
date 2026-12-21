@@ -488,6 +488,11 @@
       focus = null; update();
     });
     document.addEventListener("flowlanguagechange", update, { signal: lifetime.signal });
+    controls.classList.add("flow-review-toolbar");
+    controls.setAttribute("aria-label", t("conditions"));
+    const freshness = el("small", (document.documentElement.lang === "ja" ? "取得更新 " : "Source updated ") +
+      (Object.values(data.through || {}).filter(Boolean).sort()[0] || "—"));
+    controls.append(freshness, el("small", (document.documentElement.lang === "ja" ? "適用期間 " : "Period ") + periodLabel()));
     controls.hidden = false; update(); overview();
   }
   window.FlowSlices = {

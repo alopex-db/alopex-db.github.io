@@ -714,7 +714,7 @@
     const { high, ticks } = core.issueValueScale(values, isRate ? 1 : null);
     const compact = new Intl.NumberFormat(document.documentElement.lang, { notation: "compact", maximumFractionDigits: 2 });
     const amount = value => value === null ? tokenUnavailable() : isRate ? fmt(value * 100, "%") : valueText(value);
-    const left = 55, right = 350, bottom = 108;
+    const left = 76, right = 350, bottom = 108;
     const x = index => days.length === 1 ? (left + right) / 2 : left + (right - left) * index / (days.length - 1);
     const y = value => bottom - (bottom - 12) * value / high;
     const graph = svg("svg", { viewBox: "0 0 360 135", role: "img", "aria-label": title });
@@ -1086,7 +1086,9 @@
       const anchor = el("a", label); anchor.href = "#" + id;
       const item = el("li"); item.append(anchor); links.append(item);
       const step = el("section", undefined, "token-panel token-step"); step.id = id;
-      step.append(el("h2", title), el("p", description, "token-step-purpose"), ...children);
+      const explanation = el("details", undefined, "token-step-purpose");
+      explanation.append(el("summary", tr("Context", "説明")), el("p", description));
+      step.append(el("h2", title), explanation, ...children);
       panel.append(step);
     });
     return [nav, panel];
@@ -1609,7 +1611,8 @@
     if (!rows.length) {
       box.append(el("span", "—", "flow-live-inline-stat")); return box;
     }
-    box.append(el("strong", fmt(timeline.at(-1)[field], unit)));
+    box.append(el("strong", fmt(timeline.at(-1)[field], unit)),
+      el("small", tr("Comparison unavailable · judgment pending", "比較根拠なし・判定保留")));
     if (timeline.length === 1) { box.append(el("small", " · " + dateLabel(rows[0].at))); return box; }
     const s = svg("svg", { viewBox: "0 0 340 94", role: "img", "aria-label": title });
     const rawMin = Math.min(...rows.map(r => r[field])), rawMax = Math.max(...rows.map(r => r[field]));
