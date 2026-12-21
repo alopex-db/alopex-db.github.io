@@ -290,7 +290,7 @@ async function verify(browser, origin, viewport) {
     assert.ok(await chart.evaluate(n => n.scrollWidth <= n.clientWidth + 1));
     const failurePanel = live.locator("#recent-ci-failures");
     assert.match(await failurePanel.innerText(), /All failures/);
-    assert.equal(await failurePanel.locator(".flow-failure-delta.up").last().innerText(), "+16.7");
+    assert.equal(await failurePanel.locator(".flow-failure-delta.up").last().innerText(), "+16.7 · Worse");
     const cells = failurePanel.locator(".flow-failure-grid");
     assert.doesNotMatch(await cells.innerText(), /1\/6/);
     const units = cells.getByRole("button");
@@ -653,7 +653,7 @@ async function verify(browser, origin, viewport) {
     assert.ok(await live.locator(".flow-live-card .flow-outcome-change").count() > 0);
     await live.locator("#routing-impact").getByText("Unverified 5").waitFor();
     assert.equal(await live.locator(".flow-failure-grid.with-change").count(), 1);
-    assert.equal(await failurePanel.locator(".flow-failure-delta.up").last().innerText(), "+16.7");
+    assert.equal(await failurePanel.locator(".flow-failure-delta.up").last().innerText(), "+16.7 · Worse");
     assert.match(await live.locator(".flow-slices").innerText(), /n=7/);
     const modeButtons = live.locator("[data-slice-mode]");
     assert.equal(await modeButtons.count(), 4);
