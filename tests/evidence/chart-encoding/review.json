@@ -1,0 +1,110 @@
+{
+  "dashboard": {
+    "audience": {
+      "type": "報告",
+      "reader": "開発プロセス改善の読者",
+      "decision": "施策の成否",
+      "action": "Issue の証跡を確認",
+      "situation_map": "Issue → 施策 PR → 前後観測 → 判定"
+    },
+    "metrics": {
+      "definitions": "scripts/flow-issue-measures.json",
+      "goals": "既存 target を使用。非数値は未設定",
+      "issue_mapping": [
+        76,
+        105,
+        965,
+        1014
+      ]
+    },
+    "layout": {
+      "panel_questions": "概要、Issue 別の効果",
+      "grid": "KPI 4、Issue 別図",
+      "density": "1280 / 375px 実表示",
+      "desktop": "desktop-kpi.png",
+      "mobile": "mobile-kpi.png"
+    },
+    "navigation": {
+      "drilldown": "Issue と PR のリンク",
+      "filters": "Issue 別表示期間",
+      "range_test": "375px 7日操作、前後比較不変",
+      "axis_test": "時間軸選択と線形尺度表示"
+    },
+    "operations": {
+      "freshness": "トークンスナップショット生成時刻と日別期間",
+      "owner": "サイトの既存保守担当",
+      "maintenance": "既存配信手順を維持",
+      "sprawl": "既存 view=effects を改善",
+      "observe": "公開スナップショット",
+      "backfill": "既存履歴収集を維持",
+      "reproduce": "既存証跡を維持"
+    },
+    "production": {
+      "version": "PR 候補の一時プレビュー",
+      "url": "http://127.0.0.1:18766/development/flow/?lang=ja&view=effects",
+      "data_evidence": "公開データを取得した一時表示。配信後確認はマージ後",
+      "selector": "gh issue list --repo alopex-db/alopex --label development-process --state all",
+      "source_ids": [
+        76,
+        105,
+        965,
+        1014
+      ],
+      "display_ids": [
+        76,
+        105,
+        965,
+        1014
+      ]
+    }
+  },
+  "elements": {
+    "representation": {
+      "question": "施策の前後",
+      "type": "比較バーと時系列",
+      "relationship": "PR マージ時刻と観測",
+      "figure_evidence": "desktop-1014.png"
+    },
+    "kpi": {
+      "value": "24,862,697 など取得時点の値",
+      "baseline": "全体計測量に対する残差割合",
+      "period": "画面に日別期間を表示",
+      "state": "スナップショット、当日途中",
+      "verdict": "ゴール未設定"
+    },
+    "comparison": {
+      "before": "施策前 n と値",
+      "after": "施策後 n と値",
+      "counts": "前後件数",
+      "change": "改善幅と保留",
+      "goal": "既存目標または未設定",
+      "verdict": "未完了は暫定・判定保留"
+    },
+    "series": {
+      "axis": "率は 0/50/100、件数整数",
+      "scale": "対数または線形を表示",
+      "events": "PR 旗とリンク",
+      "threshold": "前後各3観測と期間完了",
+      "units": "min, ms, %, 件"
+    },
+    "quality": {
+      "missing": "欠損をゼロにしない",
+      "partial": "未完了期間は暫定",
+      "format": "負のゼロを正規化",
+      "color": "凡例を表示",
+      "accessibility": "キーボード選択、文字ラベル",
+      "desktop": "desktop-965.png",
+      "mobile": "mobile-965.png"
+    },
+    "chart_encoding": {
+      "mark_source": "raw",
+      "connect": false,
+      "aggregation": "なし",
+      "series_count": 1,
+      "series_legend": false,
+      "title_unit": "min",
+      "title_observation": "run"
+    }
+  },
+  "failures": []
+}

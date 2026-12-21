@@ -209,7 +209,7 @@
     }
     function facet(name, group, rows, max, unit, kind) {
       const card = el("article", undefined, "flow-slice-facet");
-      card.append(el("h3", name));
+      card.append(el("h3", name + " · " + unit + " / " + periodLabel()));
       const latest = rows[rows.length - 1];
       if (latest.value !== null) card.append(el("p", fmt(latest.value, unit) + " · n=" + latest.n +
         (latest.upper !== null ? " · " + t("p90") + " " + fmt(latest.upper, unit) : ""), "flow-slice-value"));
