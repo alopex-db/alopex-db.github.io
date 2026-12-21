@@ -2129,7 +2129,8 @@
       if (!present.length) return;
       const total = present.reduce((sum, key) => sum + counts[key], 0);
       const row = el("div", undefined, "flow-failure-mix-row");
-      row.append(el("span", dates(w)));
+      row.append(el("span", dates(w) + " · " + total + tr(" runs", "件")));
+      row.title = tr("Bar length shows run count", "棒の長さは実行件数");
       const scale = el("div", undefined, "flow-failure-mix-scale");
       const bar = el("div", undefined, "flow-failure-mix-bar");
       bar.style.width = (100 * total / outcomeMax) + "%";
@@ -2147,10 +2148,11 @@
         item.style.setProperty("--flow-key-color", outcomeColors[key] || "#6b8f71");
         keyEl.append(item);
         parts.push(name + " " + counts[key]);
+        keyEl.append(item);
       });
       bar.setAttribute("aria-label", parts.join(", "));
       scale.append(bar);
-      row.append(scale);
+      row.append(scale, keyEl);
       present.forEach(key => {
         if (presentKeys.has(key)) return;
         presentKeys.add(key);
@@ -2160,7 +2162,7 @@
       });
       mix.append(row);
     });
-    if (mix.childElementCount) { mix.append(sharedKey); sec.append(mix); }
+    if (mix.childElementCount) sec.append(mix);
     sec.append(grid);
     drill(sec.firstElementChild, "failures", { from: current.start, to: current.end },
       tr("Job failures including retries", "再試行を含む失敗記録"));
