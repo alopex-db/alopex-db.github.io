@@ -414,3 +414,20 @@ test("rate and count axes use appropriate ticks without changing observations", 
   assert.deepEqual(core.issueValueScale([0, 1], 0, false, "件").ticks, [0, 1]);
   assert.equal(core.issueComparison([], [{ merged: "2020-01-01" }], "scan", "通知のみ").goal, null);
 });
+
+test("merge card explains missing observations and computes signed comparisons", () => {
+  const ctx = sample();
+  const start = core.day(today, -7), end = core.day(today, -1);
+  const current = core.mergeObservation(ctx, start, end);
+  assert.equal(current.value, 3); assert.equal(current.upper, 3); assert.equal(current.n, 7);
+  assert.equal(current.reason, null);
+  assert.equal(core.mergeObservation(ctx, today, today).reason, "unfinished");
+  assert.equal(core.mergeObservation(ctx, "2000-01-01", "2000-01-02").reason, "no-prs");
+  const broken = { ...ctx, prs: { 1: { merged: start + "T03:00:00Z", created: "invalid" } } };
+  assert.equal(core.mergeObservation(broken, start, end).reason, "timestamps");
+  assert.equal(core.mergeObservation({ ...ctx, complete: { ...ctx.complete, prs: false } }, start, end).reason, "inventory");
+  assert.equal(core.mergeReduction({ complete: true, value: 10 }, { complete: true, value: 8 }), 20);
+  assert.equal(core.mergeReduction({ complete: true, value: 10 }, { complete: true, value: 12 }), -20);
+  assert.equal(core.mergeReduction({ complete: true, value: 0 }, { complete: true, value: 1 }), null);
+  assert.equal(core.mergeReduction({ complete: true, value: 10 }, { complete: false, value: 8 }), null);
+});

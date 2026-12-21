@@ -396,3 +396,20 @@
 @container (max-width: 400px) {
   .flow-route-axis span:is(:nth-child(2), :nth-child(4)) { display: none; }
 }
+
+/* The merge-time card keeps the trend primary and daily derivatives optional. */
+.flow-merge-card { grid-column: 1 / -1; }
+.flow-merge-summary { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); gap: .6rem 1rem; margin: .35rem 0 .65rem; }
+.flow-merge-summary > div { display: flex; flex-direction: column; align-items: flex-start; min-width: 0; }
+.flow-merge-summary strong { font-variant-numeric: tabular-nums; line-height: 1.25; }
+.flow-merge-current strong { font-size: clamp(1.45rem, 3vw, 2.1rem); color: var(--flow-text); }
+.flow-merge-comparison strong { font-size: 1.15rem; color: var(--flow-text); }
+.flow-merge-summary small, .flow-merge-details { color: var(--flow-muted); font-size: .72rem; }
+.flow-merge-summary span { font-size: .8rem; font-variant-numeric: tabular-nums; }
+.flow-merge-card > svg { max-width: 48rem; margin: auto; }
+.md-typeset .flow-merge-details { border: 0; box-shadow: none; background: transparent; padding: 0; margin: .25rem 0; }
+.md-typeset .flow-merge-details > summary { color: var(--flow-muted); font-size: .72rem; background: transparent; padding: .2rem 0; }
+.flow-merge-details table { font-variant-numeric: tabular-nums; }
+@media (max-width: 500px) {
+  .flow-merge-summary { grid-template-columns: 1fr; gap: .45rem; }
+}

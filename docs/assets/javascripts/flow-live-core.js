@@ -279,6 +279,23 @@
         prior.value > 0 ? 100 * (prior.value - last.value) / prior.value : null) : null;
     return { rows, last, prior, improvement };
   }
+  // Explain only conditions observable in the published inventory.
+  function mergeObservation(context, start, end) {
+    const observation = windowValue("merge", context, start, end);
+    const through = context.through?.prs?.slice(0, 10);
+    let reason = null;
+    if (!context.complete.prs || !through) reason = "inventory";
+    else if (end >= through) reason = "unfinished";
+    else if (context.sourceFailed?.prs) reason = "source";
+    else if (observation.value === null) reason = observation.eligible > 0 ? "timestamps" : "no-prs";
+    else if (!observation.complete) reason = "timestamps";
+    return { ...observation, start, end, reason };
+  }
+  function mergeReduction(before, after) {
+    if (!before.complete || !after.complete || before.value === null || after.value === null || before.value <= 0)
+      return null;
+    return 100 * (before.value - after.value) / before.value;
+  }
   function ciTarget(runs, end, complete) {
     const ordered = Object.values(runs).filter(r => r.created && r.created.slice(0, 10) <= end &&
       r.event === "pull_request").sort((a, b) => b.created.localeCompare(a.created) || b.id - a.id);
@@ -573,5 +590,5 @@
       improved: sufficient && a !== b ? (low ? b < a : b > a) : null,
       achieved: sufficient && goal !== null ? (low ? b <= goal : b >= goal) : null };
   }
-  return { issueComparison, issueRange, issueValueScale, issueTimeScale, issueFlags, issueSeries, restoreEvidence, finalFailureBucket, failureBreakdown, definitions, filename, legacyEnvelope, routingDays, versionReason, outcomeCounts, artifactBytes, failureGroups, routeCategory, day, valid, median, p90, envelope, tokenData, tokenChart, tokenAssignedWork, tokenRepository, tokenIssueRows, tokenCommits, join, windowValue, series, ciTarget, effortMix, interventionGroups };
+  return { issueComparison, issueRange, issueValueScale, issueTimeScale, issueFlags, issueSeries, restoreEvidence, finalFailureBucket, failureBreakdown, definitions, filename, legacyEnvelope, routingDays, versionReason, outcomeCounts, artifactBytes, failureGroups, routeCategory, day, valid, median, p90, envelope, tokenData, tokenChart, tokenAssignedWork, tokenRepository, tokenIssueRows, tokenCommits, join, windowValue, series, mergeObservation, mergeReduction, ciTarget, effortMix, interventionGroups };
 });

@@ -804,6 +804,65 @@
     });
     return root;
   }
+  function mergeReason(reason) {
+    const labels = {
+      inventory: tr("PR inventory unavailable", "PR 一覧を確認できません"),
+      unfinished: tr("Window not yet complete", "対象期間が未完了"),
+      source: tr("PR source unavailable or retained", "PR 取得に失敗し保持データを使用"),
+      timestamps: tr("Missing PR timestamps", "PR の作成・マージ時刻が不足"),
+      "no-prs": tr("No merged PRs in this window", "対象期間のマージ PR なし")
+    };
+    return labels[reason] || "";
+  }
+  function mergeSummary(result, today) {
+    const end = core.day(today, -1), start = core.day(end, period === "daily" ? 0 : -6);
+    const current = core.mergeObservation(context, start, end);
+    const box = el("div", undefined, "flow-merge-summary");
+    const value = el("div", undefined, "flow-merge-current");
+    value.append(el("small", tr("Current P50", "現在 P50")),
+      el("strong", fmt(current.value, "h")), el("span", "P90 " + fmt(current.upper, "h")),
+      el("small", start + " – " + end + " UTC · n=" + (current.n ?? "—")));
+    if (current.reason) value.append(el("small", (current.value === null ? "— · " : tr("Provisional · ", "暫定 · ")) + mergeReason(current.reason)));
+    box.append(value);
+    const group = core.interventionGroups(events().filter(e => e.target_basis === "declared" && e.targets?.includes("merge"))).at(-1);
+    let before, after, label;
+    if (group) {
+      const first = dateLabel(group.first), last = dateLabel(group.last);
+      before = core.mergeObservation(context, core.day(first, -14), core.day(first, -1));
+      after = core.mergeObservation(context, core.day(last, 1), core.day(last, 14));
+      label = tr("Before / after change", "施策前後") + " · " + group.events.map(e => "#" + e.number).join(", ");
+    } else {
+      before = core.mergeObservation(context, core.day(today, period === "daily" ? -2 : -14), core.day(today, period === "daily" ? -2 : -8));
+      after = current;
+      label = tr("No declared change · adjacent periods", "施策未指定 · 隣接期間の比較");
+    }
+    const reduction = core.mergeReduction(before, after);
+    const rounded = reduction === null ? null : Number(reduction.toFixed(1));
+    const direction = rounded === null ? tr("Pending", "判定保留") : rounded > 0 ? tr("↓ Shorter ", "↓ 短縮 ") + fmt(rounded, "%") :
+      rounded < 0 ? tr("↑ Longer ", "↑ 悪化 ") + fmt(-rounded, "%") : tr("→ No change", "→ 変化なし");
+    const compare = el("div", undefined, "flow-merge-comparison");
+    compare.append(el("small", label), el("strong", direction),
+      el("span", fmt(before.value, "h") + " (n=" + (before.n ?? "—") + ") → " + fmt(after.value, "h") + " (n=" + (after.n ?? "—") + ")"),
+      el("small", before.start + " – " + before.end + " → " + after.start + " – " + after.end + " UTC"));
+    if (reduction === null) {
+      const reason = mergeReason(before.reason) || mergeReason(after.reason) ||
+        (before.value === 0 ? tr("Zero baseline", "比較基準がゼロ") : tr("Comparison unavailable", "比較できません"));
+      compare.append(el("small", reason));
+    }
+    box.append(compare);
+    return box;
+  }
+  function mergeDetails(rows) {
+    const details = el("details", undefined, "flow-merge-details");
+    details.append(el("summary", tr("Supplementary daily changes · Δ / Δ²", "補助情報 · 日次変化 Δ / Δ²")));
+    const table = el("table"), head = el("tr");
+    [tr("Date", "日付"), "Δ (h/d)", "Δ² (h/d²)"].forEach(t => head.append(el("th", t)));
+    const thead = el("thead"); thead.append(head); table.append(thead);
+    const body = el("tbody");
+    rows.forEach(r => { const row = el("tr"); [r.date, signed(r.delta, "h/d"), signed(r.accel, "h/d²")]
+      .forEach(t => row.append(el("td", t))); body.append(row); });
+    table.append(body); details.append(table); return details;
+  }
   function drawMetric(kind, today) {
     const metricContext = kind === "wait" ? { ...context, runner: waitOS } :
       kind === "effort" ? { ...context, effortScope } : context;
@@ -829,6 +888,12 @@
       select.value = waitOS; select.dataset.liveFocus = "runner";
       select.addEventListener("change", () => { waitOS = select.value; queueRender(true); }); card.append(select);
     }
+    if (kind === "merge") {
+      card.classList.add("flow-merge-card");
+      note(card.firstElementChild, [result.prior, last].map(x => fmt(x.value, "h") + " · n=" + (x.n ?? "—")).join(" → "),
+        tr("Values and sample sizes", "比較値と標本数"));
+      card.append(mergeSummary(result, today));
+    } else {
     const head = el("div", undefined, "flow-outcome-head");
     head.append(el("strong", fmt(last.value, units[kind])));
     const change = result.improvement;
@@ -843,12 +908,13 @@
     const stats = [result.prior, last].map(x => fmt(x.value, units[kind]) + " · n=" + (x.n ?? "—"));
     note(card.firstElementChild, stats.join(" → "), tr("Values and sample sizes", "比較値と標本数"));
     card.append(head);
+    }
     if (!rows.some(r => r.value !== null)) {
-      if (kind === "wait" && waitOS !== "all") return card;
+      if (kind === "merge" || (kind === "wait" && waitOS !== "all")) return card;
       return null;
     }
-    const w = 440, l = 45, r = 397, top = 25, bottom = 124;
-    const hasDelta = rows.some(r => r.delta !== null), hasAccel = rows.some(r => r.accel !== null);
+    const w = 440, l = 45, r = 397, top = 25, bottom = kind === "merge" ? 170 : 124;
+    const hasDelta = kind !== "merge" && rows.some(r => r.delta !== null), hasAccel = kind !== "merge" && rows.some(r => r.accel !== null);
     const plotEnd = hasAccel ? 207 : hasDelta ? 166 : bottom;
     const s = svg("svg", { viewBox: "0 0 440 " + (plotEnd + 30), role: "group", tabindex: "0",
       "data-live-focus": "plot-" + kind,
@@ -919,12 +985,12 @@
       accel = [];
     }
     rows.forEach((row, i) => {
-      if (row.delta !== null) {
+      if (hasDelta && row.delta !== null) {
         const yy = cy(row.delta), rect = svg("rect", { x: x(i) - 3, y: Math.min(mid, yy), width: 6,
           height: Math.max(1, Math.abs(yy - mid)), class: row.delta >= 0 ? "flow-live-positive" : "flow-live-negative" });
         rect.append(svg("title", {}, row.date + " · Δ " + signed(row.delta, changeUnits[kind] + "/d"))); s.append(rect);
       }
-      if (row.accel === null) flushAccel(); else accel.push(x(i) + "," + ay(row.accel));
+      if (!hasAccel || row.accel === null) flushAccel(); else accel.push(x(i) + "," + ay(row.accel));
     }); flushAccel();
     [0, 14, 29].forEach(i => s.append(svg("text", { x: x(i), y: plotEnd + 25,
       "text-anchor": i === 0 ? "start" : i === 29 ? "end" : "middle" }, rows[i].date.slice(5))));
@@ -939,7 +1005,7 @@
         (items.every(e => e.target_basis === "candidate") ? " flow-live-candidate" : ""),
         "data-live-focus": "marker-" + kind + "-" + items.map(e => e.number).join("-"),
         "aria-label": items.map(e => "#" + e.number + " " + e.title).join(", ") });
-      indices.forEach(j => g.append(svg("path", { d: "M" + x(j) + " 25 V124", class: "flow-event-line" })));
+      indices.forEach(j => g.append(svg("path", { d: "M" + x(j) + " 25 V" + bottom, class: "flow-event-line" })));
       g.append(svg("title", {}, tr("Related changes", "関連施策") + " " + items.length),
         svg("circle", { cx: x(i), cy: 15, r: 8 }),
         svg("text", { x: x(i), y: 18, "text-anchor": "middle" }, String(items.length)));
@@ -950,6 +1016,7 @@
       s.append(g);
     });
     card.append(s);
+    if (kind === "merge") card.append(mergeDetails(rows));
     const inspect = el("output", undefined, "flow-live-inspect"); inspect.hidden = true;
     inspect.setAttribute("aria-live", "polite"); card.append(inspect);
     const crosshair = svg("path", { class: "flow-live-crosshair", d: "" }); s.append(crosshair);
