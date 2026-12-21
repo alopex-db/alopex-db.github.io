@@ -442,6 +442,7 @@ async function verify(browser, origin, viewport) {
       "Implement the assigned issue and verify the change.", "Plan the sequence of work and coordinate handovers.",
       "Advise on designs and alternatives. Leave implementation to Codex.", "Give a second opinion on decisions and flag overlooked risks.",
       "Coordinate the agents and track which decisions need my input."]);
+    await workers.locator(".token-step-purpose summary").click();
     assert.match(await workers.locator(".token-step-purpose").innerText(), /reserve scarce agents for advice and use smaller models for routine work/);
     assert.match(await workers.getByRole("button", { name: /^Codex/ }).innerText(), /Codex\s+Implementation\s+1,800 work tokens/);
     assert.match(await workerDetail.innerText(), /Issue assignments[\s\S]*#42 · 800 work tokens[\s\S]*Design & documents · 250 work tokens/);
