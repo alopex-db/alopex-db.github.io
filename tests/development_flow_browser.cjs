@@ -444,7 +444,7 @@ async function verify(browser, origin, viewport) {
     await tokenPlot.waitFor();
     assert.match(page.url(), /view=tokens$/);
     assert.equal(await tokenNav.getAttribute("aria-current"), "page");
-    assert.equal(await live.getByRole("heading", { name: "Agent work and token management" }).count(), 1);
+    assert.equal(await live.getByRole("heading", { name: "Token management" }).count(), 1);
     assert.equal(await live.locator(".effect-card, #token-evidence").count(), 0);
     assert.equal(await live.locator(".token-page .flow-review-toolbar select").count(), 2);
     const loop = live.getByRole("navigation", { name: "Token management loop" });
@@ -633,7 +633,7 @@ async function verify(browser, origin, viewport) {
     assert.equal(await tokenNav.innerText(), "トークン管理");
     assert.match(await tokenNav.getAttribute("href"), /lang=ja&view=tokens$/);
     await tokenNav.click();
-    await live.getByRole("heading", { name: "エージェントの作業とトークン管理" }).waitFor();
+    await live.getByRole("heading", { name: "トークン管理" }).waitFor();
     await page.goto(origin + "/development/flow/?lang=ja&view=effects");
     await tokenEvidence.getByText(/割り付け率 50% → 90%/).waitFor();
     assert.match(await tokenEvidence.innerText(), /Issue から作業を追跡[\s\S]*日平均の未帰属残差 250 → 100 作業トークン/);
