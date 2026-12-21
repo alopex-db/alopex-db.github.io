@@ -1434,7 +1434,10 @@
       root.append(el("h1", tr("Token assignment details", "トークンの割り付け詳細")), section);
       return root;
     }
-    root.append(el("h1", tr("Agent work and token management", "エージェントの作業とトークン管理")), tokenOperatorIntro(data));
+    root.append(el("h1", tr("Agent work and token management", "エージェントの作業とトークン管理")));
+    const intro = el("details", undefined, "token-intro-details");
+    intro.append(el("summary", tr("About this view", "この画面の説明")), tokenOperatorIntro(data));
+    root.append(intro);
     const bar = reviewToolbar(tr("Token management · controls", "トークン管理・操作"), ["tokens"]);
     const periodLabel = el("label", tr("Daily charts · display period", "日別グラフの表示期間"));
     const periodSelect = el("select");
@@ -2729,13 +2732,17 @@
       const target = tokenPage.querySelector("#token-measure");
       if (period && target) {
         period.firstChild.textContent = tr("Daily charts across token areas · display period", "各トークンエリアの日別グラフ・表示期間");
-        target.querySelector("h2")?.after(period);
+        const shared = el("div", undefined, "token-shared-controls");
+        shared.append(period);
+        tokenPage.querySelector("nav")?.after(shared);
       }
       const details = tokenPage.querySelector(":scope > .token-assignment-details");
       if (details) {
         const area = el("section", undefined, "token-details-area");
         details.before(area);
         area.append(el("h2", tr("Assignment details", "割り付け詳細")), details);
+        const summary = details.querySelector(":scope > summary");
+        if (summary) summary.textContent = tr("Expand assignment records", "割り付け記録を展開");
       }
     }
     const selectors = ["#process-outcomes", "#cohort-comparison", "#next-release-work",
@@ -2761,6 +2768,11 @@
       } else header.append(heading);
       let freshness = area.querySelector(".flow-overview-freshness, .flow-review-toolbar > small, .flow-overview-toolbar > small");
       const tokenArea = !!area.closest(".token-page");
+      if (tokenArea) {
+        area.querySelectorAll(".token-freshness").forEach(n => {
+          n.textContent = n.textContent.replace(/\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?Z/g, v => formatStamp(v) || v);
+        });
+      }
       if (!freshness && tokenArea) {
         const stamp = formatStamp(streams.tokens?.last_complete_success_at || streams.tokens?.last_success_at);
         freshness = el("small", stamp ? tr("Source updated ", "取得更新 ") + stamp :
@@ -2770,6 +2782,7 @@
         freshness.classList.add("flow-area-freshness");
         freshness.textContent = freshness.textContent.replace(/\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ/g, v => formatStamp(v) || v);
         header.append(freshness);
+        area.querySelectorAll(".token-generated").forEach(n => n.remove());
       }
       area.querySelectorAll(".flow-toolbar-title, .flow-review-toolbar > strong").forEach(n => n.remove());
       area.querySelectorAll(".flow-review-toolbar").forEach(bar => {

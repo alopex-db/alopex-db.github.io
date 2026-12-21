@@ -555,3 +555,9 @@
   #routing-impact .flow-route-day-summary { font-size: .68rem; column-gap: .35rem; }
 }
 @media (max-width: 600px) { #routing-impact .flow-route-day-summary { line-height: 1.25; row-gap: 0; } }
+.token-shared-controls { padding: .6rem; border: 1px solid var(--flow-border); border-radius: .5rem; margin-block: .7rem; }
+
+.token-page .token-panel .token-panel, #measurement-context .flow-live-mini .flow-live-mini { border: 0; padding: .4rem; }
+.token-details-area > .token-assignment-details { margin: 0; padding: 0; border: 0; }
+.token-details-area > details > summary { display: list-item; }
+.flow-details-table th, .flow-details-table td, .token-issue-table th, .token-issue-table td { padding: .4rem .65rem; }
