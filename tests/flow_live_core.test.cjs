@@ -222,6 +222,28 @@ test("daily traceability uses measured totals, valid published rates and reconci
   ]);
 });
 
+test("effects evidence compares equal observed-day cohorts with pooled work and excludes the ongoing UTC day", () => {
+  const observation = (date, work, residual_work) => ({ date, work, residual_work,
+    issue_work: work - residual_work, category_work: 0 });
+  const data = { generated_at: "2026-12-21T23:00:00+09:00", daily: [
+    observation("2026-12-17", 100, 40), observation("2026-12-10", 100, 100),
+    observation("2026-12-18", 100, 20), observation("2026-12-12", 300, 150),
+    { date: "2026-12-20", work: 100 }, observation("2026-12-15", 500, 0),
+    observation("2026-12-21", 100, 100)
+  ] };
+  assert.deepEqual(core.tokenEvidence(data), {
+    count: 2,
+    before: { from: "2026-12-10", to: "2026-12-12", rate: .375, residual: 125 },
+    after: { from: "2026-12-17", to: "2026-12-18", rate: .7, residual: 30 }
+  });
+  assert.equal(core.tokenEvidence({ ...data, daily: [data.daily[0], data.daily.at(-1)] }), null);
+  const longSeries = Array.from({ length: 19 }, (_, index) => observation(core.day("2026-12-01", index), 100, 20));
+  const { count, before, after } = core.tokenEvidence({ ...data, daily: longSeries });
+  assert.equal(count, 7);
+  assert.equal(before.to, "2026-12-07");
+  assert.equal(after.from, "2026-12-13");
+});
+
 test("legacy routing is visible only as retained evidence and rejects old contracts", () => {
   const hash = core.definitions.routing.split("-")[1];
   const old = { schema: "flow-live-v1", stream: "routing", status: "ok", data: { runs: {

@@ -80,6 +80,39 @@
         tokenDay(row) && (row.estimated_work == null || valid(row.estimated_work))) })), commits,
       categories, repositories, repository_unassigned: repositoryUnassigned, unattributed };
   }
+  function tokenSplit(row) {
+    const amounts = [row.issue_work, row.category_work, row.residual_work];
+    return amounts.every(valid) &&
+      Math.abs(amounts.reduce((sum, work) => sum + work, 0) - row.work) <= Number.EPSILON * row.work * 2 ? row : null;
+  }
+  function tokenDayQuality(row, split) {
+    const reportedRate = valid(row.attribution_rate) && row.attribution_rate <= 1 ? row.attribution_rate : null;
+    const derivedRate = split && row.work > 0 ? Math.min(1, (split.issue_work + split.category_work) / row.work) : null;
+    return {
+      residualWork: valid(row.residual_work) && row.residual_work <= row.work &&
+        (split || ![row.issue_work, row.category_work].every(valid)) ? row.residual_work : null,
+      attributionRate: row.work > 0 ? reportedRate ?? derivedRate : null
+    };
+  }
+  function tokenEvidence(data) {
+    const measured = new Map(data.daily.map(row => [row.date, row]));
+    const dates = [...measured.keys()].sort();
+    if (!dates.length) return null;
+    const first = day(dates.at(-1), -179), today = day(new Date(data.generated_at).toISOString());
+    const observations = dates.filter(date => date >= first && date < today).map(date => {
+      const row = measured.get(date);
+      return { date, work: row.work, ...tokenDayQuality(row, tokenSplit(row)) };
+    }).filter(row => valid(row.attributionRate) && valid(row.residualWork));
+    // Compare equal numbers of observed days and leave the ongoing UTC day out.
+    const count = Math.min(7, Math.floor(observations.length / 2));
+    if (!count) return null;
+    const summarize = days => ({
+      from: days[0].date, to: days.at(-1).date,
+      rate: days.reduce((sum, row) => sum + row.attributionRate * row.work, 0) / days.reduce((sum, row) => sum + row.work, 0),
+      residual: days.reduce((sum, row) => sum + row.residualWork, 0) / count
+    });
+    return { count, before: summarize(observations.slice(0, count)), after: summarize(observations.slice(-count)) };
+  }
   function tokenChart(data) {
     const measured = new Map(data.daily.map(row => [row.date, row]));
     const dates = [...measured.keys()].sort(), last = dates.at(-1);
@@ -88,13 +121,7 @@
     const cutoff = day(last, -179);
     const start = dates[0] < cutoff ? cutoff : dates[0];
     const splits = new Map();
-    for (const [date, row] of measured) {
-      const amounts = [row.issue_work, row.category_work, row.residual_work];
-      if (date >= start && amounts.every(valid) &&
-          Math.abs(amounts.reduce((sum, work) => sum + work, 0) - row.work) <= Number.EPSILON * row.work * 2) {
-        splits.set(date, row);
-      }
-    }
+    for (const [date, row] of measured) if (date >= start && tokenSplit(row)) splits.set(date, row);
     const byIssue = new Map();
     for (const issue of data.issues) {
       const byDate = new Map();
@@ -121,12 +148,7 @@
         continue;
       }
       const split = splits.get(date);
-      const reportedRate = valid(row.attribution_rate) && row.attribution_rate <= 1 ? row.attribution_rate : null;
-      const derivedRate = split && row.work > 0 ? Math.min(1, (split.issue_work + split.category_work) / row.work) : null;
-      const sample = { date, work: row.work,
-        residualWork: valid(row.residual_work) && row.residual_work <= row.work &&
-          (split || ![row.issue_work, row.category_work].every(valid)) ? row.residual_work : null,
-        attributionRate: row.work > 0 ? reportedRate ?? derivedRate : null,
+      const sample = { date, work: row.work, ...tokenDayQuality(row, split),
         review: categoryDaily.review.get(date) ?? null, ci: categoryDaily.ci.get(date) ?? null };
       if (!split) {
         days.push({ ...sample, parts: [{ key: "unknown", work: row.work }] });
@@ -584,5 +606,5 @@
       improved: sufficient && a !== b ? (low ? b < a : b > a) : null,
       achieved: sufficient && goal !== null ? (low ? b <= goal : b >= goal) : null };
   }
-  return { issueComparison, issueRange, issueValueScale, issueTimeScale, issueFlags, issueSeries, restoreEvidence, finalFailureBucket, failureBreakdown, definitions, filename, legacyEnvelope, routingDays, versionReason, outcomeCounts, artifactBytes, failureGroups, routeCategory, day, valid, median, p90, envelope, tokenData, tokenChart, tokenAssignedWork, tokenRepository, tokenIssueRows, tokenCommits, join, windowValue, series, ciTarget, effortMix, interventionGroups };
+  return { issueComparison, issueRange, issueValueScale, issueTimeScale, issueFlags, issueSeries, restoreEvidence, finalFailureBucket, failureBreakdown, definitions, filename, legacyEnvelope, routingDays, versionReason, outcomeCounts, artifactBytes, failureGroups, routeCategory, day, valid, median, p90, envelope, tokenData, tokenChart, tokenEvidence, tokenAssignedWork, tokenRepository, tokenIssueRows, tokenCommits, join, windowValue, series, ciTarget, effortMix, interventionGroups };
 });

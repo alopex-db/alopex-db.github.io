@@ -2,6 +2,7 @@
 (function () {
   "use strict";
   const labels = {
+    "Token management": "トークン管理",
     "Development flow": "開発フロー",
     "Documentation home": "ドキュメントホーム",
     "Development flow navigation": "開発フローのナビゲーション",
