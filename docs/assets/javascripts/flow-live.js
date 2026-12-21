@@ -1146,7 +1146,9 @@
         if (row.tiers) item.append(el("small", tiers, "token-assignment-tier"));
         list.append(item);
       });
-      section.append(list); return section;
+      section.append(list);
+      if (rows.some(row => !row.tiers)) section.append(el("small", tr("Assignment tier unavailable for some entries", "一部の割り付けの確度は未取得"), "token-assignment-tier"));
+      return section;
     };
     group.append(assignment(tr("Issue assignments", "Issue への割り付け"), worker?.issues, row => {
       const label = "#" + row.number;
