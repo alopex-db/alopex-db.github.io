@@ -2390,10 +2390,7 @@
         item.classList.add("flow-route-" + key);
         legend.append(item);
       }
-      if (thin && !days.some(d => d.missing)) {
-        chart.append(legend);
-        return;
-      }
+      if (thin && !days.some(d => d.missing)) return;
       legend.append(el("span", "0–" + peak, "flow-route-scale"));
       const strip = el("div", undefined, "flow-route-strip");
       if (thin) strip.classList.add("flow-route-thin");
@@ -2408,7 +2405,8 @@
         }
         strip.append(column);
       }
-      chart.append(legend, strip);
+      if (thin || series.includes("unknown")) chart.append(legend);
+      chart.append(strip);
     }
     const processTotal = days.reduce((sum, d) => sum + d.n, 0);
     const missingTotal = days.reduce((sum, d) => sum + d.missing, 0);
@@ -2418,6 +2416,7 @@
       const node = value !== "—" && params ? detail("routing", { ...range, ...params }, spoken) : el("div");
       node.classList.add("flow-route-judgment", "flow-route-" + key);
       const parts = [el("span", value, "flow-route-judgment-value"), el("span", label, "flow-route-judgment-label")];
+      parts.push(el("small", tr("Comparison unavailable · judgment pending", "比較根拠なし・判定保留")));
       if (extra) parts.push(el("span", extra, "flow-route-judgment-jobs"));
       node.replaceChildren(...parts);
       if (node.tagName === "A") node.setAttribute("aria-label", spoken);

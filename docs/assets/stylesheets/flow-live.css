@@ -521,3 +521,8 @@
   .token-page .flow-review-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .token-page .flow-review-metric strong { font-size: clamp(.85rem, 3.4vw, 1.25rem); }
 }
+
+.flow-slice-overlay-item, .flow-slice-overlay-item > *, .flow-route-judgment > small { display: block; }
+.flow-live-routing .flow-route-judgment small { font-size: .75rem; }
+.flow-live-spark svg text, .flow-live-mini svg text { font-size: 10px; }
+.flow-review-metric strong { font-variant-numeric: tabular-nums; }
