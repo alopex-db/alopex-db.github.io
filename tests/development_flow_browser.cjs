@@ -491,8 +491,8 @@ async function verify(browser, origin, viewport) {
     assert.deepEqual(await trendValues.allInnerTexts(), ["250", "50%", "● Review · 0\n■ CI · 0"]);
     await trendDate.selectOption(day(-3));
     assert.deepEqual(await trendValues.allInnerTexts(), ["Unavailable", "Unavailable", "● Review · Unavailable\n■ CI · Unavailable"]);
-    const ratePath = await trends.locator(".token-trend-attributionRate path").getAttribute("d");
-    assert.match(ratePath, /^M[^L]+ M[^L]+$/, "missing dates break the assignment rate line");
+    assert.equal(await trends.locator(".token-trend-attributionRate path").count(), 0, "daily observations must not be connected");
+    assert.ok(await trends.locator(".token-trend-attributionRate circle").count() > 0, "daily observations remain visible");
     await trendDate.selectOption(day(-2));
     assert.match(await readout.innerText(), /Measured total 1,000 work tokens[\s\S]*#42 · 800[\s\S]*Non-issue assignments · 100[\s\S]*Unattributed residual · 100/);
     assert.equal(await tokenPlot.locator(".token-chart-gap").count(), 1);
