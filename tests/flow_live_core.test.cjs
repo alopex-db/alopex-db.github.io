@@ -244,6 +244,40 @@ test("effects evidence compares equal observed-day cohorts with pooled work and 
   assert.equal(after.from, "2026-12-13");
 });
 
+test("optional worker measurements expose only approved identities and public aggregate fields", () => {
+  const snapshot = { schema: "flow-live-v2", stream: "tokens", definition: "1", status: "complete", data: {
+    scope: "alopex-db", generated_at: "2026-12-21T03:00:00Z",
+    coverage: { turns: 4, measured_turns: 4, total_work: 100, attributed_work: 90, unattributed_work: 10 },
+    providers: [{ provider: "Codex", work: 0, machine: "private-host", thread: "private-thread",
+      issues: [{ number: 19, work: 20, thread: "private-thread" }, { number: 0, work: 50 }],
+      categories: [{ key: "design", work: 30 }, { key: "private-thread", work: 50 }],
+      limit_windows: [{ kind: "weekly", unit: "credits", used: 30, limit: -2, machine: "private-host" }],
+      sessions: { context_used: 0, context_capacity: 100, handovers: 0, dead: -1, machine: "private-host" } },
+    { provider: "Muse", sessions: null }, { provider: "private-host", work: 700 }]
+  } };
+  const { providers } = core.tokenData(snapshot);
+  assert.deepEqual(Object.keys(providers), ["codex", "muse"]);
+  assert.deepEqual(providers.codex, { work: 0, issues: [{ number: 19, work: 20 }], categories: [{ key: "design", work: 30 }],
+    windows: [{ kind: "weekly", unit: "credits", used: 30, limit: null, shared: false,
+      startedAt: null, resetsAt: null, observedAt: null }],
+    sessions: { contextUsed: 0, contextCapacity: 100, handovers: 0, dead: null } });
+  assert.deepEqual(providers.muse, { work: null, issues: null, categories: null, windows: [], sessions: null });
+  assert.deepEqual(core.tokenData({ ...snapshot, data: { ...snapshot.data, providers: undefined } }).providers, {});
+});
+
+test("usage-window pacing can flag exhaustion before reset and preserves unknown measurements", () => {
+  const now = Date.parse("2026-12-21T02:00:00Z");
+  const window = { unit: "messages", used: 60, limit: 100, startedAt: "2026-12-21T00:00:00Z",
+    observedAt: "2026-12-21T02:00:00Z", resetsAt: "2026-12-21T05:00:00Z" };
+  assert.deepEqual(core.tokenWindowPace(window, now), { perHour: 30, reached: false, exhaustAt: Date.parse("2026-12-21T03:20:00Z") });
+  assert.deepEqual(core.tokenWindowPace({ ...window, used: 100 }, now), { perHour: 50, reached: true, exhaustAt: null });
+  assert.deepEqual(core.tokenWindowPace({ ...window, used: 0 }, now), { perHour: 0, reached: false, exhaustAt: null });
+  assert.deepEqual(core.tokenWindowPace({ ...window, limit: null, resetsAt: null }, now), { perHour: 30, reached: false, exhaustAt: null });
+  assert.deepEqual(core.tokenWindowPace({ ...window, observedAt: null }, now), { perHour: null, reached: false, exhaustAt: null });
+  assert.deepEqual(core.tokenWindowPace({ ...window, unit: null }, now), { perHour: null, reached: false, exhaustAt: null });
+  assert.deepEqual(core.tokenWindowPace(window, Date.parse(window.resetsAt)), { perHour: 30, reached: false, exhaustAt: null });
+});
+
 test("legacy routing is visible only as retained evidence and rejects old contracts", () => {
   const hash = core.definitions.routing.split("-")[1];
   const old = { schema: "flow-live-v1", stream: "routing", status: "ok", data: { runs: {
