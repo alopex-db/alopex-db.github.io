@@ -2233,6 +2233,7 @@
     if (target.cost_n || values.some(v => Number.isFinite(v.cost))) {
       const costCard = el("article", undefined, "flow-live-mini");
       const caption = el("small", "n=" + target.cost_n, "flow-quality-caption");
+      costCard.append(el("small", tr("Comparison unavailable · judgment pending", "比較根拠なし・判定保留")));
       costCard.append(el("h3", tr("Median job time / run", "実行あたりのジョブ時間の中央値")),
         el("strong", fmt(target.cost, "min"), "flow-quality-figure"), caption);
       const line = jobLine();
