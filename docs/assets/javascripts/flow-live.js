@@ -394,7 +394,7 @@
     bar.setAttribute("role", "region");
     bar.setAttribute("aria-label", label);
     bar.append(el("strong", label));
-    const stamps = sources.map(k => streams[k]?.last_complete_success_at || streams[k]?.last_success_at)
+    const stamps = sources.map(k => streams[k]?.last_complete_success_at || streams[k]?.last_success_at || streams[k]?.data?.generated_at)
       .filter(t => t && Number.isFinite(Date.parse(t))).sort();
     bar.append(el("small", tr("Source updated ", "取得更新 ") +
       (stamps.length ? stamps[0].slice(0, 16).replace("T", " ") + " UTC" : tr("Unavailable", "未取得"))));

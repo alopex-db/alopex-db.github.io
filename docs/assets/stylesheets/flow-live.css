@@ -508,3 +508,8 @@
 #ci-quality > .flow-review-toolbar { grid-column: 1 / -1; margin-block: 0; }
 #ci-quality .flow-quality-figure { white-space: nowrap; }
 #ci-quality .flow-live-mini { min-width: 0; }
+
+.flow-review-metric > strong, .flow-live-spark > strong { display: block; white-space: nowrap; }
+.flow-review-metric > small, .flow-review-metric > span, .flow-live-spark > small { display: block; margin-block: .25rem; }
+.flow-live-spark svg text { font-size: 10px; }
+.flow-review-toolbar { min-width: 0; }
