@@ -396,8 +396,10 @@
     bar.append(el("strong", label));
     const stamps = sources.map(k => streams[k]?.last_complete_success_at || streams[k]?.last_success_at || streams[k]?.data?.generated_at)
       .filter(t => t && Number.isFinite(Date.parse(t))).sort();
-    bar.append(el("small", tr("Source updated ", "取得更新 ") +
-      (stamps.length ? stamps[0].slice(0, 16).replace("T", " ") + " UTC" : tr("Unavailable", "未取得"))));
+    const attempts = sources.map(k => streams[k]?.attempted_at).filter(t => t && Number.isFinite(Date.parse(t))).sort();
+    const stamp = stamps[0] || attempts.at(-1);
+    bar.append(el("small", (stamps.length ? tr("Source updated ", "取得更新 ") : tr("Last attempt ", "最終取得試行 ")) +
+      (stamp ? stamp.slice(0, 16).replace("T", " ") + " UTC" : tr("No timestamp published", "時刻の公開なし"))));
     return bar;
   }
   function reviewMetric(label, value, previous = null, verdict = null, unit = "") {
@@ -2405,7 +2407,7 @@
         }
         strip.append(column);
       }
-      if (thin || series.includes("unknown")) chart.append(legend);
+      if (thin) chart.append(legend);
       chart.append(strip);
     }
     const processTotal = days.reduce((sum, d) => sum + d.n, 0);

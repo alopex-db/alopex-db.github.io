@@ -265,8 +265,8 @@
         const item = el("span", undefined, "flow-slice-overlay-item");
         item.style.setProperty("--slice-color", slicePalette[index % slicePalette.length]);
         item.append(el("span", words[name] ? t(name) : name),
-          el("strong", latest ? fmt(latest.value, unit) + " · n=" + latest.n +
-            (latest.upper !== null ? " · " + t("p90") + " " + fmt(latest.upper, unit) : "") : "—"));
+          el("strong", latest ? fmt(latest.value, unit) + " · n=" + latest.n : "—"));
+        if (latest?.upper != null) item.append(el("small", t("p90") + " " + fmt(latest.upper, unit)));
         const indexLatest = series.findLastIndex(r => r.value !== null);
         const prior = series[indexLatest - (data.period === "daily" ? 1 : 7)]?.value ?? null;
         const change = latest && prior > 0 ? 100 * (prior - latest.value) / prior : null;
