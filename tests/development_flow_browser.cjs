@@ -446,14 +446,14 @@ async function verify(browser, origin, viewport) {
     assert.match(page.url(), /view=tokens$/);
     assert.equal(await tokenNav.getAttribute("aria-current"), "page");
     assert.equal(await live.getByRole("heading", { name: "Agent work and token management" }).count(), 1);
-    const intro = live.locator(".token-page > .token-operator-intro");
+    const intro = live.locator(".token-page .token-area-summary > .token-operator-intro");
     assert.match(await intro.innerText(), /I develop AlopexDB on my own[\s\S]*I direct the agents[\s\S]*Published limit changes · 3[\s\S]*Campaign recoveries become known when observed[\s\S]*Published reassignments · 1/);
     assert.deepEqual(await intro.getByRole("link").evaluateAll(links => links.map(link => [link.hash, !!document.querySelector(link.hash)])),
       [["#token-worker-limits", true], ["#token-work-continuity", true]]);
     assert.equal(await live.locator(".effect-card, #token-evidence").count(), 0);
-    assert.equal(await live.locator(".token-page .flow-review-toolbar select").count(), 2);
+    assert.equal(await live.locator(".token-page select[data-live-focus^='token-display-']").count(), 2);
     const loop = live.getByRole("navigation", { name: "Token management loop" });
-    const steps = tokenPanel.locator(".token-step > h2");
+    const steps = tokenPanel.locator(".token-step > .flow-area-header > h2");
     assert.deepEqual(await steps.allInnerTexts(), ["Measured token use", "Work assigned to issues and categories",
       "Agent work, limits, and sessions", "Skill updates and process changes", "Work landed per token"]);
     assert.deepEqual(await loop.getByRole("link").evaluateAll(links => links.map(link => link.hash)),

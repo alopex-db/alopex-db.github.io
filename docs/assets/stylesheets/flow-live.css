@@ -550,3 +550,8 @@
 .token-page .token-step > label { display: inline-flex; gap: .5rem; margin-block: .4rem; }
 
 .token-details-area > .token-assignment-details { border: 0; padding: 0; background: transparent; }
+
+@media (max-width: 600px) {
+  #routing-impact .flow-route-day-summary { font-size: .68rem; column-gap: .35rem; }
+}
+@media (max-width: 600px) { #routing-impact .flow-route-day-summary { line-height: 1.25; row-gap: 0; } }
