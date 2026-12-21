@@ -533,3 +533,13 @@
 .flow-area-freshness { font-size: .75rem; opacity: .8; margin: 0; }
 .flow-dashboard-area .flow-review-toolbar { border: 0; padding: .3rem 0; margin: .2rem 0; }
 #ci-quality > .flow-area-header { grid-column: 1 / -1; }
+
+/* The overview's legacy section reset must not override its area frame. */
+.flow-live-section#process-outcomes.flow-dashboard-area {
+  border: 1px solid var(--flow-border, #52667a);
+  border-radius: .75rem;
+  padding: clamp(.7rem, 1.5vw, 1.3rem);
+  margin-block: 1.25rem;
+}
+#process-outcomes > .flow-area-header { display: flex; justify-content: space-between; align-items: baseline; }
+#process-outcomes > .flow-area-header .flow-area-freshness { font-size: .75rem; opacity: .8; }
