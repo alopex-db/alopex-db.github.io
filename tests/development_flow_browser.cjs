@@ -105,7 +105,8 @@ async function verify(browser, origin, viewport) {
         { kind: "handover", at: day(-3) + "T08:00:00Z", from_provider: "codex", to_provider: "gemini", category: "review" },
         { kind: "reserve", at: day(-3) + "T07:00:00Z", from_provider: "grok", category: "design" }
       ],
-      efficiency_events: [{ date: day(-2), kind: "skill", provider: "codex", pr: 56, title: "private-thread",
+      efficiency_events: [{ date: day(0), kind: "skill", skills_changed: 4 },
+        { date: day(-2), kind: "skill", provider: "codex", pr: 56, title: "private-thread",
         applied_date: day(-3), changed_by_provider: "claude", skills_changed: 2, commits: 3, skill_names: ["verification", "../secret"], expected_effects: ["work_per_token"] },
         { date: day(-2), kind: "skill", provider: "grok", pr: 57 },
         { date: day(-4), kind: "skill", skills_changed: 0, commits: 3 }],
@@ -445,6 +446,10 @@ async function verify(browser, origin, viewport) {
     assert.match(page.url(), /view=tokens$/);
     assert.equal(await tokenNav.getAttribute("aria-current"), "page");
     assert.equal(await live.getByRole("heading", { name: "Agent work and token management" }).count(), 1);
+    const intro = live.locator(".token-page > h1 + .token-operator-intro");
+    assert.match(await intro.innerText(), /I develop AlopexDB on my own[\s\S]*I direct the agents[\s\S]*Published limit changes · 3[\s\S]*Campaign recoveries become known when observed[\s\S]*Published reassignments · 1/);
+    assert.deepEqual(await intro.getByRole("link").evaluateAll(links => links.map(link => [link.hash, !!document.querySelector(link.hash)])),
+      [["#token-worker-limits", true], ["#token-work-continuity", true]]);
     assert.equal(await live.locator(".effect-card, #token-evidence").count(), 0);
     const loop = live.getByRole("navigation", { name: "Token management loop" });
     const steps = tokenPanel.locator(".token-step > h2");
@@ -479,16 +484,28 @@ async function verify(browser, origin, viewport) {
     const interventions = tokenPanel.locator("#token-intervene"), interventionDate = interventions.getByLabel("Intervention date (UTC)");
     await loop.getByRole("link", { name: "Changes" }).click();
     assert.match(page.url(), /#token-intervene$/);
+    const efficiency = tokenPanel.locator("#token-efficiency"), outputScope = efficiency.getByLabel("Work output scope");
+    const output = efficiency.locator(".token-output"), outputDate = output.getByLabel("Output observation date");
+    const changeComparison = efficiency.locator(".token-intervention-comparison");
+    await changeComparison.getByText(/Landed issues · 2,000 → 3,000/).waitFor();
+    assert.equal(await interventionDate.inputValue(), day(-3), "initial selection skips more recent changes without paired observations");
+    assert.match(await changeComparison.innerText(), /Landed commits · 2,000 → 4,000/);
+    const outputPlot = output.getByRole("img", { name: "Landed issues" });
+    const sameDay = [outputPlot.locator(".token-skill-marker").filter({ hasText: day(-2) }),
+      outputPlot.locator(".token-process-marker").filter({ hasText: day(-2) })];
+    const shapes = await Promise.all(sameDay.map(marker => marker.locator("path").getAttribute("d")));
+    assert.match(shapes[0], /l 4 4 -4 4 -4 -4 Z$/);
+    assert.match(shapes[1], /h 8 v 8 h -8 Z$/);
+    assert.match(await output.locator(".token-marker-legend").innerText(), /◆ Skill update[\s\S]*■ Process improvement[\s\S]*▲ Observed limit change/);
+    await interventionDate.selectOption(day(0));
+    assert.match(await changeComparison.innerText(), /Paired daily landing counts and work tokens unavailable/);
     await interventionDate.selectOption(day(-2));
     assert.match(await interventions.locator(".token-intervention-list").innerText(),
       /Skill update · Codex · PR #56 · verification[\s\S]*Changed skills · 2 · Commits · 3[\s\S]*Expected effect · Work per token[\s\S]*Skill update · Grok · PR #57[\s\S]*Process improvement · PR #902/);
     assert.match(await interventions.locator(".token-intervention-list").innerText(), /Changed by · Claude[\s\S]*Applied to · Codex/);
     assert.equal(await interventions.getByRole("link", { name: /PR #56/ }).getAttribute("href"), "https://github.com/alopex-db/alopex/pull/56");
     assert.doesNotMatch(await interventions.innerText(), /private-thread|\.\.\/secret/);
-    const efficiency = tokenPanel.locator("#token-efficiency"), outputScope = efficiency.getByLabel("Work output scope");
-    const output = efficiency.locator(".token-output"), outputDate = output.getByLabel("Output observation date");
     assert.deepEqual(await output.locator(".token-trend-readout").allInnerTexts(), ["3,000", "4,000"]);
-    const changeComparison = efficiency.locator(".token-intervention-comparison");
     assert.match(await changeComparison.innerText(), /Paired daily landing counts and work tokens unavailable/);
     await interventionDate.selectOption(day(-3));
     assert.match(await changeComparison.innerText(), /Landed issues · 2,000 → 3,000 · 1 observed day[\s\S]*Landed commits · 2,000 → 4,000/);
@@ -505,7 +522,7 @@ async function verify(browser, origin, viewport) {
     assert.doesNotMatch(await changeComparison.locator(".token-limit-events").innerText(), /Claude|Reported reset moved/);
     assert.match(await output.locator(".token-output-day").innerText(), /800 work tokens[\s\S]*Process improvement · PR #902/);
     assert.equal(await output.getByRole("link", { name: /PR #57/ }).count(), 0);
-    assert.ok(await output.locator("svg .token-output-marker").count() > 0);
+    assert.ok(await output.locator("svg .token-skill-marker").count() > 0);
     assert.match(await output.locator("svg .token-limit-marker title").first().textContent(), /Codex · Capacity recovery observed · Usage dropped · Additional grant/);
     const landed = output.locator(".token-landed-items");
     await landed.locator("summary").click();
@@ -531,6 +548,10 @@ async function verify(browser, origin, viewport) {
     assert.equal(await outputDate.inputValue(), day(-4));
     await outputScope.selectOption("organization");
     assert.match(await workerDetail.innerText(), /Context occupancy · 12,000 \/ 32,000 tokens[\s\S]*Handovers · 2[\s\S]*Dead sessions · 1[\s\S]*Active in last 24 hours · 0[\s\S]*Stopped · 2/);
+    const sessionGroups = workerDetail.locator(".token-session-populations > div");
+    assert.match(await sessionGroups.nth(0).innerText(), /Threads in the work aggregation[\s\S]*alopex-db work aggregation[\s\S]*Threads · 8[\s\S]*Active in last 7 days · 4/);
+    assert.match(await sessionGroups.nth(1).innerText(), /Sessions in the state observation[\s\S]*separate population[\s\S]*Ready · 3[\s\S]*Stopped · 2[\s\S]*Archived · 1[\s\S]*State observed at · /);
+    assert.ok((await sessionGroups.nth(1).innerText()).includes(hour(0).slice(0, 16).replace("T", " ") + " UTC"));
     await workers.getByRole("button", { name: /Claude/ }).click();
     assert.equal(await workers.getByRole("button", { name: /Claude/ }).getAttribute("aria-pressed"), "true");
     assert.match(await workerDetail.innerText(), /Claude · Coordination[\s\S]*Limit windows and usage are unavailable[\s\S]*#43 · 250 work tokens[\s\S]*No assignments recorded[\s\S]*instruction records are unavailable[\s\S]*Handovers · 0[\s\S]*Dead sessions · Unavailable/);
