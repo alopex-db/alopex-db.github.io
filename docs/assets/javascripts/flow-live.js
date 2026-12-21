@@ -729,7 +729,7 @@
         point.append(svg("title", {}, `${day.date} · ${label} · ${amount(day[key])}`));
         group.append(point);
       });
-      group.prepend(svg("path", { d: segments.join(" "), class: "token-trend-line" }));
+
       graph.append(group);
     });
     const labels = days.length === 1 ? [0] : [0, days.length - 1];
@@ -1593,14 +1593,6 @@
       "," + y(r[field]));
     [min, max].forEach(v => s.append(svg("path", { d: "M69 " + y(v) + " H329", class: "flow-grid-line" }),
       svg("text", { x: 65, y: y(v) + 3, "text-anchor": "end" }, fmt(v, unit))));
-    let segment = [], index = 0;
-    for (const row of [...timeline, null]) {
-      if (row && core.valid(row[field])) segment.push(points[index++]);
-      else {
-        if (segment.length > 1) s.append(svg("polyline", { points: segment.join(" "), class: "flow-outcome-line" }));
-        segment = [];
-      }
-    }
     points.forEach((p, i) => {
       const [x, y] = p.split(","); const dot = svg("circle", { cx: x, cy: y, r: 2, class: "flow-outcome-point" });
       dot.append(svg("title", {}, dateLabel(rows[i].at) + " · " + fmt(rows[i][field], unit))); s.append(dot);
@@ -1679,6 +1671,7 @@
       toggle.textContent = showing ? tr("Rates", "割合") : tr("Counts", "件数");
     });
     toggle.dataset.liveFocus = "failure-unit";
+    toggle.setAttribute("aria-label", tr("Display unit: counts or rates", "表示単位：件数・割合"));
     grid.append(toggle, ...weeks.map(w => el("span", dates(w))));
     if (comparable) {
       grid.classList.add("with-change"); grid.append(el("span", tr("Δ pp", "差 pt")));
@@ -1696,13 +1689,13 @@
         cell.replaceChildren(el("span", label));
         if (fraction) cell.append(el("small", fraction));
         cell.setAttribute("aria-label", [name, dates(w), label, fraction].join(" · "));
-        const scale = key === "total" ? 100 : jobMax;
+        const scale = 100;
         const bar = el("i"); bar.style.width = (pct == null ? 0 : 100 * pct / scale) + "%";
         cell.append(bar); grid.append(cell);
       }
       if (comparable) {
         const change = delta(key);
-        const mark = el("span", signed(change, ""), "flow-failure-delta");
+        const mark = el("span", signed(change, "") + " · " + (change > 0 ? tr("Worse", "悪化") : change < 0 ? tr("Better", "改善") : tr("Unchanged", "変化なし")), "flow-failure-delta");
         mark.classList.add(change > 0 ? "up" : "down");
         mark.style.setProperty("--size", (50 * Math.abs(change) / spread) + "%");
         grid.append(mark);
@@ -1750,7 +1743,8 @@
       });
       bar.setAttribute("aria-label", parts.join(", "));
       scale.append(bar);
-      row.append(scale, keyEl);
+      row.append(scale);
+      if (!mix.querySelector(".flow-failure-mix-key")) row.append(keyEl);
       mix.append(row);
     });
     if (mix.childElementCount) sec.append(mix);

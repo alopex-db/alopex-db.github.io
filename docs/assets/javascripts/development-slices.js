@@ -5,6 +5,9 @@
   const words = {
     merge: ["PR merge time", "PR マージ時間"], effort: ["CI job-hours / run", "CI ジョブ時間 / 実行"],
     wait: ["Build job start delay · estimate", "Build ジョブ開始遅延（推計）"], failure: ["CI failure rate", "CI 失敗率"],
+    pending: ["Pending", "判定保留"], better: ["Improved", "改善"], worse: ["Worse", "悪化"],
+    unchanged: ["Unchanged", "変化なし"], previous: ["Previous period", "前期間"],
+    noComparison: ["No comparison evidence", "比較根拠なし"],
     notApplicable: ["Not applicable", "対象外"], product: ["Product", "製品"], process: ["Process", "工程"],
     all: ["Overall", "全体"], unknown: ["Unknown", "不明"], conflict: ["Conflicting versions", "版競合"],
     none: ["Unlabelled issue", "無ラベル"], unlinked: ["No linked issue", "関連 Issue 未特定"],
@@ -93,17 +96,6 @@
     [0, Math.floor(rows.length / 2), rows.length - 1].forEach(i => {
       if (rows[i]) s.append(svg("text", { x: x(i), y: 144, "text-anchor": i === 0 ? "start" : i === rows.length - 1 ? "end" : "middle" }, rows[i].date.slice(5)));
     });
-    let band = [];
-    function flushBand() {
-      if (band.length > 1) {
-        const upper = band.map(i => x(i) + "," + y(rows[i].upper));
-        const lower = band.slice().reverse().map(i => x(i) + "," + y(rows[i].value));
-        s.append(svg("polygon", { points: upper.concat(lower).join(" "), class: "slice-band" }));
-      }
-      band = [];
-    }
-    rows.forEach((r, i) => { if (r.value === null || r.upper === null) flushBand(); else band.push(i); });
-    flushBand();
     ["upper", "value"].forEach(field => {
       let points = [];
       function flush() {
@@ -211,8 +203,16 @@
       const card = el("article", undefined, "flow-slice-facet");
       card.append(el("h3", name + " · " + unit + " / " + periodLabel()));
       const latest = rows[rows.length - 1];
-      if (latest.value !== null) card.append(el("p", fmt(latest.value, unit) + " · n=" + latest.n +
-        (latest.upper !== null ? " · " + t("p90") + " " + fmt(latest.upper, unit) : ""), "flow-slice-value"));
+      const windowSize = data.period === "daily" ? 1 : 7;
+      const previous = rows.at(-1 - windowSize);
+      const value = latest.value, baseline = previous?.value ?? null;
+      card.append(el("strong", fmt(value, unit), "flow-slice-value"));
+      const comparable = value !== null && baseline !== null && baseline > 0;
+      const delta = comparable ? 100 * (baseline - value) / baseline : null;
+      const verdict = delta === null ? t("pending") : delta > 0 ? t("better") : delta < 0 ? t("worse") : t("unchanged");
+      card.append(el("p", verdict + " · " + (delta === null ? t("noComparison") : Math.abs(delta).toFixed(1) + "%"),
+        "flow-slice-verdict"), el("small", t("previous") + " " + fmt(baseline, unit) + " · n=" + (latest.n ?? "—")));
+      if (latest.upper !== null) card.append(el("small", t("p90") + " " + fmt(latest.upper, unit)));
       if (rows.some(r => r.value !== null)) {
         card.append(plot(rows, unit, max, name + " · " + periodLabel()));
         if (rows.some(r => r.upper !== null)) {
