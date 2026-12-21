@@ -316,7 +316,7 @@ async function verify(browser, origin, viewport) {
     assert.equal(await failurePanel.locator(".flow-failure-delta.up").last().innerText(), "+16.7 · Worse");
     const cells = failurePanel.locator(".flow-failure-grid");
     assert.doesNotMatch(await cells.innerText(), /1\/6/);
-    const units = cells.getByRole("button");
+    const units = failurePanel.locator(".flow-failure-unit").getByRole("button");
     if (viewport.width < 700) await units.tap(); else await units.press("Enter");
     assert.match(await cells.innerText(), /1\/6/);
     await units.click();
