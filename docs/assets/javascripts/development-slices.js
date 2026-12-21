@@ -96,7 +96,7 @@
     [0, Math.floor(rows.length / 2), rows.length - 1].forEach(i => {
       if (rows[i]) s.append(svg("text", { x: x(i), y: 144, "text-anchor": i === 0 ? "start" : i === rows.length - 1 ? "end" : "middle" }, rows[i].date.slice(5)));
     });
-    ["upper", "value"].forEach(field => {
+    ["value"].forEach(field => {
       let points = [];
       function flush() {
         if (points.length > 1) s.append(svg("polyline", { points: points.join(" "), class: "slice-" + field }));
@@ -215,10 +215,7 @@
       if (latest.upper !== null) card.append(el("small", t("p90") + " " + fmt(latest.upper, unit)));
       if (rows.some(r => r.value !== null)) {
         card.append(plot(rows, unit, max, name + " · " + periodLabel()));
-        if (rows.some(r => r.upper !== null)) {
-          const key = el("div", undefined, "flow-slice-plot-key");
-          key.append(el("span", t("median")), el("span", t("p90"))); card.append(key);
-        }
+
       }
       else card.append(el("span", "—"));
       return card;
@@ -238,7 +235,7 @@
       });
       list.forEach(([name, , series], index) => {
         const color = slicePalette[index % slicePalette.length], shown = words[name] ? t(name) : name;
-        ["upper", "value"].forEach(field => {
+        ["value"].forEach(field => {
           let points = [];
           function flush() {
             if (points.length > 1) s.append(svg("polyline", { points: points.join(" "),
@@ -270,15 +267,17 @@
         item.append(el("span", words[name] ? t(name) : name),
           el("strong", latest ? fmt(latest.value, unit) + " · n=" + latest.n +
             (latest.upper !== null ? " · " + t("p90") + " " + fmt(latest.upper, unit) : "") : "—"));
+        const indexLatest = series.findLastIndex(r => r.value !== null);
+        const prior = series[indexLatest - (data.period === "daily" ? 1 : 7)]?.value ?? null;
+        const change = latest && prior > 0 ? 100 * (prior - latest.value) / prior : null;
+        item.append(el("small", t("previous") + " " + fmt(prior, unit) + " · " +
+          (change === null ? t("noComparison") + " · " + t("pending") : change > 0 ? t("better") : change < 0 ? t("worse") : t("unchanged"))));
         legend.append(item);
       });
       card.append(legend);
-      const maximum = Math.max(1, ...list.flatMap(([, , r]) => r.flatMap(p => [p.value || 0, p.upper || 0])));
+      const maximum = Math.max(1, ...list.flatMap(([, , r]) => r.flatMap(p => [p.value || 0, 0])));
       card.append(overlayPlot(list, unit, maximum, t(kind) + " · " + t(modeWord[mode])));
-      if (list.some(([, , r]) => r.some(p => p.upper !== null))) {
-        const key = el("div", undefined, "flow-slice-plot-key");
-        key.append(el("span", t("median")), el("span", t("p90"))); card.append(key);
-      }
+
       return card;
     }
     function overview() {
@@ -432,7 +431,7 @@
         summaryNode.textContent = t(modeWord[mode]) + " · " + t(kind) + " · " +
           (names.length <= 5 ? names.join(", ") : names.length + " " + t("groups"));
       }
-      const max = Math.max(1, ...seriesList.flatMap(([, , r]) => r.flatMap(p => [p.value || 0, p.upper || 0])));
+      const max = Math.max(1, ...seriesList.flatMap(([, , r]) => r.flatMap(p => [p.value || 0, 0])));
       if (mode !== "condition") target.replaceChildren();
       if (mode === "label") {
         const label = el("label", t("labels") + " "), select = el("select");

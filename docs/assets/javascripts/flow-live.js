@@ -2124,6 +2124,7 @@
     const shareLabel = el("div");
     shareLabel.append(el("strong", shareText, "flow-quality-figure"), el("small", tr("First-attempt successes", "初回成功")));
     share.append(shareLabel, shareTrack);
+    card.append(el("small", tr("Comparison unavailable · judgment pending", "比較根拠なし・判定保留")));
     card.append(bullet(target.median, tr("Median", "中央値"), 25), bullet(target.p90, "P90", 35), share);
     const days = Array.from({ length: 30 }, (_, i) => core.day(today, i - 30));
     const values = days.map(d => core.ciTarget(context.runs, d, !context.sourceFailed.runs && context.complete.runs &&

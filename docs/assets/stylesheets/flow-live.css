@@ -504,3 +504,7 @@
 #recent-ci-failures .flow-failure-delta { font-variant-numeric: tabular-nums; }
 #recent-ci-failures .flow-failure-delta { white-space: nowrap; }
 #next-release-work .flow-review-metric { padding: .6rem .85rem; margin-block: .4rem; }
+
+#ci-quality > .flow-review-toolbar { grid-column: 1 / -1; margin-block: 0; }
+#ci-quality .flow-quality-figure { white-space: nowrap; }
+#ci-quality .flow-live-mini { min-width: 0; }
