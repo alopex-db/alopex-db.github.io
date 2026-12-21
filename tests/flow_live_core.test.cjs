@@ -81,7 +81,7 @@ test("validates envelopes and UTC boundaries", () => {
   assert.equal(core.filename("tokens"), "tokens-1.json");
 });
 
-test("parses token snapshots and keeps the 30-day issue window distinct", () => {
+test("parses token snapshots and rejects unpublished categories", () => {
   const snapshot = { schema: "flow-live-v2", stream: "tokens", definition: "1", status: "complete",
     attempted_at: "2026-12-21T00:00:00Z", last_complete_success_at: "2026-12-21T00:00:00Z", data: {
       scope: "alopex-db", generated_at: "2026-12-21T00:00:00Z",
@@ -106,7 +106,7 @@ test("parses token snapshots and keeps the 30-day issue window distinct", () => 
       categories: [
         { key: "design", work: 250, estimated_work: 50, turns: 2,
           tiers: { confirmed: 100, allocated: 100, estimated: 50 } },
-        { key: "other", work: 999, estimated_work: 0, turns: 1,
+        { key: "shared", work: 999, estimated_work: 0, turns: 1,
           tiers: { confirmed: 999, allocated: 0, estimated: 0 } }
       ],
       repositories: [
@@ -127,8 +127,7 @@ test("parses token snapshots and keeps the 30-day issue window distinct", () => 
     data.unattributed.work, data.coverage.total_work, "allocation fixture reconciles to the measured whole");
   assert.equal(data.repositories.reduce((sum, row) => sum + row.work, 0) + data.repository_unassigned.work,
     data.coverage.total_work, "repository fixture reconciles to the measured whole");
-  assert.deepEqual(core.tokenIssueRows(data, "30d", "2026-12-21").map(row => [row.number, row.display_work]), [[7, 200]]);
-  assert.deepEqual(core.tokenIssueRows(data, "all", "2026-12-21").map(row => row.number), [8, 7]);
+  assert.deepEqual(core.tokenIssueRows(data).map(row => row.number), [8, 7]);
   assert.equal(core.tokenCommits(data, 7)[0].subject, "Recent commit");
   assert.equal(core.tokenCommits(data, 8).length, 0);
   assert.equal(core.tokenData({ ...snapshot, status: "failed" }), null);
@@ -148,6 +147,45 @@ test("parses token snapshots and keeps the 30-day issue window distinct", () => 
   assert.equal(malformedBreakdowns.categories, null);
   assert.equal(malformedBreakdowns.repositories, null);
   assert.equal(core.envelope({ ...snapshot, status: "ok" }, "tokens"), false);
+});
+
+test("daily token bars preserve the measured total and rank issue numbers by daily assigned work", () => {
+  const daily = [
+    { date: "2026-12-04", work: 240, issue_work: 170, category_work: 40, residual_work: 30 },
+    { date: "2026-12-01", work: 100, issue_work: 60, category_work: 20, residual_work: 20 },
+    { date: "2026-12-02", work: 0, issue_work: 0, category_work: 0, residual_work: 0, measured_turns: 1 }
+  ];
+  const issues = [1, 2, 3, 4, 5, 6].map(number => ({
+    number, work: number === 6 ? 1000 : 100, estimated_work: 0,
+    daily: [{ date: "2026-12-01", work: number * 2 },
+      { date: "2026-12-04", work: number * 5, estimated_work: number === 1 ? 50 : 0 }]
+  }));
+  const { days } = core.tokenChart({ daily, issues });
+  assert.deepEqual(days.map(day => day.work), [100, 0, null, 240], "a missing date remains distinct from measured zero");
+  assert.deepEqual(days[3].parts.map(part => [part.number ?? part.key, part.work]), [
+    [1, 55], [6, 30], [5, 25], [4, 20], [3, 15], ["other", 25], ["category", 40], ["residual", 30]
+  ]);
+  days.filter(day => day.work !== null).forEach(day =>
+    assert.equal(day.parts.reduce((sum, part) => sum + part.work, 0), day.work));
+});
+
+test("daily totals survive incomplete splits and unavailable or irreconcilable issue amounts", () => {
+  const daily = [
+    { date: "2026-12-01", work: 100 },
+    { date: "2026-12-02", work: 100, issue_work: 60, category_work: 20, residual_work: 30 },
+    { date: "2026-12-03", work: 100, issue_work: 60, category_work: 20, residual_work: 20 },
+    { date: "2026-12-04", work: 100, issue_work: 60, category_work: 20, residual_work: 20 },
+    { date: "2026-12-05", work: 0, measured_turns: 0 }
+  ];
+  const issues = [{ number: 9, daily: [{ date: "2026-12-04", work: 61 }] }];
+  const { days } = core.tokenChart({ daily, issues });
+  const keys = day => day.parts.map(part => [part.key, part.work]);
+  assert.deepEqual(keys(days[0]), [["unknown", 100]]);
+  assert.deepEqual(keys(days[1]), [["unknown", 100]]);
+  assert.deepEqual(keys(days[2]), [["issues", 60], ["category", 20], ["residual", 20]]);
+  assert.deepEqual(keys(days[3]), keys(days[2]));
+  assert.equal(days[4].work, null);
+  assert.equal(core.tokenChart({ daily: [], issues }), null);
 });
 
 test("legacy routing is visible only as retained evidence and rejects old contracts", () => {

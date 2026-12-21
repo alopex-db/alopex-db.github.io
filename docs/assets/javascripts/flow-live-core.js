@@ -38,7 +38,9 @@
   const tokenCount = value => Array.isArray(value) ? value.length :
     Number.isInteger(value) && value >= 0 ? value : null;
   const tokenDay = row => row && /^\d{4}-\d{2}-\d{2}$/.test(row.date || "") &&
-    valid(row.work) && Number.isInteger(row.turns) && row.turns >= 0;
+    Number.isFinite(Date.parse(row.date)) && day(row.date) === row.date && valid(row.work);
+  const tokenAssignedWork = row => row.work + (row.estimated_work ?? 0);
+  const tokenRepository = name => typeof name === "string" && /^[A-Za-z0-9._-]+$/.test(name);
   const tokenTiers = value => value && ["confirmed", "allocated", "estimated"].every(key => valid(value[key]));
   const tokenAllocation = row => row && valid(row.work) && valid(row.estimated_work) &&
     Number.isInteger(row.turns) && row.turns >= 0;
@@ -58,14 +60,13 @@
       Array.isArray(commit.issues) && commit.issues.every(Number.isInteger) && valid(commit.work) &&
       Number.isInteger(commit.turns) && commit.turns >= 0 && ["confirmed", "allocated", "estimated"].includes(commit.tier) &&
       ["hook", "github"].includes(commit.source) && Number.isFinite(Date.parse(commit.committed_at)));
-    const daily = (Array.isArray(data.daily) ? data.daily : []).filter(row => tokenDay(row) &&
-      Number.isInteger(row.measured_turns) && row.measured_turns >= 0);
-    const categoryKeys = new Set(["shared", "investigation", "design", "visualization", "release", "ci", "review"]);
+    const daily = (Array.isArray(data.daily) ? data.daily : []).filter(tokenDay);
+    const categoryKeys = new Set(["investigation", "design", "visualization", "release", "ci", "review"]);
     const categories = Array.isArray(data.categories) ? data.categories
       .filter(row => categoryKeys.has(row?.key) && tokenAllocation(row) && tokenTiers(row.tiers))
       .map(row => ({ ...row, tiers: { ...row.tiers } })) : null;
     const repositories = Array.isArray(data.repositories) ? data.repositories
-      .filter(row => typeof row?.repo === "string" && /^[A-Za-z0-9._-]+$/.test(row.repo) && tokenAllocation(row))
+      .filter(row => tokenRepository(row?.repo) && tokenAllocation(row))
       .map(row => ({ ...row })) : null;
     const repositoryUnassigned = data.repository_unassigned && valid(data.repository_unassigned.work) &&
       Number.isInteger(data.repository_unassigned.turns) && data.repository_unassigned.turns >= 0
@@ -74,19 +75,63 @@
       Number.isInteger(data.unattributed.turns) && data.unattributed.turns >= 0
       ? { ...data.unattributed } : null;
     return { ...data, coverage: { ...coverage }, daily, issues: issues.map(issue => ({ ...issue,
-      daily: (Array.isArray(issue.daily) ? issue.daily : []).filter(tokenDay) })), commits,
+      daily: (Array.isArray(issue.daily) ? issue.daily : []).filter(row =>
+        tokenDay(row) && (row.estimated_work == null || valid(row.estimated_work))) })), commits,
       categories, repositories, repository_unassigned: repositoryUnassigned, unattributed };
   }
-  function tokenIssueRows(data, range = "30d", today = new Date().toISOString().slice(0, 10)) {
-    if (!data || !Array.isArray(data.issues)) return [];
-    const cutoff = day(today, -29);
-    return data.issues.map(issue => {
-      if (range !== "30d") return { ...issue, display_work: issue.work, display_turns: issue.turns };
-      const points = issue.daily.filter(row => row.date >= cutoff && row.date <= today);
-      if (!points.length) return null;
-      return { ...issue, display_work: points.reduce((sum, row) => sum + row.work, 0),
-        display_turns: points.reduce((sum, row) => sum + row.turns, 0) };
-    }).filter(Boolean).sort((a, b) => b.display_work - a.display_work || a.number - b.number);
+  function tokenChart(data) {
+    const measured = new Map(data.daily.map(row => [row.date, row]));
+    const dates = [...measured.keys()].sort(), last = dates.at(-1);
+    if (!last) return null;
+    // The published daily window retains 180 calendar days. Leave gaps for days without measurements.
+    const cutoff = day(last, -179);
+    const start = dates[0] < cutoff ? cutoff : dates[0];
+    const splits = new Map();
+    for (const [date, row] of measured) {
+      const amounts = [row.issue_work, row.category_work, row.residual_work];
+      if (date >= start && amounts.every(valid) &&
+          Math.abs(amounts.reduce((sum, work) => sum + work, 0) - row.work) <= Number.EPSILON * row.work * 2) {
+        splits.set(date, row);
+      }
+    }
+    const byIssue = new Map();
+    for (const issue of data.issues) {
+      const byDate = new Map();
+      for (const row of issue.daily) {
+        if (!splits.has(row.date)) continue;
+        byDate.set(row.date, tokenAssignedWork(row));
+      }
+      const work = [...byDate.values()].reduce((sum, value) => sum + value, 0);
+      if (work > 0) byIssue.set(issue.number, { number: issue.number, work, byDate });
+    }
+    const top = [...byIssue.values()].sort((a, b) => b.work - a.work || a.number - b.number).slice(0, 5);
+    const series = top.map(({ number }, index) => ({ key: "issue-" + index, number }));
+    const days = [];
+    for (let date = start; date <= last; date = day(date, 1)) {
+      const row = measured.get(date);
+      if (!row || (row.work === 0 && row.measured_turns === 0)) {
+        days.push({ date, work: null, parts: [] });
+        continue;
+      }
+      if (!splits.has(date)) {
+        days.push({ date, work: row.work, parts: [{ key: "unknown", work: row.work }] });
+        continue;
+      }
+      const issues = series.map((item, index) => ({ ...item, work: top[index].byDate.get(date) ?? 0 }));
+      const namedWork = issues.reduce((sum, item) => sum + item.work, 0);
+      const individualData = [...byIssue.values()].some(issue => issue.byDate.get(date) > 0);
+      // The collector rounds issue rows independently. Keep the daily issue total when named
+      // values would exceed it, and when no per-issue amount is available for the day.
+      const issueParts = namedWork <= row.issue_work && (individualData || row.issue_work === 0)
+        ? [...issues, { key: "other", work: row.issue_work - namedWork }]
+        : [{ key: "issues", work: row.issue_work }];
+      days.push({ date, work: row.work, parts: [...issueParts,
+        { key: "category", work: row.category_work }, { key: "residual", work: row.residual_work }] });
+    }
+    return { days };
+  }
+  function tokenIssueRows(data) {
+    return data.issues.slice().sort((a, b) => tokenAssignedWork(b) - tokenAssignedWork(a) || a.number - b.number);
   }
   function tokenCommits(data, issueNumber = null) {
     if (!data || !Array.isArray(data.commits)) return [];
@@ -524,5 +569,5 @@
       improved: sufficient && a !== b ? (low ? b < a : b > a) : null,
       achieved: sufficient && goal !== null ? (low ? b <= goal : b >= goal) : null };
   }
-  return { issueComparison, issueRange, issueValueScale, issueTimeScale, issueFlags, issueSeries, restoreEvidence, finalFailureBucket, failureBreakdown, definitions, filename, legacyEnvelope, routingDays, versionReason, outcomeCounts, artifactBytes, failureGroups, routeCategory, day, valid, median, p90, envelope, tokenData, tokenIssueRows, tokenCommits, join, windowValue, series, ciTarget, effortMix, interventionGroups };
+  return { issueComparison, issueRange, issueValueScale, issueTimeScale, issueFlags, issueSeries, restoreEvidence, finalFailureBucket, failureBreakdown, definitions, filename, legacyEnvelope, routingDays, versionReason, outcomeCounts, artifactBytes, failureGroups, routeCategory, day, valid, median, p90, envelope, tokenData, tokenChart, tokenAssignedWork, tokenRepository, tokenIssueRows, tokenCommits, join, windowValue, series, ciTarget, effortMix, interventionGroups };
 });
