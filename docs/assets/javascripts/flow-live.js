@@ -11,6 +11,7 @@
     dependencies: 180, resources: 360, local: 360, owners: 120, lifecycle: 180, tokens: 30 };
   const streams = {}, pending = new Set(), timers = {}, failures = {}, issueViews = new Map();
   let host, fallback, body, status, empty, dialog, templates, context, redrawTimer, active = false, ownerChoice = "all", waitOS = "all", period = "rolling";
+  let tokenDisplayDays = 30, tokenCompact = false;
   let effortScope = "all", showCandidates = false, routeSelectedDate = null, tokenSelectedDate = null;
   let tokenTrendDate = null;
   let selectedTokenProvider = null, tokenInterventionDate = null, tokenOutputScope = "organization";
@@ -703,7 +704,7 @@
   }
   function tokenTrendFigure(parent, days, title, series, { isRate = false, markers, valueText = tokenAmount } = {}) {
     const figure = el("figure", undefined, "token-trend-figure");
-    figure.append(el("figcaption", title));
+    figure.append(el("figcaption", title + " · " + tr("daily observation", "日次観測")));
     parent.append(figure);
     const values = series.flatMap(([key]) => days.map(day => day[key])).filter(core.valid);
     if (!values.length) {
@@ -1048,6 +1049,7 @@
     nav.setAttribute("aria-label", tr("Token management loop", "トークン管理の流れ"));
     nav.append(links);
     const chart = data && core.tokenChart(data), markers = tokenOutputMarkers(data);
+    if (chart) chart.days = chart.days.slice(-tokenDisplayDays);
     const assignment = [];
     if (data) {
       const { attributed_work, unattributed_work, total_work } = data.coverage;
@@ -1104,17 +1106,34 @@
       root.append(el("h1", tr("Token assignment details", "トークンの割り付け詳細")), section);
       return root;
     }
-    root.append(el("h1", tr("How I manage agent work and token use", "私のエージェント運用とトークン管理")),
-      el("p", tr("I manage the full token lifecycle and the efficiency of each task. I direct the agents’ work and change their instructions as I see where they spend tokens and what they deliver.",
-        "私はトークン消費のライフサイクルとタスクの効率を管理しています。エージェントに仕事を指示し、トークンがどこで使われ、どんな成果が出たかを見て、指示を見直します。"), "token-intro"));
     root.append(el("h1", tr("Token management", "トークン管理")));
     const bar = reviewToolbar(tr("Token management · controls", "トークン管理・操作"), ["tokens"]);
+    const periodLabel = el("label", tr("Daily charts · display period", "日別グラフの表示期間"));
+    const periodSelect = el("select");
+    [7, 30, 90, 180].forEach(n => { const opt = el("option", n + tr(" days", "日")); opt.value = n; periodSelect.append(opt); });
+    periodSelect.value = String(tokenDisplayDays);
+    periodSelect.dataset.liveFocus = "token-display-period";
+    periodSelect.addEventListener("change", () => { tokenDisplayDays = Number(periodSelect.value); queueRender(true); });
+    periodLabel.append(periodSelect);
+    const unitLabel = el("label", tr("Summary number format", "概要の数値表示"));
+    const unitSelect = el("select");
+    [false, true].forEach(compact => { const opt = el("option", compact ? tr("Compact", "短縮") : tr("Full", "全桁")); opt.value = String(compact); unitSelect.append(opt); });
+    unitSelect.value = String(tokenCompact);
+    unitSelect.dataset.liveFocus = "token-display-format";
+    unitSelect.addEventListener("change", () => { tokenCompact = unitSelect.value === "true"; queueRender(true); });
+    unitLabel.append(unitSelect);
+    bar.append(periodLabel, unitLabel);
     root.append(bar);
     if (data?.coverage) {
       const c = data.coverage, grid = el("div", undefined, "flow-review-grid");
       grid.append(reviewMetric(tr("Measured total", "計測合計"), c.total_work, null, null, tokenUnits()),
         reviewMetric(tr("Assigned work", "割り付け済み"), c.attributed_work, null, null, tokenUnits()),
         reviewMetric(tr("Unattributed residual", "未帰属残差"), c.unattributed_work, null, null, tokenUnits()));
+      grid.append(reviewMetric(tr("Assignment rate", "割り付け率"), c.total_work > 0 ? 100 * c.attributed_work / c.total_work : null, null, null, "%"));
+      if (tokenCompact) grid.querySelectorAll("strong").forEach((node, i) => {
+        const value = [c.total_work, c.attributed_work, c.unattributed_work][i];
+        if (core.valid(value)) node.textContent = new Intl.NumberFormat(document.documentElement.lang, { notation: "compact", maximumFractionDigits: 2 }).format(value) + " " + tokenUnits();
+      });
       root.append(grid);
     }
     if (!data) {
