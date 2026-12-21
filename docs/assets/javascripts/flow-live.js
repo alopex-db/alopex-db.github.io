@@ -618,7 +618,7 @@
       "左右の矢印キーで日付を選択できます。"));
     const grid = el("div", undefined, "token-chart-grid");
     grid.setAttribute("aria-hidden", "true");
-    const axisNumber = new Intl.NumberFormat(document.documentElement.lang, { notation: "compact", maximumFractionDigits: 2 });
+    const axisNumber = new Intl.NumberFormat(document.documentElement.lang, { notation: "compact", maximumSignificantDigits: 2 });
     for (let i = 0; i <= Math.round(ceiling / step); i++) {
       const work = i * step, tick = el("span", axisNumber.format(work));
       tick.title = tokenAmount(work) + " " + tokenUnits();
@@ -1692,12 +1692,19 @@
     }
     const values = rows.map(r => r.value).filter(v => v !== null);
     if (values.length) {
-      const high = Math.max(1, ...values), chart = svg("svg", { viewBox: "0 0 320 65", role: "img", "aria-label": tr("7-day rolling trend", "7日移動集計の推移") });
+      const high = Math.max(1, ...values), low = 0;
+      const chart = svg("svg", { viewBox: "0 0 320 96", role: "img", "aria-label": tr("7-day rolling trend", "7日移動集計の推移") });
+      const label = v => fmt(Number(v.toPrecision(3)), units[kind]);
+      chart.append(svg("text", { x: 4, y: 12, class: "flow-overview-axis" }, label(high)),
+        svg("text", { x: 4, y: 69, class: "flow-overview-axis" }, label(low)),
+        svg("path", { d: "M70 16 V66 H312 M70 16 H312", class: "flow-grid-line" }),
+        svg("text", { x: 70, y: 89, class: "flow-overview-axis" }, rows[0].date.slice(5)),
+        svg("text", { x: 312, y: 89, "text-anchor": "end", class: "flow-overview-axis" }, rows.at(-1).date.slice(5)));
       let points = [];
       const flush = () => { if (points.length > 1) chart.append(svg("polyline", { points: points.join(" "), class: "flow-outcome-line" })); points = []; };
       rows.forEach((r, i) => {
         if (r.value === null) { flush(); return; }
-        const x = 4 + 312 * i / Math.max(1, rows.length - 1), y = 61 - 56 * r.value / high;
+        const x = 70 + 242 * i / Math.max(1, rows.length - 1), y = 66 - 50 * r.value / high;
         points.push(x + "," + y);
         chart.append(svg("circle", { cx: x, cy: y, r: 1.8, class: "flow-outcome-point" }));
       }); flush(); card.append(chart);
