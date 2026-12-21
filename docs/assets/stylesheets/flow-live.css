@@ -526,3 +526,10 @@
 .flow-live-routing .flow-route-judgment small { font-size: .75rem; }
 .flow-live-spark svg text, .flow-live-mini svg text { font-size: 10px; }
 .flow-review-metric strong { font-variant-numeric: tabular-nums; }
+
+.flow-dashboard-area { border: 1px solid var(--flow-border, #52667a); border-radius: .75rem; padding: clamp(.7rem, 1.5vw, 1.3rem); margin-block: 1.25rem; background: var(--flow-bg, transparent); min-width: 0; }
+.flow-area-header { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: .35rem 1rem; margin-bottom: .6rem; }
+.flow-area-header h2 { margin: 0; font-size: clamp(1.25rem, 2.2vw, 1.8rem); }
+.flow-area-freshness { font-size: .75rem; opacity: .8; margin: 0; }
+.flow-dashboard-area .flow-review-toolbar { border: 0; padding: .3rem 0; margin: .2rem 0; }
+#ci-quality > .flow-area-header { grid-column: 1 / -1; }

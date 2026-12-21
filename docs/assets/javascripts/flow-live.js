@@ -2711,6 +2711,28 @@
     if (sec.children.length === 1) sec.append(el("span", "—", "flow-live-inline-stat"));
     return sec;
   }
+  function frameDashboardAreas(root) {
+    const selectors = ["#process-outcomes", "#cohort-comparison", "#next-release-work",
+      "#recent-ci-failures", "#routing-impact", "#ci-quality", "#measurement-context", ".token-page"];
+    root.querySelectorAll(selectors.join(",")).forEach(area => {
+      area.classList.add("flow-dashboard-area");
+      const heading = area.querySelector(":scope > h1, :scope > h2");
+      if (!heading) return;
+      const header = el("header", undefined, "flow-area-header");
+      heading.before(header);
+      if (heading.tagName === "H1") {
+        const h = el("h2", heading.textContent);
+        header.append(h); heading.remove();
+      } else header.append(heading);
+      const freshness = area.querySelector(".flow-overview-freshness, .flow-review-toolbar > small, .flow-overview-toolbar > small");
+      if (freshness) {
+        freshness.classList.add("flow-area-freshness");
+        header.append(freshness);
+      }
+      area.querySelectorAll(".flow-toolbar-title").forEach(n => { n.textContent = tr("Area controls", "このエリアの操作"); });
+      area.querySelectorAll(".flow-review-toolbar > strong").forEach(n => { n.textContent = tr("Area controls", "このエリアの操作"); });
+    });
+  }
   function render(force = false) {
     const focused = body?.contains(document.activeElement) ? document.activeElement : null;
     const focusTop = focused?.getBoundingClientRect().top;
@@ -2738,7 +2760,8 @@
       status.hidden = true; host.insertBefore(status, empty);
       body.append(view === "effects" ? effectsPage() : view === "tokens" ? tokenManagementPage() :
         window.FlowDetails.render(view, context, streams, failures, intervals, distribution));
-      restoreDisclosures();
+      frameDashboardAreas(body);
+    restoreDisclosures();
       active = true; fallback.hidden = true; host.hidden = false;
       if (focusKey) Array.from(body.querySelectorAll("[data-live-focus]"))
         .find(node => node.dataset.liveFocus === focusKey)?.focus({ preventScroll: true });
@@ -2746,6 +2769,7 @@
         const next = Array.from(body.querySelectorAll("[data-live-focus]")).find(node => node.dataset.liveFocus === focusKey);
         if (next) window.scrollBy(0, next.getBoundingClientRect().top - focusTop);
       }
+      frameDashboardAreas(body);
       updateStatus(); return;
     }
     status.hidden = false;
@@ -2759,8 +2783,8 @@
       b.setAttribute("aria-pressed", String(overviewDays === days)); periodSwitch.append(b);
     });
     const toolbar = el("div", undefined, "flow-live-toolbar flow-overview-toolbar");
-    toolbar.setAttribute("role", "region"); toolbar.setAttribute("aria-label", tr("Dashboard controls", "全体操作"));
-    toolbar.append(el("strong", tr("Dashboard controls", "全体操作"), "flow-toolbar-title"));
+    toolbar.setAttribute("role", "region"); toolbar.setAttribute("aria-label", tr("Overview controls", "概要の操作"));
+    toolbar.append(el("strong", tr("Overview controls", "概要の操作"), "flow-toolbar-title"));
     const freshness = ["prs", "ci"].map(k => streams[k]?.last_complete_success_at || streams[k]?.last_success_at)
       .filter(t => t && Number.isFinite(Date.parse(t))).sort();
     toolbar.append(el("small", tr("Source updated ", "取得更新 ") + (freshness[0] ? freshness[0].slice(0, 16).replace("T", " ") + " UTC" : "—"),
@@ -2800,6 +2824,7 @@
     const root = templates.slices.cloneNode(true); body.append(root);
     window.FlowSlices.mount(root, context, state);
     body.append(routingPanel(today), workQueue(), ciFailures(today), quality(today), additional(today));
+    frameDashboardAreas(body);
     restoreDisclosures();
     if (!active) {
       active = true;
