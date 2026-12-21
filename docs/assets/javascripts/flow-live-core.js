@@ -58,6 +58,18 @@
   const tokenDate = value => typeof value === "string" && tokenDay({ date: value, work: 0 }) ? value : null;
   const normalizeTokenDays = rows => (Array.isArray(rows) ? rows : []).filter(row => row && typeof row === "object")
     .map(row => row.work == null ? { ...row, work: row.total } : row).filter(tokenDay);
+  function tokenLandedRefs(rows, count, field) {
+    if (count === 0) return [];
+    if (!Array.isArray(rows) || count === null) return null;
+    const refs = new Map();
+    rows.forEach(row => {
+      const value = row?.[field], { repo } = row ?? {};
+      const validRef = field === "number" ? issueNumber(value) : typeof value === "string" && /^[a-f0-9]{40}$/i.test(value);
+      if (!validRef || !tokenRepository(repo) || repo === "." || repo === "..") return;
+      refs.set(repo.toLowerCase() + "/" + String(value).toLowerCase(), { repo, [field]: value });
+    });
+    return refs.size === count ? [...refs.values()] : null;
+  }
   function providerAssignments(rows, field, validDestination) {
     if (!Array.isArray(rows)) return null;
     return rows.filter(row => validDestination(row?.[field]) && valid(row.work)).map(row => {
@@ -100,8 +112,12 @@
         ready: landedCount(row.sessions.ready), stopped: landedCount(row.sessions.stopped), archived: landedCount(row.sessions.archived),
         observedAt: tokenTimestamp(row.sessions.observed_at)
       } : null;
-      const daily = normalizeTokenDays(row.daily).map(row => ({ date: row.date, work: row.work,
-        landed_issues: landedCount(row.landed_issues), landed_commits: landedCount(row.landed_commits) }));
+      const daily = normalizeTokenDays(row.daily).map(row => {
+        const landedIssues = landedCount(row.landed_issues), landedCommits = landedCount(row.landed_commits);
+        return { date: row.date, work: row.work, landed_issues: landedIssues, landed_commits: landedCommits,
+          landed_issue_refs: tokenLandedRefs(row.landed_issue_refs, landedIssues, "number"),
+          landed_commit_refs: tokenLandedRefs(row.landed_commit_refs, landedCommits, "sha") };
+      });
       providers[key] = { work: optionalWork(row.work), issues, categories, instructions: tokenInstructions(row.instructions), windows, sessions, daily };
     }
     return providers;
@@ -154,6 +170,7 @@
       ["skill", "process"].includes(event?.kind) && tokenDate(event.date) &&
       (event.provider == null || tokenProviderKeys.includes(event.provider))).map(event => ({
       date: event.date, kind: event.kind, provider: event.provider ?? null, pr: landedCount(event.pr) || null,
+      changedBy: tokenProviderKeys.includes(event.changed_by_provider) ? event.changed_by_provider : null,
       appliedDate: tokenDate(event.applied_date), skillsChanged: landedCount(event.skills_changed), skillCommits: landedCount(event.commits),
       skillNames: (Array.isArray(event.skill_names) ? event.skill_names : []).filter(name =>
         typeof name === "string" && /^[a-z0-9][a-z0-9_-]{0,79}$/i.test(name)),
@@ -213,7 +230,9 @@
       const row = measured.get(date), work = row?.work > 0 ? row.work : null;
       const landedIssues = landedCount(row?.landed_issues), landedCommits = landedCount(row?.landed_commits);
       const rate = count => work !== null && count !== null ? optionalWork(count / work * tokenOutputScale) : null;
-      days.push({ date, work, landedIssues, landedCommits, issuesPerWork: rate(landedIssues), commitsPerWork: rate(landedCommits) });
+      days.push({ date, work, landedIssues, landedCommits, issuesPerWork: rate(landedIssues), commitsPerWork: rate(landedCommits),
+        issueRefs: tokenLandedRefs(row?.landed_issue_refs, landedIssues, "number"),
+        commitRefs: tokenLandedRefs(row?.landed_commit_refs, landedCommits, "sha") });
     }
     return days;
   }

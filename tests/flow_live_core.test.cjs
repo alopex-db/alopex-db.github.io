@@ -259,10 +259,13 @@ test("optional worker measurements expose only approved identities and public ag
           observations: 3, pace_percent_per_hour: 0 }],
       sessions: { context_used: 0, context_capacity: 100, handovers: 0, dead: -1, machine: "private-host",
         threads: 9, stopped: 1, active_24h: 0, observed_at: "2026-12-21T02:00:00Z" },
-      daily: [{ date: "2026-12-20", total: 20, landed_issues: 0, landed_commits: -1, thread: "private-thread" }] },
+      daily: [{ date: "2026-12-20", total: 20, landed_issues: 0, landed_commits: -1, thread: "private-thread" },
+        { date: "2026-12-21", work: 50, landed_issues: 1, landed_commits: 2,
+          landed_issue_refs: [{ repo: "alopex", number: 19, thread: "private-thread" }, { repo: "..", number: 5 }],
+          landed_commit_refs: [{ repo: "alopex", sha: "a".repeat(40) }, { repo: "alopex", sha: "a".repeat(40) }] }] },
     { provider: "Muse", sessions: null }, { provider: "private-host", work: 700 }],
     efficiency_events: [{ date: "2026-12-20", kind: "skill", provider: "codex", pr: 5, title: "private-thread",
-      applied_date: "2026-12-21", skills_changed: 1, commits: 2, skill_names: ["verify", "../secret"],
+      applied_date: "2026-12-21", changed_by_provider: "claude", skills_changed: 1, commits: 2, skill_names: ["verify", "../secret"],
       expected_effects: ["work_per_token", "private-thread"] },
       { date: "2026-12-20", kind: "skill", provider: "private-host" }, { date: "2026-12-20", kind: "other" }]
   } };
@@ -278,10 +281,12 @@ test("optional worker measurements expose only approved identities and public ag
       observedAt: "2026-12-21T02:00:00.000Z", resetsAt: "2026-12-21T05:00:00.000Z", observations: 3, pace: 0 }],
     sessions: { contextUsed: 0, contextCapacity: 100, handovers: 0, dead: null, threads: 9, stopped: 1,
       active24h: 0, active7d: null, ready: null, archived: null, observedAt: "2026-12-21T02:00:00.000Z" },
-    daily: [{ date: "2026-12-20", work: 20, landed_issues: 0, landed_commits: null }] });
+    daily: [{ date: "2026-12-20", work: 20, landed_issues: 0, landed_commits: null, landed_issue_refs: [], landed_commit_refs: null },
+      { date: "2026-12-21", work: 50, landed_issues: 1, landed_commits: 2,
+        landed_issue_refs: [{ repo: "alopex", number: 19 }], landed_commit_refs: null }] });
   assert.deepEqual(providers.muse, { work: null, issues: null, categories: null, instructions: null, windows: [], sessions: null, daily: [] });
   assert.deepEqual(efficiencyEvents, [{ date: "2026-12-20", kind: "skill", provider: "codex", pr: 5,
-    appliedDate: "2026-12-21", skillsChanged: 1, skillCommits: 2, skillNames: ["verify"], expectedEffects: ["work_per_token"] }]);
+    changedBy: "claude", appliedDate: "2026-12-21", skillsChanged: 1, skillCommits: 2, skillNames: ["verify"], expectedEffects: ["work_per_token"] }]);
   assert.deepEqual(core.tokenData({ ...snapshot, data: { ...snapshot.data, providers: undefined } }).providers, {});
 });
 

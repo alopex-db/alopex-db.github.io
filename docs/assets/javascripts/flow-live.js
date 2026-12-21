@@ -818,7 +818,7 @@
       const group = byDate.get(change.date) ?? [];
       if (!group.some(item => item.kind === change.kind && item.pr === change.pr &&
           (item.provider ?? null) === (change.provider ?? null) && (item.appliedDate ?? null) === (change.appliedDate ?? null) &&
-          (item.skillNames ?? []).join() === (change.skillNames ?? []).join())) {
+          (item.changedBy ?? null) === (change.changedBy ?? null) && (item.skillNames ?? []).join() === (change.skillNames ?? []).join())) {
         const effects = change.kind === "process" ? declared.get(change.pr)?.expectedEffects ?? [] : [];
         group.push({ ...change, expectedEffects: [...new Set([...(change.expectedEffects ?? []), ...effects])] });
       }
@@ -854,7 +854,8 @@
             item.append(el("small", tr("Skill names", "スキル名") + " · " + tokenUnavailable()));
           }
         }
-        item.append(el("small", tr("Agent", "対象エージェント") + " · " + (tokenWorkerNames[change.provider] ?? tokenUnavailable()) +
+        item.append(el("small", tr("Changed by", "変更したエージェント") + " · " + (tokenWorkerNames[change.changedBy] ?? tokenUnavailable())));
+        item.append(el("small", tr("Applied to", "適用先") + " · " + (tokenWorkerNames[change.provider] ?? tokenUnavailable()) +
           " · " + tr("Applied date", "適用日") + " · " + (change.appliedDate ?? tokenUnavailable())));
         const effects = [...change.expectedEffects].flatMap(key => {
           if (Object.hasOwn(metrics, key)) return [metrics[key]()];
@@ -871,6 +872,29 @@
     control.append(select); showDate(); block.append(control, list);
     return block;
   }
+  function tokenLandedItems(observation) {
+    const list = el("ul");
+    [
+      [tr("Issue references", "着地 Issue の参照"), observation.issueRefs, "issues", "number"],
+      [tr("Commit references", "着地コミットの参照"), observation.commitRefs, "commit", "sha"]
+    ].forEach(([title, refs, kind, field]) => {
+      const row = el("li", title + " · ");
+      if (!refs?.length) {
+        row.append(refs ? tr("No landings", "着地0件") : tr("Landing references for this scope and date are unavailable",
+          "この範囲・日付の着地参照は未取得"));
+      } else {
+        refs.forEach((ref, index) => {
+          if (index) row.append(", ");
+          const label = field === "number" ? "#" + ref.number : ref.sha.slice(0, 8);
+          const anchor = el("a", ref.repo + " " + label);
+          anchor.href = "https://github.com/alopex-db/" + ref.repo + "/" + kind + "/" + ref[field];
+          row.append(anchor);
+        });
+      }
+      list.append(row);
+    });
+    return list;
+  }
   function tokenOutputTrends(data, interventions, scope) {
     const section = el("div", undefined, "token-output");
     const provider = scope === "organization" ? null : scope;
@@ -883,7 +907,8 @@
     }
     const markers = new Map();
     interventions.forEach((changes, date) => changes.forEach(change => {
-      if (!tokenRecordedChange(change) || (provider && change.provider && change.provider !== provider)) return;
+      if (!tokenRecordedChange(change)) return;
+      if (provider && (change.provider || change.changedBy) && change.provider !== provider && change.changedBy !== provider) return;
       const plottedDate = provider && change.provider === provider ? change.appliedDate ?? date : date;
       const group = markers.get(plottedDate) ?? [];
       group.push(change); markers.set(plottedDate, group);
@@ -895,6 +920,9 @@
       tokenTrendFigure(graphs, days, commits, [["commitsPerWork", commits]], options)];
     const select = el("select"), control = el("label", tr("Output observation date", "仕事量の観測日"), "token-trend-date");
     const readout = el("p", undefined, "token-output-day"); readout.setAttribute("aria-live", "polite");
+    const landed = el("details", undefined, "token-landed-items"), landedRows = el("div");
+    landed.dataset.liveKey = "token-landed-items-" + scope;
+    landed.append(el("summary", tr("Landed issues and commits on this date", "選択日の着地 Issue・コミット")), landedRows);
     select.dataset.liveFocus = "token-output-date-" + scope;
     days.forEach(day => select.append(el("option", day.date)));
     const saved = days.findIndex(day => day.date === tokenOutputSelection.get(scope));
@@ -908,11 +936,12 @@
       for (const change of markers.get(observation.date) ?? []) {
         readout.append(" · ", tokenInterventionLabel(change));
       }
+      landedRows.replaceChildren(tokenLandedItems(observation));
     };
     select.addEventListener("change", () => { tokenOutputSelection.set(scope, select.value); showDay(); });
     control.append(select); showDay();
     section.append(el("p", tr("Landed counts per million measured work tokens on complete UTC days.",
-      "観測が完了した UTC 日の着地件数を、100 万作業トークン当たりで表示します。")), control, graphs, readout);
+      "観測が完了した UTC 日の着地件数を、100 万作業トークン当たりで表示します。")), control, graphs, readout, landed);
     if (days.some(day => markers.get(day.date)?.length)) section.append(el("small", tr(
       "◆ Published change dates, or recorded application dates for the selected agent.",
       "◆ は公開変更日、または選択したエージェントの適用記録日。")));
@@ -945,8 +974,8 @@
       const applied = provider ? [...new Set(changes.filter(change => change.provider === provider && change.appliedDate)
         .map(change => change.appliedDate))].sort() : [date];
       if (!applied.length) {
-        comparison.append(el("p", date + " · " + tr("An application date for this agent is unavailable.",
-          "このエージェントへの適用日は未取得です。")));
+        comparison.append(el("p", date + " · " + tr("An application date for this agent is unavailable from skill deployment or process rollout records.",
+          "このエージェントへの適用日は、スキルの導入記録・プロセスの適用記録から未取得です。")));
         return;
       }
       const days = core.tokenOutputDays(provider ? data?.providers[provider]?.daily : data?.daily, data?.generated_at);
@@ -959,14 +988,16 @@
             ? tokenOutputNumber(values.before) + " → " + tokenOutputNumber(values.after) +
               tr(" · " + values.count + (values.count === 1 ? " observed day" : " observed days") + " on each side",
                 " · 前後各 " + values.count + " 観測日")
-            : tr("Paired observations unavailable", "前後で対応する観測は未取得")))));
+            : tr("Paired daily landing counts and work tokens unavailable before or after the change",
+              "変更前後のいずれかで、同じ範囲の日別着地件数と作業トークンの組は未取得")))));
         comparison.append(el("p", day + " (UTC) · " + tokenOutputUnit()), list);
       });
     };
     const render = () => { output.replaceChildren(tokenOutputTrends(data, markers, select.value)); showComparison(); };
-    select.addEventListener("change", () => { tokenOutputScope = select.value; render(); });
+    const changeScope = scope => { tokenOutputScope = select.value = scope; render(); };
+    select.addEventListener("change", () => changeScope(select.value));
     control.append(select); render();
-    return { elements: [control, output, comparison], showComparison };
+    return { elements: [control, output, comparison], showComparison, changeScope };
   }
   function tokenWorkerAssignments(worker, issues) {
     const group = el("div", undefined, "token-worker-assignments");
@@ -1072,7 +1103,7 @@
     });
     section.append(list); return section;
   }
-  function tokenWorkers(data) {
+  function tokenWorkers(data, showOutcomes) {
     const section = el("div", undefined, "token-workers");
     const controls = el("div", undefined, "token-worker-controls");
     controls.setAttribute("role", "group");
@@ -1082,8 +1113,11 @@
     const renderWorker = key => {
       buttons.forEach((control, provider) => control.setAttribute("aria-pressed", String(provider === key)));
       const worker = providers[key], heading = el("h3", tokenWorkerNames[key] + " · " + tokenWorkerRoles[key]());
+      const outcomes = el("a", tr("View " + tokenWorkerNames[key] + " outcomes", tokenWorkerNames[key] + " の成果を見る"));
+      outcomes.href = "#token-efficiency";
+      outcomes.addEventListener("click", () => showOutcomes(key));
       content.replaceChildren(heading, tokenWorkerAssignments(worker, issues), tokenWorkerInstructions(worker?.instructions, issues),
-        tokenWorkerLimits(worker?.windows), tokenWorkerSessions(worker?.sessions));
+        tokenWorkerLimits(worker?.windows), tokenWorkerSessions(worker?.sessions), outcomes);
     };
     const buttons = new Map(Object.entries(tokenWorkerNames).map(([key, name]) => {
       const control = button(null, () => { selectedTokenProvider = key; renderWorker(key); });
@@ -1149,7 +1183,7 @@
     const steps = [
       ["token-measure", tr("Measure", "計測"), tr("Measured token use", "トークン消費の計測"), tokenMeasurement(data, chart)],
       ["token-assign", tr("Assignments", "割り付け"), tr("Work assigned to issues and categories", "Issue・作業種別への割り付け"), ...assignment],
-      ["token-workers", tr("Agents", "エージェント"), tr("Agent work, limits, and sessions", "エージェント別の作業・制限枠・セッション"), tokenWorkers(data)],
+      ["token-workers", tr("Agents", "エージェント"), tr("Agent work, limits, and sessions", "エージェント別の作業・制限枠・セッション"), tokenWorkers(data, output.changeScope)],
       ["token-intervene", tr("Changes", "変更"), tr("Skill updates and process changes", "スキル更新・プロセス変更"), tokenInterventions(markers, output.showComparison)],
       ["token-efficiency", tr("Outcomes", "成果"), tr("Work landed per token", "トークン当たりの仕事量"), ...output.elements]
     ];

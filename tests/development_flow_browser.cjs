@@ -77,7 +77,9 @@ async function verify(browser, origin, viewport) {
         categories: [{ key: "design", work: 250 }],
         instructions: [{ at: hour(-6), action: "implement", issue: 42, body: "private-thread" }],
         daily: [{ date: day(-4), work: 250, landed_issues: 0, landed_commits: 1 },
-          { date: day(-2), work: 800, landed_issues: 1, landed_commits: 2 }],
+          { date: day(-2), work: 800, landed_issues: 1, landed_commits: 2,
+            landed_issue_refs: [{ repo: "alopex", number: 42 }],
+            landed_commit_refs: [{ repo: "alopex", sha: "a".repeat(40) }, { repo: "alopex-db.github.io", sha: "b".repeat(40) }] }],
         limit_windows: [{ kind: "five_hour", unit: "messages", used: 60, limit: 100,
           started_at: hour(-2), observed_at: hour(0), resets_at: hour(3), observations: 3, pace_per_hour: 30 },
         { kind: "weekly", unit: "credits", used: 40, started_at: hour(-20), observed_at: hour(0), resets_at: hour(148), shared: true },
@@ -90,7 +92,7 @@ async function verify(browser, origin, viewport) {
       { provider: "Claude", work: 500, issues: [{ number: 43, work: 250 }], categories: [], sessions: { handovers: 0 } },
       { provider: "private-machine", work: 100 }],
       efficiency_events: [{ date: day(-2), kind: "skill", provider: "codex", pr: 56, title: "private-thread",
-        applied_date: day(-3), skills_changed: 2, commits: 3, skill_names: ["verification", "../secret"], expected_effects: ["work_per_token"] },
+        applied_date: day(-3), changed_by_provider: "claude", skills_changed: 2, commits: 3, skill_names: ["verification", "../secret"], expected_effects: ["work_per_token"] },
         { date: day(-2), kind: "skill", provider: "grok", pr: 57 },
         { date: day(-4), kind: "skill", skills_changed: 0, commits: 3 }],
       daily: [
@@ -460,29 +462,37 @@ async function verify(browser, origin, viewport) {
     await interventionDate.selectOption(day(-2));
     assert.match(await interventions.locator(".token-intervention-list").innerText(),
       /Skill update · Codex · PR #56 · verification[\s\S]*Changed skills · 2 · Commits · 3[\s\S]*Expected effect · Work per token[\s\S]*Skill update · Grok · PR #57[\s\S]*Process improvement · PR #902/);
+    assert.match(await interventions.locator(".token-intervention-list").innerText(), /Changed by · Claude[\s\S]*Applied to · Codex/);
     assert.equal(await interventions.getByRole("link", { name: /PR #56/ }).getAttribute("href"), "https://github.com/alopex-db/alopex/pull/56");
     assert.doesNotMatch(await interventions.innerText(), /private-thread|\.\.\/secret/);
     const efficiency = tokenPanel.locator("#token-efficiency"), outputScope = efficiency.getByLabel("Work output scope");
     const output = efficiency.locator(".token-output"), outputDate = output.getByLabel("Output observation date");
     assert.deepEqual(await output.locator(".token-trend-readout").allInnerTexts(), ["3,000", "4,000"]);
     const changeComparison = efficiency.locator(".token-intervention-comparison");
-    assert.match(await changeComparison.innerText(), /Paired observations unavailable/);
+    assert.match(await changeComparison.innerText(), /Paired daily landing counts and work tokens unavailable/);
     await interventionDate.selectOption(day(-3));
     assert.match(await changeComparison.innerText(), /Landed issues · 2,000 → 3,000 · 1 observed day[\s\S]*Landed commits · 2,000 → 4,000/);
     await interventionDate.selectOption(day(-4));
     assert.match(await interventions.innerText(), /Skill repository activity/);
     await interventionDate.selectOption(day(-2));
-    await outputScope.selectOption("codex");
+    await workerDetail.getByRole("link", { name: "View Codex outcomes" }).click();
+    assert.equal(await outputScope.inputValue(), "codex");
     assert.deepEqual(await output.locator(".token-trend-readout").allInnerTexts(), ["1,250", "2,500"]);
     assert.match(await changeComparison.innerText(), /Landed issues · 0 → 1,250[\s\S]*Landed commits · 4,000 → 2,500/);
     assert.match(await output.locator(".token-output-day").innerText(), /800 work tokens[\s\S]*Process improvement · PR #902/);
     assert.equal(await output.getByRole("link", { name: /PR #57/ }).count(), 0);
     assert.ok(await output.locator("svg .token-output-marker").count() > 0);
+    const landed = output.locator(".token-landed-items");
+    await landed.locator("summary").click();
+    assert.equal(await landed.getByRole("link", { name: "alopex #42" }).getAttribute("href"), "https://github.com/alopex-db/alopex/issues/42");
+    assert.equal(await landed.getByRole("link", { name: "alopex-db.github.io bbbbbbbb" }).getAttribute("href"),
+      "https://github.com/alopex-db/alopex-db.github.io/commit/" + "b".repeat(40));
     await outputDate.selectOption(day(-3));
     assert.deepEqual(await output.locator(".token-trend-readout").allInnerTexts(), ["Unavailable", "Unavailable"]);
     assert.match(await output.locator(".token-output-day").innerText(), /Skill update · Codex · PR #56 · verification/);
     await outputDate.selectOption(day(-4));
     assert.deepEqual(await output.locator(".token-trend-readout").allInnerTexts(), ["0", "4,000"]);
+    assert.match(await landed.innerText(), /Issue references · No landings[\s\S]*Commit references · Landing references for this scope and date are unavailable/);
     await outputScope.selectOption("gemini");
     assert.match(await output.innerText(), /Daily landed counts and measured work are unavailable for the same scope/);
     assert.match(await changeComparison.innerText(), /An application date for this agent is unavailable/);
@@ -599,6 +609,9 @@ async function verify(browser, origin, viewport) {
     assert.match(await workerDetail.innerText(), /指示の記録[\s\S]*UTC · 実装 · #42/);
     await interventions.getByLabel("施策日（UTC）").selectOption(day(-2));
     assert.match(await interventions.locator(".token-intervention-list").innerText(), /スキル更新 · Codex · PR #56[\s\S]*プロセス改善 · PR #902/);
+    await workerDetail.getByRole("link", { name: "Codex の成果を見る" }).click();
+    await landed.getByText("選択日の着地 Issue・コミット").click();
+    assert.equal(await landed.getByRole("link", { name: "alopex #42" }).count(), 1);
     await efficiency.getByLabel("仕事量の集計範囲").selectOption("muse");
     assert.match(await output.innerText(), /未取得/);
     assert.match(await tokenPanel.locator(".token-freshness").innerText(), /取得時点 .* · 日別対象期間 /);
