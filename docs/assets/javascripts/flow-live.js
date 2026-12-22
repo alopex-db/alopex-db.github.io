@@ -1635,7 +1635,8 @@
       const period = work?.periods?.[String(usageDays)];
       if (period) {
         const metrics = el("div", undefined, "usage-totals");
-        const fraction = (a, b) => b ? a + "/" + b + " · " + (100 * a / b).toFixed(1) + "%" : "—";
+        const fraction = (a, b) => b ? a + "/" + b + " · " + (100 * a / b).toFixed(1) + "%"
+          : tr("No eligible observations", "対象なし") + " · " + a + "/" + b;
         [
           [tr("Recorded PRs", "記録率"), fraction(period.recorded, period.observed_prs)],
           [tr("Resolved records", "受入確定率"), fraction(period.resolved, period.recorded)],

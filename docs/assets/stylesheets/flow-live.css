@@ -643,6 +643,10 @@
 .md-typeset .usage-performance small { display: block; margin: .12rem 0; line-height: 1.35; }
 .md-typeset .usage-performance .usage-totals { gap: .15rem .5rem; margin: .2rem 0; }
 @media (max-width: 900px) { .token-primary-grid { grid-template-columns: minmax(0,1fr); } }
+.md-typeset .usage-performance .usage-totals > div {
+  display: grid; grid-template-columns: minmax(0,1fr) auto; align-items: baseline;
+}
+.md-typeset .usage-performance .usage-totals { grid-template-columns: repeat(auto-fit,minmax(min(100%,11rem),1fr)); }
 .token-usage-summary .usage-stacked-day { display: flex; flex-direction: column-reverse; background: none; }
 .usage-segment { display: block; width: 100%; min-height: 0; background: var(--usage-color); }
 .usage-segment-codex, .usage-key-codex { --usage-color: #168a89; }
