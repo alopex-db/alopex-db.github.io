@@ -1430,6 +1430,44 @@
     intro.append(evidence);
     return intro;
   }
+  let usageTab = "tokens";
+  function tokenUsageSummary(data) {
+    const box = el("section", undefined, "token-usage-summary");
+    box.append(el("h2", tr("Usage", "使用量")));
+    const tabs = el("div", undefined, "flow-live-period-switch");
+    [["cost", "Cost"], ["tokens", "Tokens"], ["limits", "Limits"]].forEach(([key, label]) => {
+      const b = button(label, () => { usageTab = key; queueRender(true); });
+      b.setAttribute("aria-pressed", String(usageTab === key)); tabs.append(b);
+    });
+    box.append(tabs);
+    if (usageTab === "cost") {
+      box.append(el("strong", tr("Unavailable", "費用未取得")),
+        el("small", tr("No published prices or currency for these usage records.", "公開記録に価格・通貨がないため換算保留。")));
+    } else if (usageTab === "limits") {
+      box.append(el("p", tr("Reset and pace require a published limit window.", "残量・回復ペースは公開された制限枠で確認。")));
+      const a = el("a", tr("Provider limits", "提供元の制限枠")); a.href = "#token-worker-limits"; box.append(a);
+    } else if (data) {
+      const days = (data.daily || []).slice().sort((a,b) => a.date.localeCompare(b.date)).slice(-tokenDisplayDays);
+      const total = days.reduce((s,d) => s + d.work, 0);
+      box.append(el("strong", tokenAmount(total) + " " + tokenUnits(), "flow-overview-value"),
+        el("small", tr("Observed days", "観測日") + " · " + days.length + " · " +
+          tr("Last observed", "最終観測") + " " + (days.at(-1)?.date || "—")));
+      const bars = el("div", undefined, "token-daily-bars");
+      const max = Math.max(1, ...days.map(d => d.work));
+      days.forEach(d => {
+        const bar = el("span", undefined, "token-daily-bar");
+        bar.style.height = 100*d.work/max + "%"; bar.title = d.date + " · " + tokenAmount(d.work); bars.append(bar);
+      });
+      box.append(bars);
+      const totals = el("div", undefined, "usage-totals");
+      [["Turns", "ターン", days.reduce((s,d) => s+d.turns,0)],
+       ["Measured turns", "計測ターン", days.reduce((s,d) => s+d.measured_turns,0)]].forEach(([en,ja,v]) => {
+        const row = el("div"); row.append(el("span", tr(en,ja)), el("strong", tokenAmount(v))); totals.append(row);
+      });
+      box.append(totals);
+    }
+    return box;
+  }
   function tokenManagementPage() {
     const params = new URL(location.href).searchParams, selected = params.get("token_issue");
     const root = el("section", undefined, "flow-details-view token-page");
@@ -1462,6 +1500,7 @@
     unitLabel.append(unitSelect);
     bar.append(periodLabel, unitLabel);
     root.append(bar);
+    root.append(tokenUsageSummary(data));
     if (data?.coverage) {
       const c = data.coverage, grid = el("div", undefined, "flow-review-grid");
       grid.append(reviewMetric(tr("Measured total", "計測合計"), c.total_work, null, null, tokenUnits()),
@@ -1772,8 +1811,8 @@
       card.append(el("small", reason));
     }
     const adjusted = core.stratified(kind, ctx, anchor);
-    const study = el("section", undefined, "flow-index-study");
-    study.append(el("h4", tr("Composition-adjusted comparison", "構成調整済み比較")));
+    const study = el("details", undefined, "flow-index-study");
+    study.append(el("summary", tr("Composition-adjusted comparison", "構成調整済み比較")));
     if (adjusted.reason) {
       study.append(el("small", tr("Comparison pending: missing inventory or common strata",
         "比較保留・収集範囲または共通層の不足")));
