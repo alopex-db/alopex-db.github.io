@@ -503,7 +503,11 @@ def collect_local(fetch, old, now, download=None):
                         reviews, complete = inventory(fetch, f"pulls/{pr['number']}/reviews")
                         checks, checks_complete = inventory(fetch, f"commits/{sha}/check-runs", "check_runs")
                         outcome = work_outcome(pr, reviews, checks) if complete and checks_complete else "pending"
+                        human_reviews = [r for r in reviews if (r.get("user") or {}).get("type") == "User"
+                                         and (r.get("user") or {}).get("login") != (pr.get("user") or {}).get("login")
+                                         and r.get("state") in ("APPROVED", "CHANGES_REQUESTED")]
                         records.append(dict(row, pr=pr["number"], sha=sha,
+                            observed_change_requests=sum(r["state"] == "CHANGES_REQUESTED" for r in human_reviews),
                             reported_result=row.get("acceptance_result"), acceptance_result=outcome,
                             review_rounds=len([r for r in reviews if r.get("state") in ("APPROVED", "CHANGES_REQUESTED")]),
                             changed_lines=(pr.get("additions") + pr.get("deletions")
@@ -530,6 +534,15 @@ def collect_local(fetch, old, now, download=None):
             work = {"status": "ok", "source": "pr_bodies", "records": records,
                     "invalid": invalid, "inventory_limit": 300,
                     "inventory_count": len(inventory_prs), "recorded_prs": len({r["pr"] for r in records})}
+            recorded = {r["pr"] for r in records}
+            daily = {}
+            for pr in inventory_prs:
+                date = (pr.get("created_at") or "")[:10]
+                if date:
+                    bucket = daily.setdefault(date, {"total": 0, "recorded": 0})
+                    bucket["total"] += 1
+                    bucket["recorded"] += int(pr["number"] in recorded)
+            work["daily"] = daily
         except ERRORS:
             pass
     return {"work_evidence": work, "records": measure.collect_local(measure.LimitedFetch(fetch, 150), head,

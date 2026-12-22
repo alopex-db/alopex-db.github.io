@@ -1483,6 +1483,13 @@
           work.inventory_count + " (" + (100 * work.recorded_prs / work.inventory_count).toFixed(1) + "%)"),
           el("p", tr("Resolved outcomes", "受入確定率") + " · " + resolved + "/" + work.records.length),
           el("small", tr("Latest up to 300 PRs by update time", "更新順の直近最大300 PR")));
+        if (work.daily) {
+          const trend = el("details");
+          trend.append(el("summary", tr("Coverage by creation date", "作成日別の記録率")));
+          Object.entries(work.daily).sort(([a],[b]) => b.localeCompare(a)).slice(0,14).forEach(([date, n]) =>
+            trend.append(el("p", date + " · " + n.recorded + "/" + n.total + " (" + (100*n.recorded/n.total).toFixed(1) + "%)")));
+          performance.append(trend);
+        }
       }
       if (work?.status === "ok" && Array.isArray(work.records) && work.records.length) {
         const links = core.workTokenLinks(work.records, core.tokenData(streams.tokens)?.commits || []);
@@ -1519,6 +1526,10 @@
           section.append(el("p", tr("Pending acceptance", "受入未確定") + " · " + pending),
             el("p", tr("Observed changes and reviews", "実績監査") + " · " + rows.map(r =>
               "#" + r.pr + " · " + (r.changed_lines ?? "—") + " 行 · " + (r.review_rounds ?? "—") + " レビュー").join(" / ")));
+          section.append(el("p", tr("Human change requests", "人間の変更要求") + " · " +
+            rows.reduce((n,r) => n + (r.observed_change_requests || 0), 0)),
+            el("small", tr("Review requests only; other interventions and severity may be missing.",
+              "レビューの変更要求のみ。その他の介入と重さは未取得の場合があります。")));
           for (const [field, label] of [["elapsed_seconds", "秒"], ["tokens", "トークン"]]) {
             const complete = wins.length && rows.every(r => core.valid(r[field]));
             section.append(el("p", label + "/" + tr("accepted work", "受入作業") + " · " +
