@@ -1679,7 +1679,9 @@
   function overviewCard(kind, today) {
     const ctx = kind === "wait" ? { ...context, runner: waitOS } :
       kind === "effort" ? { ...context, effortScope } : context;
-    const { rows, last, prior, improvement } = core.series(kind, ctx, today, overviewDays, "rolling");
+    const through = ctx.through?.[kind === "merge" ? "prs" : "runs"]?.slice(0, 10);
+    const anchor = through && through < today ? through : today;
+    const { rows, last, prior, improvement } = core.series(kind, ctx, anchor, overviewDays, "rolling");
     const card = el("article", undefined, "flow-overview-tile");
     card.append(el("h3", metrics[kind]() + " · " + units[kind] + " / " + tr("7-day window", "7日窓")));
     card.append(el("strong", fmt(last.value, units[kind]), "flow-overview-value"));
@@ -1699,7 +1701,7 @@
         last.value === null || prior.value === null ? tr("No samples", "標本なし") : tr("Zero baseline", "比較基準ゼロ");
       card.append(el("small", reason));
     }
-    const adjusted = core.stratified(kind, ctx, today);
+    const adjusted = core.stratified(kind, ctx, anchor);
     const study = el("section", undefined, "flow-index-study");
     study.append(el("h4", tr("Composition-adjusted comparison", "構成調整済み比較")));
     if (adjusted.reason) {
@@ -1726,6 +1728,7 @@
         " · " + tr("Excluded", "共通層外") + " " + adjusted.excluded.join("/") +
         " · " + tr("Missing", "欠測") + " " + adjusted.missing));
     }
+    if (anchor !== today) card.append(el("small", tr("Latest completed window ending", "直近完了窓の終了日") + " " + core.day(anchor, -1) + " UTC"));
     card.append(study);
     const values = rows.map(r => r.value).filter(v => v !== null);
     if (values.length) {
