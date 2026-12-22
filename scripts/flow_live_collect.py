@@ -459,6 +459,12 @@ def human_review_evidence(reviews, complete, author):
                              len(revisions) if all(r.get("commit_id") for r in returns) else None)))
 
 
+def pr_cycle_seconds(pr):
+    """Elapsed PR creation-to-merge time, never active agent work time."""
+    minutes = measure._duration(pr.get("created_at"), pr.get("merged_at"))
+    return None if minutes is None else round(minutes * 60)
+
+
 def work_outcome(pr, reviews, checks):
     """Operational acceptance requires a merge and successful checks on the exact head."""
     head = (pr.get("head") or {}).get("sha")
@@ -531,6 +537,7 @@ def collect_local(fetch, old, now, download=None):
                         records.append(dict(row, pr=pr["number"], sha=sha,
                             **human_review_evidence(reviews, complete, (pr.get("user") or {}).get("login")),
                             reported_result=row.get("acceptance_result"), acceptance_result=outcome,
+                            pr_cycle_seconds=pr_cycle_seconds(pr),
                             acceptance_basis=("merged_ci" if outcome == "accepted" else
                                               "closed_unmerged" if outcome == "rejected" else "pending_evidence"),
                             review_rounds=len([r for r in reviews if r.get("state") in ("APPROVED", "CHANGES_REQUESTED")]),

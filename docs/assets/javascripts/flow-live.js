@@ -1743,6 +1743,10 @@
             section.append(el("p", label + "/" + tr("accepted work", "受入作業") + " · " +
               (complete ? Math.round(rows.reduce((s,r) => s + r[field], 0) / wins.length) : tr("Pending", "判定保留・欠測"))));
           }
+          const cycles = wins.filter(r => core.valid(r.pr_cycle_seconds));
+          section.append(el("p", tr("PR lead time (creation to merge)", "PR作成からマージまで") + " · " +
+            (cycles.length ? Math.round(cycles.reduce((s,r) => s+r.pr_cycle_seconds,0)/cycles.length/60) + " min" : "—") +
+            " · " + cycles.length + "/" + wins.length));
           const currency = rows[0].currency;
           const cost = wins.length && final.length === rows.length && currency && rows.every(r => r.currency === currency && core.valid(r.cost))
             ? (rows.reduce((s,r) => s + r.cost, 0) / wins.length).toFixed(2) + " " + currency : "判定保留・通貨または費用欠測";

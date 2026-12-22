@@ -3,7 +3,7 @@ from pathlib import Path
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
-from flow_live_collect import human_review_evidence, work_outcome
+from flow_live_collect import human_review_evidence, work_outcome, pr_cycle_seconds
 
 
 class WorkOutcomeTests(unittest.TestCase):
@@ -41,3 +41,8 @@ class WorkOutcomeTests(unittest.TestCase):
                   dict(head_sha="abc", name="verify", id=2, status="completed", conclusion="success")]
         self.assertEqual(work_outcome(pr, [], checks), "accepted")
         self.assertEqual(work_outcome(pr, [], checks[:1]), "pending")
+
+    def test_pr_cycle_is_not_active_work_time(self):
+        self.assertEqual(pr_cycle_seconds({"created_at": "2026-12-22T00:00:00Z",
+                                           "merged_at": "2026-12-22T00:10:00Z"}), 600)
+        self.assertIsNone(pr_cycle_seconds({"created_at": "2026-12-22T00:00:00Z"}))
