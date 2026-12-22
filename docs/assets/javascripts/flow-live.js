@@ -1642,7 +1642,9 @@
           [tr("Accepted / resolved", "完遂 / 確定"), fraction(period.accepted, period.resolved)],
           [tr("First attempt accepted", "初回合格率"), fraction(period.first_attempt_accepted, period.first_attempt_resolved)],
           [tr("Token coverage", "トークン取得"), fraction(period.token_records, period.recorded)],
-          [tr("Time coverage", "時間取得"), fraction(period.time_records, period.recorded)]
+          [tr("Time coverage", "時間取得"), fraction(period.time_records, period.recorded)],
+          [tr("Cost coverage", "費用取得"), Number.isInteger(period.cost_records) ? fraction(period.cost_records, period.recorded) : "—"],
+          [tr("Intervention coverage", "介入記録取得"), Number.isInteger(period.intervention_records) ? fraction(period.intervention_records, period.recorded) : "—"]
         ].forEach(([label, value]) => {
           const row = el("div"); row.append(el("span", label), el("strong", value)); metrics.append(row);
         });

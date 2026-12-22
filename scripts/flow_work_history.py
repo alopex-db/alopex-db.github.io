@@ -48,5 +48,7 @@ def work_history(previous, prs, records, now):
                                           for r in resolved),
             "token_records": sum(r.get("tokens") is not None for r in recorded),
             "time_records": sum(r.get("elapsed_seconds") is not None for r in recorded),
+            "cost_records": sum(r.get("cost") is not None and bool(r.get("currency")) for r in recorded),
+            "intervention_records": sum(isinstance(r.get("interventions"), list) for r in recorded),
         }
     return history, periods
