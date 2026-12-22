@@ -1472,7 +1472,15 @@
         const value = [c.total_work, c.attributed_work, c.unattributed_work][i];
         if (core.valid(value)) node.textContent = new Intl.NumberFormat(document.documentElement.lang, { notation: "compact", maximumFractionDigits: 2 }).format(value) + " " + tokenUnits();
       });
-      root.append(grid);
+      const diagnostics = el("details", undefined, "token-intro-details");
+      diagnostics.append(el("summary", tr("Measurement diagnostics", "計測診断 · 割り付けと未帰属")), grid);
+      const performance = el("section", undefined, "token-panel");
+      performance.append(el("h2", tr("Agent performance", "実作業のエージェント性能")),
+        el("p", tr("Comparison pending: work acceptance and agent identity are not linked.",
+          "担当・実作業・受入結果の対応が未確認のため、性能比較は判定保留。")));
+      const research = el("a", tr("Performance measurement design", "性能の計測設計"));
+      research.href = "https://github.com/alopex-db/alopex-db.github.io/issues/109";
+      performance.append(research); root.append(performance, diagnostics);
     }
     if (!data) {
       root.append(...tokenManagementLoop(null));
