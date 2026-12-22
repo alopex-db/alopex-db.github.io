@@ -5,6 +5,8 @@ on:
     branches: [main]
     paths:
       - scripts/flow_live_collect.py
+      - scripts/flow_work_evidence.py
+      - scripts/flow_work_history.py
       - scripts/flow_live_plan.py
       - scripts/flow_stream_contracts.py
       - scripts/flow-intervention-targets.json

@@ -662,3 +662,17 @@
   align-items: baseline; gap: .1rem .4rem; font-size: .8rem; }
 .token-usage-summary .usage-providers > div > span { white-space: nowrap; text-align: right; }
 .token-usage-summary .usage-providers > div > span:last-child { grid-column: 1 / -1; text-align: left; color: var(--flow-muted); }
+
+
+/* Let each area use its content height; keep supporting evidence collapsed. */
+.flow-review-grid, .flow-live-mini-grid, .flow-overview-grid, .token-primary-grid,
+.usage-limit-grid, .usage-providers { align-items: start; }
+.flow-review-grid > *, .flow-live-mini-grid > *, .flow-overview-grid > *,
+.usage-limit-grid > * { align-self: start; height: auto; min-height: 0; }
+.flow-dashboard-area { margin-block: .7rem; padding: clamp(.55rem, 1vw, .9rem); }
+.flow-area-header { margin-bottom: .3rem; }
+.flow-live-section { margin-block: .8rem; }
+.flow-review-grid { gap: .4rem; }
+.token-page .usage-performance .usage-totals { margin-block: .2rem; gap: .2rem .6rem; }
+.usage-performance .usage-totals > div { padding-block: .12rem; }
+.usage-performance small { line-height: 1.3; }

@@ -1,0 +1,21 @@
+{
+  "observed_at": "2026-12-22T23:55:16+00:00",
+  "cutoff": "2026-12-22T23:43:07Z",
+  "inventory": "latest 300 PRs by update time",
+  "observed_prs": 300,
+  "created_since": 0,
+  "recorded_since": 0,
+  "recorded": 4,
+  "outcomes": {
+    "accepted": 4
+  },
+  "token_eligible_commits": 0,
+  "uniquely_linked_commits": 0,
+  "measurements": {
+    "tokens": 0,
+    "elapsed_seconds": 0,
+    "cost": 0,
+    "interventions": 0
+  },
+  "note": "Merge + latest successful checks is operational acceptance; review and first pass remain separate."
+}

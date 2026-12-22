@@ -1718,6 +1718,9 @@
               tr("First-pass", "初回合格") + " " + (first.length ? first.filter(r => r.acceptance_result === "accepted").length + "/" + first.length : "判定保留")));
           if (final.length < 3) section.append(el("small", tr("Comparison pending · minimum 3 resolved observations",
             "比較保留・受入確定3件以上が必要") + " (" + final.length + "/3)"));
+          const merged = rows.filter(r => r.acceptance_basis === "merged_ci").length;
+          if (merged) section.append(el("small", tr("Accepted: merged with successful head checks; review is shown separately.",
+            "受入根拠 · マージと対象SHAのCI成功。レビュー実績は別表示。") + " · " + merged));
           const pending = rows.filter(r => r.acceptance_result === "pending").length;
           const ids = new Set(rows.map(r => r.work_id));
           const tokenLinks = links.linked.filter(l => ids.has(l.work_id));
