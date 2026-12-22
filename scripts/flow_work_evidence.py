@@ -1,5 +1,6 @@
 """Validate explicit work evidence before publication; absent evidence stays unknown."""
 from datetime import datetime
+import math
 
 def validate_work_record(row):
     required = ("work_id", "attempt_id", "agent_id", "kind", "difficulty", "risk",
@@ -13,6 +14,11 @@ def validate_work_record(row):
         if field in row and not isinstance(row[field], list):
             raise ValueError("Invalid " + field)
     for field in ("tokens", "cost", "elapsed_seconds"):
-        if row.get(field) is not None and (type(row[field]) not in (int, float) or row[field] < 0):
+        if row.get(field) is not None and (type(row[field]) not in (int, float) or
+                                           not math.isfinite(row[field]) or row[field] < 0):
             raise ValueError("Invalid " + field)
-    return row
+    # Publish only the explicitly supported fields. Free-form event bodies and
+    # private metadata must remain in the source repository.
+    allowed = required + ("tokens", "cost", "elapsed_seconds", "review_rounds",
+                          "interventions", "followup")
+    return {k: row[k] for k in allowed if k in row}

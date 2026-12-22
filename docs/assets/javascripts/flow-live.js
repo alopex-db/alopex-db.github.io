@@ -1475,9 +1475,19 @@
       const diagnostics = el("details", undefined, "token-diagnostics-details");
       diagnostics.append(el("summary", tr("Measurement diagnostics", "計測診断 · 割り付けと未帰属")), grid);
       const performance = el("section", undefined, "token-panel");
-      performance.append(el("h2", tr("Agent performance", "実作業のエージェント性能")),
-        el("p", tr("Comparison pending: work acceptance and agent identity are not linked.",
-          "担当・実作業・受入結果の対応が未確認のため、性能比較は判定保留。")));
+      const work = streams.local?.data?.work_evidence;
+      performance.append(el("h2", tr("Agent performance", "実作業のエージェント性能")));
+      if (work?.status === "ok" && Array.isArray(work.records) && work.records.length) {
+        const accepted = new Set(work.records.filter(r => r.acceptance_result === "accepted").map(r => r.work_id));
+        performance.append(el("p", tr("Accepted work", "受入済み作業") + " · " + accepted.size),
+          el("small", tr("Agent comparison requires comparable work types, difficulty and intervention records.",
+            "種類・難易度・介入の比較可能性を確認するまで性能比較は判定保留。")));
+      } else {
+        performance.append(el("p", tr("Comparison pending: no linked work and acceptance records are published.",
+          "比較保留・担当と受入結果を結ぶ実作業記録が未公開。")));
+      }
+      performance.append(el("small", tr("Efficiency: time and cost per accepted work, with rework and intervention safeguards.",
+        "効率 · 受入済み作業あたりの時間・費用。手戻りと人間の介入を併記して判断。")));
       const research = el("a", tr("Performance measurement design", "性能の計測設計"));
       research.href = "https://github.com/alopex-db/alopex-db.github.io/issues/109";
       performance.append(research); root.append(performance, diagnostics);
@@ -1714,15 +1724,18 @@
         el("small", tr("Within / composition", "層内変化 / 構成変化") + " · " +
           signed(adjusted.within, unit) + " / " + signed(adjusted.composition, unit)));
       if (kind === "merge") {
-        const table = el("table"), head = el("tr");
-        ["変更行", "前 n", "後 n", "後 P50", "後 P90"].forEach(x => head.append(el("th", x)));
-        table.append(head);
+        const layers = el("div", undefined, "flow-index-layers");
         adjusted.layers.forEach(l => {
-          const row = el("tr");
-          [l.key,l.nBefore,l.nAfter,fmt(l.p50,"h"),fmt(l.p90,"h")].forEach(x => row.append(el("td",String(x))));
-          table.append(row);
+          const row = el("p");
+          row.append(el("strong", l.key + tr(" lines", " 行")),
+            el("small", "n " + l.nBefore + " → " + l.nAfter + " · P50 " +
+              fmt(l.p50Before,"h") + " → " + fmt(l.p50,"h") + " · P90 " +
+              fmt(l.p90Before,"h") + " → " + fmt(l.p90,"h")));
+          if (Math.min(l.nBefore, l.nAfter) < 5)
+            row.append(el("small", tr("Small sample · uncertain", "少数標本・不確実")));
+          layers.append(row);
         });
-        study.append(table);
+        study.append(layers);
       }
       study.append(el("small", "n=" + adjusted.n0 + " / " + adjusted.n1 +
         " · " + tr("Excluded", "共通層外") + " " + adjusted.excluded.join("/") +
@@ -1730,6 +1743,24 @@
     }
     if (anchor !== today) card.append(el("small", tr("Latest completed window ending", "直近完了窓の終了日") + " " + core.day(anchor, -1) + " UTC"));
     card.append(study);
+    if (kind === "effort") {
+      const counts = { product_jobs: 0, process_jobs: 0, unknown: 0 };
+      Object.values(ctx.runs).forEach(r => {
+        if (!r.created || r.created.slice(0, 10) < core.day(anchor, -7) ||
+            r.created.slice(0, 10) >= anchor || r.status !== "completed") return;
+        const k = r.facts?.execution_scope?.kind;
+        counts[Object.hasOwn(counts, k) ? k : "unknown"]++;
+      });
+      const evidence = el("details", undefined, "flow-overview-evidence");
+      evidence.append(el("summary", tr("Observed job scope", "実行ジョブの範囲")),
+        el("p", tr("Previous 7 completed days", "直近完了7日間") + " · " +
+          tr("Product jobs", "製品ジョブ") + " " + counts.product_jobs + " / " +
+          tr("Process jobs", "工程ジョブ") + " " + counts.process_jobs + " / " +
+          tr("Unknown", "不明") + " " + counts.unknown),
+        el("small", tr("Based on started jobs; missing inventories remain unknown.",
+          "開始したジョブに基づく分類。未収集・識別不能は不明。変更ファイルの範囲とは別の分類です。")));
+      card.append(evidence);
+    }
     const values = rows.map(r => r.value).filter(v => v !== null);
     if (values.length) {
       const high = Math.max(1, ...values), low = 0;

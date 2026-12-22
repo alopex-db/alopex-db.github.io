@@ -600,3 +600,5 @@
 .flow-overview-plot svg :is(polyline,circle,path) { fill: none; }
 .flow-overview-plot svg circle { fill: var(--flow-series-1); }
 .flow-overview-plot svg .flow-outcome-line { stroke: var(--flow-series-1); stroke-width: 2; vector-effect: non-scaling-stroke; fill: none; }
+.flow-index-layers p { margin: .35rem 0; padding-top: .25rem; border-top: 1px solid var(--flow-border); }
+.flow-index-layers strong { font-size: .75rem; }
