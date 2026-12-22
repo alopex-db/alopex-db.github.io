@@ -484,10 +484,11 @@ def collect_local(fetch, old, now, download=None):
     except (KeyError, ValueError, TypeError, *ERRORS):
         # Explicit PR evidence is a second published source. Never infer agents
         # from authors or providers. Only merged PRs with a structured block qualify.
-        records, invalid = [], 0
+        records, invalid, inventory_prs = [], 0, []
         try:
             for page in range(1, 4):
                 batch = fetch(f"pulls?state=all&sort=updated&direction=desc&per_page=100&page={page}")
+                inventory_prs.extend(batch)
                 for pr in batch:
                     match = re.search(r"```flow-work-evidence\s*\n(.*?)\n```", pr.get("body") or "", re.S)
                     if not match:
@@ -495,6 +496,10 @@ def collect_local(fetch, old, now, download=None):
                     try:
                         row = validate_work_record(json.loads(match.group(1)))
                         sha = pr["head"]["sha"]
+                        pr = fetch(f"pulls/{pr['number']}")
+                        if pr["head"]["sha"] != sha:
+                            invalid += 1
+                            continue
                         reviews, complete = inventory(fetch, f"pulls/{pr['number']}/reviews")
                         checks, checks_complete = inventory(fetch, f"commits/{sha}/check-runs", "check_runs")
                         outcome = work_outcome(pr, reviews, checks) if complete and checks_complete else "pending"
@@ -511,6 +516,17 @@ def collect_local(fetch, old, now, download=None):
             keys = [(r["work_id"], r["attempt_id"]) for r in records]
             if len(keys) != len(set(keys)):
                 raise ValueError("Duplicate work attempts")
+            for row in records:
+                refs = []
+                for other in inventory_prs:
+                    if other["number"] == row["pr"] or not other.get("merged_at"):
+                        continue
+                    pattern = rf"(?im)^\s*(reverts|follow-up to)\s+(?:#{row['pr']}\b|{re.escape(row['sha'])}\b)"
+                    match = re.search(pattern, other.get("body") or "")
+                    if match:
+                        refs.append({"pr": other["number"], "kind": match.group(1).lower(),
+                                     "merged_at": other["merged_at"]})
+                row["observed_followup"] = refs
             work = {"status": "ok", "source": "pr_bodies", "records": records,
                     "invalid": invalid, "inventory_limit": 300}
         except ERRORS:
