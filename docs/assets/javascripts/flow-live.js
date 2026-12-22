@@ -1472,7 +1472,7 @@
         const value = [c.total_work, c.attributed_work, c.unattributed_work][i];
         if (core.valid(value)) node.textContent = new Intl.NumberFormat(document.documentElement.lang, { notation: "compact", maximumFractionDigits: 2 }).format(value) + " " + tokenUnits();
       });
-      const diagnostics = el("details", undefined, "token-intro-details");
+      const diagnostics = el("details", undefined, "token-diagnostics-details");
       diagnostics.append(el("summary", tr("Measurement diagnostics", "計測診断 · 割り付けと未帰属")), grid);
       const performance = el("section", undefined, "token-panel");
       performance.append(el("h2", tr("Agent performance", "実作業のエージェント性能")),
