@@ -80,3 +80,15 @@ PR は追加＋削除行 0–50、51–300、301以上で分けた。文書・�
 マージ時間の補助情報に、日付付きの構成調整研究例と品質未確認の注意を表示する。比較対象を変える動的なサイズ調整は収集データの拡張後に検討する。画像は固定公開スナップショットを使った1280pxのローカルビルドで、補助情報を開いた状態。
 
 [変更前](https://github.com/alopex-db/alopex-db.github.io/blob/main/research/flow-index/before-merge-study.png) / [変更後](https://github.com/alopex-db/alopex-db.github.io/blob/main/research/flow-index/after-merge-study.png)
+
+## ライブ表示への移行
+
+概要は直近の完了7日窓と前7日窓を比較し、共通層の前期間構成比で標準化する。層内変化は固定重みの差、構成変化は後平均と標準化値の差。PRは追加＋削除行、CI時間・失敗は範囲、待機は範囲×OSで層別する。欠測・共通層外を併記する。PR変更量は収集時に最大80件ずつ取得し、SHA一致のキャッシュを使う。
+
+実作業の担当・受入・介入・費用の公開記録は未接続。検証器は scripts/flow_work_evidence.py に置いた。収集元接続は https://github.com/alopex-db/alopex-db.github.io/issues/110 で追跡する。
+
+画像は固定公開スナップショットを読み込むローカルビルド。取得時点の不足による比較保留もそのまま表示する。
+
+[概要 1280 変更前](https://github.com/alopex-db/alopex-db.github.io/blob/metric-index-research-20261222/research/flow-index/before-overview-1280.png) / [変更後](https://github.com/alopex-db/alopex-db.github.io/blob/metric-index-research-20261222/research/flow-index/after-overview-1280.png)
+
+[概要 375 変更前](https://github.com/alopex-db/alopex-db.github.io/blob/metric-index-research-20261222/research/flow-index/before-overview-375.png) / [変更後](https://github.com/alopex-db/alopex-db.github.io/blob/metric-index-research-20261222/research/flow-index/after-overview-375.png)
