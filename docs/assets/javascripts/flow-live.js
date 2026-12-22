@@ -1494,8 +1494,8 @@
           if (!core.valid(w.used) || !core.valid(w.limit) || !w.limit) return;
           const card = el("div", undefined, "usage-limit-card");
           const remaining = Math.max(0, 100 * (1 - w.used / w.limit));
-          const bar = el("progress"); bar.max = w.limit; bar.value = Math.min(w.used, w.limit);
-          bar.setAttribute("aria-label", tr("Used capacity", "使用済みの枠"));
+          const bar = el("progress"); bar.max = w.limit; bar.value = Math.max(0, w.limit - w.used);
+          bar.setAttribute("aria-label", tr("Remaining capacity at observation", "観測時の残り枠"));
           card.append(el("strong", tokenWorkerNames[provider] + " · " + (tokenWindowKinds[w.kind]?.() ?? tr("Unknown window", "枠不明"))),
             el("strong", new Intl.NumberFormat(document.documentElement.lang, { maximumFractionDigits: 1 }).format(remaining) + "% " +
               tr("remaining at observation", "観測時の残り")), bar);
@@ -1526,14 +1526,26 @@
           tr("Last observed", "最終観測") + " " + (days.at(-1)?.date || "—")));
       const bars = el("div", undefined, "token-daily-bars");
       const max = Math.max(1, ...days.map(d => d.work));
+      const composition = core.usageComposition(days, data.providers, usageDays);
       const first = Date.parse(days[0]?.date), last = Date.parse(days.at(-1)?.date);
       const count = Number.isFinite(first) && Number.isFinite(last) ? Math.round((last - first) / 86400000) + 1 : 0;
       const byDate = new Map(days.map(d => [d.date, d]));
+      const partsByDate = new Map(composition.points.map(p => [p.date, p]));
       bars.style.setProperty("--usage-days", String(Math.max(count, 1)));
       for (let i = 0; i < count; i++) {
         const date = new Date(first + i * 86400000).toISOString().slice(0,10), d = byDate.get(date);
         const bar = el("span", undefined, d ? "token-daily-bar" : "usage-missing-day");
         if (d) bar.style.height = 100*d.work/max + "%";
+        const parts = partsByDate.get(date);
+        if (d && parts && d.work > 0) {
+          bar.classList.add("usage-stacked-day");
+          for (const [key, amount] of [...Object.entries(parts.parts), ["unattributed", parts.remainder]]) {
+            if (!amount) continue;
+            const segment = el("span", undefined, "usage-segment usage-segment-" + key);
+            segment.style.height = 100 * amount / d.work + "%";
+            bar.append(segment);
+          }
+        }
         bar.title = date + " · " + (d ? tokenAmount(d.work) : tr("No observation", "未観測")); bars.append(bar);
       }
       const dates = el("div", undefined, "usage-date-labels");
@@ -1546,20 +1558,30 @@
       });
       box.append(totals);
       const providers = el("div", undefined, "usage-providers");
-      Object.entries(data.providers ?? {}).forEach(([provider, info]) => {
-        const values = core.usageCalendarDays(info.daily, usageDays);
-        if (!values.length) return;
-        const amount = values.reduce((s,d) => s + d.work, 0);
+      Object.entries(composition.totals).forEach(([provider, amount]) => {
         const row = el("div");
-        row.append(el("strong", tokenWorkerNames[provider]), el("span", tokenAmount(amount) + " " + tokenUnits()),
+        row.append(el("strong", tokenWorkerNames[provider], "usage-key usage-key-" + provider), el("span", tokenAmount(amount)),
           el("span", total ? (100 * amount / total).toFixed(1) + "%" : "—"));
         providers.append(row);
       });
-      const breakdown = el("details", undefined, "usage-breakdown");
-      breakdown.append(el("summary", tr("Provider breakdown", "提供元別の内訳")), providers,
-        el("small", tr("Provider is the measurement source, not the assigned agent.",
-          "提供元は計測元です。作業担当の性能順位には使用しません。")));
-      box.append(breakdown);
+      const remainder = composition.points.reduce((s,p) => s+p.remainder, 0);
+      if (remainder > 0) {
+        const row = el("div");
+        row.append(el("strong", tr("Source unknown", "提供元不明"), "usage-key usage-key-unattributed"),
+          el("span", tokenAmount(remainder)), el("span", (100 * remainder / total).toFixed(1) + "%"));
+        providers.append(row);
+      }
+      if (providers.children.length) {
+        const note = el("small", tr("Providers identify measurement sources, not agents.",
+          "提供元は計測元です。作業担当の性能順位には使用しません。"));
+        if (compact) {
+          const details = el("details", undefined, "usage-breakdown");
+          details.append(el("summary", tr("Provider breakdown", "提供元別の内訳")), providers, note);
+          box.append(details);
+        } else box.append(providers, note);
+      }
+      if (!composition.reconciled) box.append(el("small", tr("Source totals exceed the published daily total; breakdown withheld.",
+        "提供元別合計が日次総量を超えるため、内訳は表示しません。")));
     }
     return box;
   }

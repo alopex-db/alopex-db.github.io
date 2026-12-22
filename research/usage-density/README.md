@@ -13,5 +13,10 @@ and currency. No model or token price is inferred. Limits use the last published
 window observations, not an assumed quota. The 24h selector uses the current
 UTC daily bucket because the usage source has daily granularity.
 
+Daily token bars stack the observed provider amounts and any remaining
+unattributed amount against the published daily total. Inconsistent provider
+totals suppress the breakdown. Provider names describe measurement sources.
+The token view shows the source amounts and shares beside the chart.
+
 The screenshot evidence is for layout and source behavior. It does not establish
 agent performance from the small, incomplete work sample.
