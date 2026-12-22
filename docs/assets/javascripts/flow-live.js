@@ -1664,7 +1664,12 @@
     const body = el("tbody");
     rows.forEach(r => { const row = el("tr"); [r.date, signed(r.delta, "h/d"), signed(r.accel, "h/d²")]
       .forEach(t => row.append(el("td", t))); body.append(row); });
-    table.append(body); details.append(table); return details;
+    table.append(body);
+    const study = el("p", tr("Historical size-stratified study: 2026-12-07–20 UTC. Mean 21.16 → 19.97 h; at the earlier size mix, 17.44 h. This is descriptive and does not establish a quality improvement.",
+      "変更量別の研究例 2026-12-07〜20 UTC。平均 21.16 → 19.97 h。前期間のサイズ構成に固定すると 17.44 h。品質改善や因果効果は未確認。"));
+    const source = el("a", tr("Study and limitations", "研究と制約"));
+    source.href = "https://github.com/alopex-db/alopex-db.github.io/issues/67";
+    study.append(" · ", source); details.append(study, table); return details;
   }
   let overviewDays = 30;
   function overviewCard(kind, today) {
