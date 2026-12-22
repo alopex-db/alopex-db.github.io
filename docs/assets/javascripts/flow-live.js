@@ -1482,6 +1482,33 @@
         performance.append(el("p", tr("Accepted work", "受入済み作業") + " · " + accepted.size),
           el("small", tr("Agent comparison requires comparable work types, difficulty and intervention records.",
             "種類・難易度・介入の比較可能性を確認するまで性能比較は判定保留。")));
+        const groups = new Map();
+        work.records.forEach(r => {
+          const key = JSON.stringify([r.agent_id, r.kind, r.difficulty]);
+          if (!groups.has(key)) groups.set(key, []);
+          groups.get(key).push(r);
+        });
+        groups.forEach((rows, key) => {
+          const [agent, kind, difficulty] = JSON.parse(key);
+          const final = rows.filter(r => ["accepted", "rejected"].includes(r.acceptance_result));
+          const wins = final.filter(r => r.acceptance_result === "accepted");
+          const first = final.filter(r => r.attempt_index === 1);
+          const section = el("div");
+          section.append(el("strong", agent + " · " + kind + " · " + difficulty),
+            el("p", tr("Acceptance", "完遂") + " " + wins.length + "/" + final.length + " · " +
+              tr("First-pass", "初回合格") + " " + (first.length ? first.filter(r => r.acceptance_result === "accepted").length + "/" + first.length : "判定保留")));
+          for (const [field, label] of [["elapsed_seconds", "秒"], ["tokens", "トークン"]]) {
+            const complete = wins.length && rows.every(r => core.valid(r[field]));
+            section.append(el("p", label + "/" + tr("accepted work", "受入作業") + " · " +
+              (complete ? Math.round(rows.reduce((s,r) => s + r[field], 0) / wins.length) : tr("Pending", "判定保留・欠測"))));
+          }
+          const currency = rows[0].currency;
+          const cost = wins.length && currency && rows.every(r => r.currency === currency && core.valid(r.cost))
+            ? (rows.reduce((s,r) => s + r.cost, 0) / wins.length).toFixed(2) + " " + currency : "判定保留・通貨または費用欠測";
+          section.append(el("p", tr("Cost per accepted work", "受入作業あたり費用") + " · " + cost),
+            el("small", tr("Small strata cannot establish a comparison.", "少数層は比較保留。受入結果と介入・手戻りの確認が必要。")));
+          performance.append(section);
+        });
       } else {
         performance.append(el("p", tr("Comparison pending: no linked work and acceptance records are published.",
           "比較保留・担当と受入結果を結ぶ実作業記録が未公開。")));
