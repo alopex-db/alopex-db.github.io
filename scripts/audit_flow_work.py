@@ -42,11 +42,18 @@ def main():
     linked = sum(len([r for r in records if r.get("sha") == c.get("sha") or
                       (isinstance(c.get("pr"), int) and r.get("pr") == c["pr"])]) == 1 for c in eligible)
     recent = [p for p in prs if p["created_at"] >= args.since]
+    tiers = Counter(c.get("tier") or "unknown" for c in tokens)
+    repo_commits = [c for c in tokens if c.get("repo") == "alopex"]
     report = dict(observed_at=datetime.now(timezone.utc).isoformat(timespec="seconds"),
         cutoff=args.since, inventory="latest 300 PRs by update time", observed_prs=len(prs),
         created_since=len(recent), recorded_since=sum(r["pr"] in {p["number"] for p in recent} for r in records),
         recorded=len(records), outcomes=dict(Counter(r["outcome"] for r in records)),
         token_eligible_commits=len(eligible), uniquely_linked_commits=linked,
+        published_token_commits=len(tokens), token_tiers=dict(tiers),
+        product_token_commits=len(repo_commits),
+        linked_work_records=len({r["work_id"] for r in records if any(
+            c.get("sha") == r.get("sha") or (isinstance(c.get("pr"), int) and c["pr"] == r["pr"])
+            for c in eligible)}),
         measurements={k: sum(r.get(k) is not None for r in records)
                       for k in ("tokens", "elapsed_seconds", "cost", "interventions")},
         note="Merge + latest successful checks is operational acceptance; review and first pass remain separate.")
