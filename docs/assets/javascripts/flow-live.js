@@ -1485,6 +1485,11 @@
           el("small", tr("Latest up to 300 PRs by update time", "更新順の直近最大300 PR")));
       }
       if (work?.status === "ok" && Array.isArray(work.records) && work.records.length) {
+        const links = core.workTokenLinks(work.records, core.tokenData(streams.tokens)?.commits || []);
+        performance.append(el("p", tr("Confirmed token links", "確定トークン結合") + " · " +
+          links.linked.length + "/" + (links.linked.length + links.unmatched.length)),
+          el("small", tr("Unlinked: other repositories, unconfirmed tiers, missing or ambiguous work.",
+            "未結合 · 他リポジトリ・未確定区分・作業記録なし・複数候補。")));
         const accepted = new Set(work.records.filter(r => r.acceptance_result === "accepted").map(r => r.work_id));
         performance.append(el("p", tr("Accepted work", "受入済み作業") + " · " + accepted.size),
           el("small", tr("Agent comparison requires comparable work types, difficulty and intervention records.",
@@ -1505,6 +1510,12 @@
             el("p", tr("Acceptance", "完遂") + " " + wins.length + "/" + final.length + " · " +
               tr("First-pass", "初回合格") + " " + (first.length ? first.filter(r => r.acceptance_result === "accepted").length + "/" + first.length : "判定保留")));
           const pending = rows.filter(r => r.acceptance_result === "pending").length;
+          const ids = new Set(rows.map(r => r.work_id));
+          const tokenLinks = links.linked.filter(l => ids.has(l.work_id));
+          if (wins.length && tokenLinks.length && rows.every(r => tokenLinks.some(l => l.work_id === r.work_id)))
+            section.append(el("p", tr("Linked work tokens / accepted", "結合作業トークン / 受入") + " · " +
+              Math.round(tokenLinks.reduce((s,l) => s+l.work,0) / wins.length)));
+          else section.append(el("p", tr("Linked tokens pending", "結合作業トークン / 受入 · 判定保留・結合不足")));
           section.append(el("p", tr("Pending acceptance", "受入未確定") + " · " + pending),
             el("p", tr("Observed changes and reviews", "実績監査") + " · " + rows.map(r =>
               "#" + r.pr + " · " + (r.changed_lines ?? "—") + " 行 · " + (r.review_rounds ?? "—") + " レビュー").join(" / ")));
