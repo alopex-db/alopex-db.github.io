@@ -1483,8 +1483,20 @@
           work.inventory_count + " (" + (100 * work.recorded_prs / work.inventory_count).toFixed(1) + "%)"),
           el("p", tr("Resolved outcomes", "受入確定率") + " · " + resolved + "/" + work.records.length),
           el("small", tr("Latest up to 300 PRs by update time", "更新順の直近最大300 PR")));
+        if (work.daily) {
+          const trend = el("details");
+          trend.append(el("summary", tr("Coverage by creation date", "作成日別の記録率")));
+          Object.entries(work.daily).sort(([a],[b]) => b.localeCompare(a)).slice(0,14).forEach(([date, n]) =>
+            trend.append(el("p", date + " · " + n.recorded + "/" + n.total + " (" + (100*n.recorded/n.total).toFixed(1) + "%)")));
+          performance.append(trend);
+        }
       }
       if (work?.status === "ok" && Array.isArray(work.records) && work.records.length) {
+        const links = core.workTokenLinks(work.records, core.tokenData(streams.tokens)?.commits || []);
+        performance.append(el("p", tr("Confirmed token links", "確定トークン結合") + " · " +
+          links.linked.length + "/" + (links.linked.length + links.unmatched.length)),
+          el("small", tr("Unlinked: other repositories, unconfirmed tiers, missing or ambiguous work.",
+            "未結合 · 他リポジトリ・未確定区分・作業記録なし・複数候補。")));
         const accepted = new Set(work.records.filter(r => r.acceptance_result === "accepted").map(r => r.work_id));
         performance.append(el("p", tr("Accepted work", "受入済み作業") + " · " + accepted.size),
           el("small", tr("Agent comparison requires comparable work types, difficulty and intervention records.",
@@ -1505,9 +1517,19 @@
             el("p", tr("Acceptance", "完遂") + " " + wins.length + "/" + final.length + " · " +
               tr("First-pass", "初回合格") + " " + (first.length ? first.filter(r => r.acceptance_result === "accepted").length + "/" + first.length : "判定保留")));
           const pending = rows.filter(r => r.acceptance_result === "pending").length;
+          const ids = new Set(rows.map(r => r.work_id));
+          const tokenLinks = links.linked.filter(l => ids.has(l.work_id));
+          if (wins.length && tokenLinks.length && rows.every(r => tokenLinks.some(l => l.work_id === r.work_id)))
+            section.append(el("p", tr("Linked work tokens / accepted", "結合作業トークン / 受入") + " · " +
+              Math.round(tokenLinks.reduce((s,l) => s+l.work,0) / wins.length)));
+          else section.append(el("p", tr("Linked tokens pending", "結合作業トークン / 受入 · 判定保留・結合不足")));
           section.append(el("p", tr("Pending acceptance", "受入未確定") + " · " + pending),
             el("p", tr("Observed changes and reviews", "実績監査") + " · " + rows.map(r =>
               "#" + r.pr + " · " + (r.changed_lines ?? "—") + " 行 · " + (r.review_rounds ?? "—") + " レビュー").join(" / ")));
+          section.append(el("p", tr("Human change requests", "人間の変更要求") + " · " +
+            rows.reduce((n,r) => n + (r.observed_change_requests || 0), 0)),
+            el("small", tr("Review requests only; other interventions and severity may be missing.",
+              "レビューの変更要求のみ。その他の介入と重さは未取得の場合があります。")));
           for (const [field, label] of [["elapsed_seconds", "秒"], ["tokens", "トークン"]]) {
             const complete = wins.length && rows.every(r => core.valid(r[field]));
             section.append(el("p", label + "/" + tr("accepted work", "受入作業") + " · " +
