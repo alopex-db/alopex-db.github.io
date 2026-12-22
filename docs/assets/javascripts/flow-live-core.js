@@ -492,6 +492,76 @@
     return { value, upper: kind === "merge" || kind === "wait" ? p90(samples) : null,
       n, eligible, covered, complete: !missing };
   }
+  // Compare completed adjacent windows using baseline stratum weights.
+  function stratified(kind, context, today) {
+    const end = day(today, -1), split = day(today, -7), start = day(today, -14);
+    const groups = [new Map(), new Map()];
+    let missing = 0;
+    const add = (date, group, value) => {
+      if (!date || date < start || date > end) return;
+      if (!group || !valid(value)) { missing++; return; }
+      const map = groups[date < split ? 0 : 1];
+      if (!map.has(group)) map.set(group, []);
+      map.get(group).push(value);
+    };
+    const source = kind === "merge" ? "prs" : "runs";
+    const through = context.through?.[source];
+    if (!context.complete[source] || !through || through.slice(0, 10) < today || context.sourceFailed?.[source])
+      return { reason: "inventory" };
+    if (kind === "merge") {
+      Object.values(context.prs).forEach(p => {
+        if (!p.merged) return;
+        const size = p.change_size;
+        const lines = size && Number.isInteger(size.additions) && Number.isInteger(size.deletions)
+          ? size.additions + size.deletions : null;
+        add(p.merged.slice(0,10), lines === null ? null : lines <= 50 ? "0–50" : lines <= 300 ? "51–300" : "301+",
+          (Date.parse(p.merged) - Date.parse(p.created)) / 3600000);
+      });
+    } else {
+      Object.values(context.runs).forEach(r => {
+        const date = r.created?.slice(0,10);
+        if (!date || date < start || date > end) return;
+        const scope = ["product","process"].includes(r.scope) ? r.scope : null;
+        if (r.status !== "completed") { missing++; return; }
+        if (kind === "effort") {
+          if (context.effortScope && context.effortScope !== "all") {
+            if (context.effortScope === "push" ? r.event !== "push" :
+              r.event !== "pull_request" || scope !== context.effortScope) return;
+          }
+          add(date, scope, r.facts?.job_minutes == null ? null : r.facts.job_minutes / 60);
+        } else if (kind === "failure") {
+          if (["success","failure","timed_out","startup_failure"].includes(r.conclusion))
+            add(date, scope, r.conclusion === "success" ? 0 : 100);
+        } else {
+          const os = r.facts?.wait_by_os;
+          if (!os) { missing++; return; }
+          Object.entries(os).forEach(([name, value]) => {
+            if (context.runner && context.runner !== "all" && context.runner !== name) return;
+            (value.values || []).forEach(v => add(date, scope ? scope + "/" + name : null, v));
+            missing += value.unknown || 0;
+          });
+        }
+      });
+    }
+    const keys = [...groups[0].keys()].filter(k => groups[1].has(k)).sort();
+    if (!keys.length) return { reason: "strata", missing };
+    const layers = keys.map(key => ({key, before: groups[0].get(key), after: groups[1].get(key)}));
+    const n0 = layers.reduce((s,l) => s+l.before.length,0), n1 = layers.reduce((s,l) => s+l.after.length,0);
+    const mean = a => a.reduce((s,v) => s+v,0)/a.length;
+    const before = layers.reduce((s,l) => s+l.before.length/n0*mean(l.before),0);
+    const standardized = layers.reduce((s,l) => s+l.before.length/n0*mean(l.after),0);
+    const after = layers.reduce((s,l) => s+l.after.length/n1*mean(l.after),0);
+    const quantile = (fraction) => {
+      const weighted = layers.flatMap(l => l.after.map(v => [v,l.before.length/n0/l.after.length])).sort((a,b) => a[0]-b[0]);
+      let sum = 0;
+      for (const [v,w] of weighted) { sum += w; if (sum + 1e-12 >= fraction) return v; }
+      return weighted.at(-1)[0];
+    };
+    return { layers: layers.map(l => ({key:l.key, nBefore:l.before.length, nAfter:l.after.length,
+      p50:median(l.after), p90:p90(l.after)})), n0,n1, before,after,standardized,
+      p50:quantile(.5), p90:quantile(.9), within:standardized-before, composition:after-standardized,
+      missing, excluded: groups.map((g,i) => [...g.values()].reduce((s,a) => s+a.length,0)-(i ? n1 : n0)) };
+  }
   function series(kind, context, today, count = 30, mode = "rolling") {
     const all = [];
     for (let i = -count - 1; i <= -1; i++) {
@@ -822,5 +892,5 @@
       improved: sufficient && a !== b ? (low ? b < a : b > a) : null,
       achieved: sufficient && goal !== null ? (low ? b <= goal : b >= goal) : null };
   }
-  return { issueComparison, issueRange, issueValueScale, issueTimeScale, issueFlags, issueSeries, restoreEvidence, finalFailureBucket, failureBreakdown, definitions, filename, legacyEnvelope, routingDays, versionReason, outcomeCounts, artifactBytes, failureGroups, routeCategory, day, valid, median, p90, envelope, tokenData, tokenChart, tokenEvidence, tokenOutputDays, tokenOutputEvidence, tokenInterventionComparison, tokenWindowPace, tokenAssignedWork, tokenRepository, tokenIssueRows, tokenCommits, join, windowValue, series, mergeObservation, mergeReduction, ciTarget, effortMix, interventionGroups };
+  return { stratified, issueComparison, issueRange, issueValueScale, issueTimeScale, issueFlags, issueSeries, restoreEvidence, finalFailureBucket, failureBreakdown, definitions, filename, legacyEnvelope, routingDays, versionReason, outcomeCounts, artifactBytes, failureGroups, routeCategory, day, valid, median, p90, envelope, tokenData, tokenChart, tokenEvidence, tokenOutputDays, tokenOutputEvidence, tokenInterventionComparison, tokenWindowPace, tokenAssignedWork, tokenRepository, tokenIssueRows, tokenCommits, join, windowValue, series, mergeObservation, mergeReduction, ciTarget, effortMix, interventionGroups };
 });

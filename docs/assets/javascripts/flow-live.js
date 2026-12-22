@@ -1472,7 +1472,15 @@
         const value = [c.total_work, c.attributed_work, c.unattributed_work][i];
         if (core.valid(value)) node.textContent = new Intl.NumberFormat(document.documentElement.lang, { notation: "compact", maximumFractionDigits: 2 }).format(value) + " " + tokenUnits();
       });
-      root.append(grid);
+      const diagnostics = el("details", undefined, "token-diagnostics-details");
+      diagnostics.append(el("summary", tr("Measurement diagnostics", "計測診断 · 割り付けと未帰属")), grid);
+      const performance = el("section", undefined, "token-panel");
+      performance.append(el("h2", tr("Agent performance", "実作業のエージェント性能")),
+        el("p", tr("Comparison pending: work acceptance and agent identity are not linked.",
+          "担当・実作業・受入結果の対応が未確認のため、性能比較は判定保留。")));
+      const research = el("a", tr("Performance measurement design", "性能の計測設計"));
+      research.href = "https://github.com/alopex-db/alopex-db.github.io/issues/109";
+      performance.append(research); root.append(performance, diagnostics);
     }
     if (!data) {
       root.append(...tokenManagementLoop(null));
@@ -1664,13 +1672,16 @@
     const body = el("tbody");
     rows.forEach(r => { const row = el("tr"); [r.date, signed(r.delta, "h/d"), signed(r.accel, "h/d²")]
       .forEach(t => row.append(el("td", t))); body.append(row); });
-    table.append(body); details.append(table); return details;
+    table.append(body);
+    details.append(table); return details;
   }
   let overviewDays = 30;
   function overviewCard(kind, today) {
     const ctx = kind === "wait" ? { ...context, runner: waitOS } :
       kind === "effort" ? { ...context, effortScope } : context;
-    const { rows, last, prior, improvement } = core.series(kind, ctx, today, overviewDays, "rolling");
+    const through = ctx.through?.[kind === "merge" ? "prs" : "runs"]?.slice(0, 10);
+    const anchor = through && through < today ? through : today;
+    const { rows, last, prior, improvement } = core.series(kind, ctx, anchor, overviewDays, "rolling");
     const card = el("article", undefined, "flow-overview-tile");
     card.append(el("h3", metrics[kind]() + " · " + units[kind] + " / " + tr("7-day window", "7日窓")));
     card.append(el("strong", fmt(last.value, units[kind]), "flow-overview-value"));
@@ -1690,6 +1701,35 @@
         last.value === null || prior.value === null ? tr("No samples", "標本なし") : tr("Zero baseline", "比較基準ゼロ");
       card.append(el("small", reason));
     }
+    const adjusted = core.stratified(kind, ctx, anchor);
+    const study = el("section", undefined, "flow-index-study");
+    study.append(el("h4", tr("Composition-adjusted comparison", "構成調整済み比較")));
+    if (adjusted.reason) {
+      study.append(el("small", tr("Comparison pending: missing inventory or common strata",
+        "比較保留・収集範囲または共通層の不足")));
+    } else {
+      const unit = units[kind];
+      study.append(el("p", tr("Fixed previous mix", "前期間の構成に固定") + " · " +
+        fmt(adjusted.before, unit) + " → " + fmt(adjusted.standardized, unit)),
+        el("small", tr("Within / composition", "層内変化 / 構成変化") + " · " +
+          signed(adjusted.within, unit) + " / " + signed(adjusted.composition, unit)));
+      if (kind === "merge") {
+        const table = el("table"), head = el("tr");
+        ["変更行", "前 n", "後 n", "後 P50", "後 P90"].forEach(x => head.append(el("th", x)));
+        table.append(head);
+        adjusted.layers.forEach(l => {
+          const row = el("tr");
+          [l.key,l.nBefore,l.nAfter,fmt(l.p50,"h"),fmt(l.p90,"h")].forEach(x => row.append(el("td",String(x))));
+          table.append(row);
+        });
+        study.append(table);
+      }
+      study.append(el("small", "n=" + adjusted.n0 + " / " + adjusted.n1 +
+        " · " + tr("Excluded", "共通層外") + " " + adjusted.excluded.join("/") +
+        " · " + tr("Missing", "欠測") + " " + adjusted.missing));
+    }
+    if (anchor !== today) card.append(el("small", tr("Latest completed window ending", "直近完了窓の終了日") + " " + core.day(anchor, -1) + " UTC"));
+    card.append(study);
     const values = rows.map(r => r.value).filter(v => v !== null);
     if (values.length) {
       const high = Math.max(1, ...values), low = 0;
