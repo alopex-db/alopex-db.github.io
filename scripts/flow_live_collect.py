@@ -462,30 +462,7 @@ def collect_local(fetch, old, now, download=None):
             raise ValueError("Duplicate work attempts")
         work = {"status": "ok", "source_sha": head, "records": records}
     except (KeyError, ValueError, TypeError, *ERRORS):
-        # Explicit PR evidence is a second published source. Never infer agents
-        # from authors or providers. Only merged PRs with a structured block qualify.
-        records, invalid = [], 0
-        try:
-            for page in range(1, 4):
-                batch = fetch(f"pulls?state=all&sort=updated&direction=desc&per_page=100&page={page}")
-                for pr in batch:
-                    match = re.search(r"```flow-work-evidence\s*\n(.*?)\n```", pr.get("body") or "", re.S)
-                    if not match:
-                        continue
-                    try:
-                        row = validate_work_record(json.loads(match.group(1)))
-                        records.append(dict(row, pr=pr["number"], sha=pr["head"]["sha"]))
-                    except (KeyError, ValueError, TypeError):
-                        invalid += 1
-                if len(batch) < 100:
-                    break
-            keys = [(r["work_id"], r["attempt_id"]) for r in records]
-            if len(keys) != len(set(keys)):
-                raise ValueError("Duplicate work attempts")
-            work = {"status": "ok", "source": "pr_bodies", "records": records,
-                    "invalid": invalid, "inventory_limit": 300}
-        except ERRORS:
-            pass
+        pass
     return {"work_evidence": work, "records": measure.collect_local(measure.LimitedFetch(fetch, 150), head,
                                              old.get("records", []), download),
             "head": head, "through": stamp(now)}

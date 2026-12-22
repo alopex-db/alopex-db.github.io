@@ -19,6 +19,6 @@ def validate_work_record(row):
             raise ValueError("Invalid " + field)
     # Publish only the explicitly supported fields. Free-form event bodies and
     # private metadata must remain in the source repository.
-    allowed = required + ("tokens", "cost", "currency", "elapsed_seconds", "review_rounds",
-                          "interventions", "followup", "ended_at", "attempt_index", "pr", "sha")
+    allowed = required + ("tokens", "cost", "elapsed_seconds", "review_rounds",
+                          "interventions", "followup")
     return {k: row[k] for k in allowed if k in row}
