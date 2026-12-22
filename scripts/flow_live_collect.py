@@ -543,6 +543,9 @@ def collect_local(fetch, old, now, download=None):
                     bucket["total"] += 1
                     bucket["recorded"] += int(pr["number"] in recorded)
             work["daily"] = daily
+            from flow_work_history import work_history
+            previous = old.get("work_evidence", {}).get("history", {})
+            work["history"], work["periods"] = work_history(previous, inventory_prs, records, now)
         except ERRORS:
             pass
     return {"work_evidence": work, "records": measure.collect_local(measure.LimitedFetch(fetch, 150), head,

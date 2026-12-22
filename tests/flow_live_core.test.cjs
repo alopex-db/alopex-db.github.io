@@ -2,6 +2,15 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const core = require("../docs/assets/javascripts/flow-live-core.js");
 
+test("usage periods use UTC calendar dates rather than the last N observations", () => {
+  const days = [{date:"2026-12-15",work:1},{date:"2026-12-16",work:2},
+    {date:"2026-12-22",work:3},{date:"2026-12-23",work:4}];
+  const now = Date.parse("2026-12-22T18:00:00Z");
+  assert.deepEqual(core.usageCalendarDays(days, 7, now).map(d => d.work), [2,3]);
+  assert.deepEqual(core.usageCalendarDays(days, 1, now).map(d => d.work), [3]);
+  assert.deepEqual(core.usageCalendarDays(days, 14, now), []);
+});
+
 const today = "2026-12-17";
 function sample() {
   const prs = {}, runs = {};

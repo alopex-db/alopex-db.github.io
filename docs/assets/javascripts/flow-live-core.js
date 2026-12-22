@@ -892,6 +892,17 @@
       improved: sufficient && a !== b ? (low ? b < a : b > a) : null,
       achieved: sufficient && goal !== null ? (low ? b <= goal : b >= goal) : null };
   }
+  // Daily source buckets use UTC dates. Include the current, possibly partial,
+  // UTC day; never substitute the last N observed days for a calendar window.
+  function usageCalendarDays(rows, days, now = Date.now()) {
+    if (![1, 7, 30, 90].includes(days) || !Number.isFinite(now)) return [];
+    const today = Math.floor(now / 86400000) * 86400000;
+    const first = today - (days - 1) * 86400000;
+    return (Array.isArray(rows) ? rows : []).filter(row => {
+      const at = Date.parse(row?.date + "T00:00:00Z");
+      return Number.isFinite(at) && at >= first && at <= today && valid(row.work);
+    }).sort((a, b) => a.date.localeCompare(b.date));
+  }
   function workTokenLinks(records, commits) {
     const linked = [], unmatched = [];
     for (const commit of commits || []) {
@@ -905,5 +916,5 @@
     }
     return { linked, unmatched };
   }
-  return { workTokenLinks, stratified, issueComparison, issueRange, issueValueScale, issueTimeScale, issueFlags, issueSeries, restoreEvidence, finalFailureBucket, failureBreakdown, definitions, filename, legacyEnvelope, routingDays, versionReason, outcomeCounts, artifactBytes, failureGroups, routeCategory, day, valid, median, p90, envelope, tokenData, tokenChart, tokenEvidence, tokenOutputDays, tokenOutputEvidence, tokenInterventionComparison, tokenWindowPace, tokenAssignedWork, tokenRepository, tokenIssueRows, tokenCommits, join, windowValue, series, mergeObservation, mergeReduction, ciTarget, effortMix, interventionGroups };
+  return { usageCalendarDays, workTokenLinks, stratified, issueComparison, issueRange, issueValueScale, issueTimeScale, issueFlags, issueSeries, restoreEvidence, finalFailureBucket, failureBreakdown, definitions, filename, legacyEnvelope, routingDays, versionReason, outcomeCounts, artifactBytes, failureGroups, routeCategory, day, valid, median, p90, envelope, tokenData, tokenChart, tokenEvidence, tokenOutputDays, tokenOutputEvidence, tokenInterventionComparison, tokenWindowPace, tokenAssignedWork, tokenRepository, tokenIssueRows, tokenCommits, join, windowValue, series, mergeObservation, mergeReduction, ciTarget, effortMix, interventionGroups };
 });
