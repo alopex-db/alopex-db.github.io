@@ -220,6 +220,8 @@ def collect_prs(fetch, old, now):
         else:
             raw_prs = rows
     issues = result["issues"]
+    size_budget = 80
+    previous_prs = old.get("prs", {})
     for number, pr in raw_prs.items():
         for ref in slices.links(pr.get("body")):
             key = str(ref["number"])
@@ -230,7 +232,20 @@ def collect_prs(fetch, old, now):
                         issues[key] = slices.issue_record(item)
                 except ERRORS:
                     pass
+        cached = previous_prs.get(str(number), {})
+        size = cached.get("change_size") if cached.get("head") == (pr.get("head") or {}).get("sha") else None
+        if pr.get("merged_at") and size is None and size_budget > 0:
+            size_budget -= 1
+            try:
+                detail = fetch(f"pulls/{number}")
+                if (detail.get("head") or {}).get("sha") == (pr.get("head") or {}).get("sha"):
+                    fields = ("additions", "deletions", "changed_files")
+                    if all(type(detail.get(k)) is int and detail[k] >= 0 for k in fields):
+                        size = {k: detail[k] for k in fields}
+            except ERRORS:
+                pass
         result["prs"][str(number)] = {
+            "change_size": size,
             "number": number, "title": (pr.get("title") or "")[:160],
             "created": pr.get("created_at"), "updated": pr.get("updated_at"),
             "merged": pr.get("merged_at"), "state": pr.get("state"), "draft": bool(pr.get("draft")),

@@ -1673,11 +1673,7 @@
     rows.forEach(r => { const row = el("tr"); [r.date, signed(r.delta, "h/d"), signed(r.accel, "h/d²")]
       .forEach(t => row.append(el("td", t))); body.append(row); });
     table.append(body);
-    const study = el("p", tr("Historical size-stratified study: 2026-12-07–20 UTC. Mean 21.16 → 19.97 h; at the earlier size mix, 17.44 h. This is descriptive and does not establish a quality improvement.",
-      "変更量別の研究例 2026-12-07〜20 UTC。平均 21.16 → 19.97 h。前期間のサイズ構成に固定すると 17.44 h。品質改善や因果効果は未確認。"));
-    const source = el("a", tr("Study and limitations", "研究と制約"));
-    source.href = "https://github.com/alopex-db/alopex-db.github.io/issues/67";
-    study.append(" · ", source); details.append(study, table); return details;
+    details.append(table); return details;
   }
   let overviewDays = 30;
   function overviewCard(kind, today) {
@@ -1703,6 +1699,34 @@
         last.value === null || prior.value === null ? tr("No samples", "標本なし") : tr("Zero baseline", "比較基準ゼロ");
       card.append(el("small", reason));
     }
+    const adjusted = core.stratified(kind, ctx, today);
+    const study = el("section", undefined, "flow-index-study");
+    study.append(el("h4", tr("Composition-adjusted comparison", "構成調整済み比較")));
+    if (adjusted.reason) {
+      study.append(el("small", tr("Comparison pending: missing inventory or common strata",
+        "比較保留・収集範囲または共通層の不足")));
+    } else {
+      const unit = units[kind];
+      study.append(el("p", tr("Fixed previous mix", "前期間の構成に固定") + " · " +
+        fmt(adjusted.before, unit) + " → " + fmt(adjusted.standardized, unit)),
+        el("small", tr("Within / composition", "層内変化 / 構成変化") + " · " +
+          signed(adjusted.within, unit) + " / " + signed(adjusted.composition, unit)));
+      if (kind === "merge") {
+        const table = el("table"), head = el("tr");
+        ["変更行", "前 n", "後 n", "後 P50", "後 P90"].forEach(x => head.append(el("th", x)));
+        table.append(head);
+        adjusted.layers.forEach(l => {
+          const row = el("tr");
+          [l.key,l.nBefore,l.nAfter,fmt(l.p50,"h"),fmt(l.p90,"h")].forEach(x => row.append(el("td",String(x))));
+          table.append(row);
+        });
+        study.append(table);
+      }
+      study.append(el("small", "n=" + adjusted.n0 + " / " + adjusted.n1 +
+        " · " + tr("Excluded", "共通層外") + " " + adjusted.excluded.join("/") +
+        " · " + tr("Missing", "欠測") + " " + adjusted.missing));
+    }
+    card.append(study);
     const values = rows.map(r => r.value).filter(v => v !== null);
     if (values.length) {
       const high = Math.max(1, ...values), low = 0;

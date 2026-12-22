@@ -610,3 +610,18 @@ test("merge card explains missing observations and computes signed comparisons",
   assert.equal(core.mergeReduction({ complete: true, value: 0 }, { complete: true, value: 1 }), null);
   assert.equal(core.mergeReduction({ complete: true, value: 10 }, { complete: false, value: 8 }), null);
 });
+
+test("stratification fixes baseline composition and excludes missing sizes", () => {
+  const today = "2026-12-21";
+  const pr = (merged, hours, size) => ({merged, created: new Date(Date.parse(merged)-hours*3600000).toISOString(),
+    change_size: size == null ? null : {additions:size,deletions:0}});
+  const context = {complete:{prs:true}, through:{prs:today}, prs:{
+    a:pr("2026-12-08T12:00:00Z",10,10), b:pr("2026-12-08T12:00:00Z",30,100),
+    c:pr("2026-12-16T12:00:00Z",5,10), d:pr("2026-12-16T12:00:00Z",25,100),
+    e:pr("2026-12-16T12:00:00Z",5,null)}};
+  const result = core.stratified("merge",context,today);
+  assert.equal(result.standardized,15);
+  assert.equal(result.within,-5);
+  assert.equal(result.composition,0);
+  assert.equal(result.missing,1);
+});
