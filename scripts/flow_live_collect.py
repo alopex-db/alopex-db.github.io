@@ -431,7 +431,22 @@ def collect_local(fetch, old, now, download=None):
     head = fetch("branches/main")["commit"]["sha"]
     if not measure.valid_sha(head):
         raise ValueError("Invalid main SHA")
-    return {"records": measure.collect_local(measure.LimitedFetch(fetch, 150), head,
+    # Explicit, reviewed work records at the pinned product commit only.
+    # Missing source is not evidence of zero work.
+    from flow_work_evidence import validate_work_record
+    work = {"status": "unavailable", "records": []}
+    try:
+        source = fetch(f"contents/.github/flow-work-evidence.json?ref={head}")
+        import base64
+        payload = json.loads(base64.b64decode(source["content"]))
+        records = [validate_work_record(r) for r in payload["records"]]
+        keys = [(r["work_id"], r["attempt_id"]) for r in records]
+        if len(set(keys)) != len(keys):
+            raise ValueError("Duplicate work attempts")
+        work = {"status": "ok", "source_sha": head, "records": records}
+    except (KeyError, ValueError, TypeError, *ERRORS):
+        pass
+    return {"work_evidence": work, "records": measure.collect_local(measure.LimitedFetch(fetch, 150), head,
                                              old.get("records", []), download),
             "head": head, "through": stamp(now)}
 
