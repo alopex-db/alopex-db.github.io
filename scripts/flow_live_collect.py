@@ -124,12 +124,29 @@ def ci_facts(fetch, run, now):
             else:
                 unknown += 1
                 wait_by_os[os]["unknown"] += 1
-    return {"minutes": round(minutes, 4) if steps_complete else None,
+    return {"execution_scope": execution_scope(jobs),
+            "minutes": round(minutes, 4) if steps_complete else None,
             "job_minutes": round(job_minutes, 3) if job_complete else None,
             "wait": waits, "wait_by_os": wait_by_os, "wait_unknown": unknown, "failed_groups_version": 4,
             "unmapped_failures": unmapped,
             "gate_failures": gate_failures,
             "wait_cancelled": cancelled, "wall": wall, "failed_groups": groups}
+
+
+def execution_scope(jobs):
+    """Describe observed job families, independently of the changed-path scope."""
+    names = sorted({j.get("name") or "" for j in jobs
+                    if j.get("started_at") and j.get("conclusion") not in ("skipped", None)})
+    product = [n for n in names if n in flow.BUILD_LABELS or
+               n.startswith(("Test Suite (", "Clippy", "Rustfmt", "SQL transaction model",
+                             "Code Coverage", "v0.8 Implementation Surface Contract"))]
+    process = [n for n in names if n == "Process contract"]
+    # A cancelled job may have started. This describes execution, not success.
+    if product:
+        return {"kind": "product_jobs", "evidence": product}
+    if process:
+        return {"kind": "process_jobs", "evidence": process}
+    return {"kind": "unknown", "evidence": [], "reason": "no_recognized_started_jobs"}
 
 
 def collect_ci(fetch, old, now, budget=100):
@@ -159,7 +176,7 @@ def collect_ci(fetch, old, now, budget=100):
         facts = cached.get("facts") if same and cached.get("status") == "completed" else None
         recent = (run.get("created_at") or "") >= stamp(now - timedelta(days=8))
         needs_detail = not facts or any(k not in facts for k in ("failed_groups", "job_minutes", "wait_by_os"))
-        needs_detail |= bool(facts and facts.get("job_minutes") is None)
+        needs_detail |= bool(facts and (facts.get("job_minutes") is None or "execution_scope" not in facts))
         # Re-fetch ambiguous legacy groups before routine cache refreshes.
         ambiguous = recent and facts and needs_names(facts)
         needs_detail |= bool(ambiguous)
@@ -434,7 +451,7 @@ def collect_local(fetch, old, now, download=None):
     # Explicit, reviewed work records at the pinned product commit only.
     # Missing source is not evidence of zero work.
     from flow_work_evidence import validate_work_record
-    work = {"status": "unavailable", "records": []}
+    work = {"status": "unavailable", "reason": "source_unavailable_or_invalid", "records": []}
     try:
         source = fetch(f"contents/.github/flow-work-evidence.json?ref={head}")
         import base64

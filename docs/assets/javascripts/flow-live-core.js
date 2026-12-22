@@ -558,7 +558,7 @@
       return weighted.at(-1)[0];
     };
     return { layers: layers.map(l => ({key:l.key, nBefore:l.before.length, nAfter:l.after.length,
-      p50:median(l.after), p90:p90(l.after)})), n0,n1, before,after,standardized,
+      p50:median(l.after), p90:p90(l.after), p50Before:median(l.before), p90Before:p90(l.before)})), n0,n1, before,after,standardized,
       p50:quantile(.5), p90:quantile(.9), within:standardized-before, composition:after-standardized,
       missing, excluded: groups.map((g,i) => [...g.values()].reduce((s,a) => s+a.length,0)-(i ? n1 : n0)) };
   }
