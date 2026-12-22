@@ -1477,6 +1477,13 @@
       const performance = el("section", undefined, "token-panel");
       const work = streams.local?.data?.work_evidence;
       performance.append(el("h2", tr("Agent performance", "実作業のエージェント性能")));
+      if (Number.isInteger(work?.inventory_count) && work.inventory_count > 0) {
+        const resolved = work.records.filter(r => ["accepted", "rejected"].includes(r.acceptance_result)).length;
+        performance.append(el("p", tr("PR coverage", "記録率") + " · " + work.recorded_prs + "/" +
+          work.inventory_count + " (" + (100 * work.recorded_prs / work.inventory_count).toFixed(1) + "%)"),
+          el("p", tr("Resolved outcomes", "受入確定率") + " · " + resolved + "/" + work.records.length),
+          el("small", tr("Latest up to 300 PRs by update time", "更新順の直近最大300 PR")));
+      }
       if (work?.status === "ok" && Array.isArray(work.records) && work.records.length) {
         const accepted = new Set(work.records.filter(r => r.acceptance_result === "accepted").map(r => r.work_id));
         performance.append(el("p", tr("Accepted work", "受入済み作業") + " · " + accepted.size),

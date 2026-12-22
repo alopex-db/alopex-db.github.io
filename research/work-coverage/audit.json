@@ -1,0 +1,21 @@
+{
+  "window": "2026-12-08..21 UTC",
+  "source": "published live/v2 snapshot",
+  "merge": {
+    "total": 115,
+    "missing_change_size": 37
+  },
+  "ci_job": {
+    "total": 439,
+    "unknown_scope": 257,
+    "missing_job_minutes": 0
+  },
+  "build_wait": {
+    "missing_inventory": 0
+  },
+  "failure": {
+    "excluded_cancelled": 125,
+    "unknown_scope": 191
+  },
+  "after": "No new production collection has run; reduction not measured."
+}

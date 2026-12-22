@@ -528,7 +528,8 @@ def collect_local(fetch, old, now, download=None):
                                      "merged_at": other["merged_at"]})
                 row["observed_followup"] = refs
             work = {"status": "ok", "source": "pr_bodies", "records": records,
-                    "invalid": invalid, "inventory_limit": 300}
+                    "invalid": invalid, "inventory_limit": 300,
+                    "inventory_count": len(inventory_prs), "recorded_prs": len({r["pr"] for r in records})}
         except ERRORS:
             pass
     return {"work_evidence": work, "records": measure.collect_local(measure.LimitedFetch(fetch, 150), head,
