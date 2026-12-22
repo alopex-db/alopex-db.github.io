@@ -1430,6 +1430,161 @@
     intro.append(evidence);
     return intro;
   }
+  let usageTab = "tokens", usageDays = 30;
+  function tokenUsageSummary(data, compact = false) {
+    const box = el("section", undefined, "token-usage-summary" + (compact ? " usage-compact" : ""));
+    box.append(el("h2", tr("Usage", "使用量")));
+    const controls = el("div", undefined, "usage-controls");
+    const tabs = el("div", undefined, "flow-live-period-switch");
+    tabs.setAttribute("aria-label", tr("Usage view", "使用量の表示"));
+    [["cost", "Cost"], ["tokens", "Tokens"], ["limits", "Limits"]].forEach(([key, label]) => {
+      const b = button(label, () => { usageTab = key; queueRender(true); });
+      b.setAttribute("aria-pressed", String(usageTab === key)); tabs.append(b);
+    });
+    const periods = el("div", undefined, "flow-live-period-switch");
+    periods.setAttribute("aria-label", tr("Usage period", "使用量の表示期間"));
+    periods.append(el("span", tr("Usage period", "使用量の期間")));
+    [1, 7, 30, 90].forEach(days => {
+      const b = button(days === 1 ? "24h" : days + "d", () => { usageDays = days; queueRender(true); });
+      b.setAttribute("aria-pressed", String(usageDays === days)); periods.append(b);
+    });
+    controls.append(tabs, periods); box.append(controls);
+    const days = core.usageCalendarDays(data?.daily, usageDays);
+    const work = streams.local?.data?.work_evidence?.records ?? [];
+    const end = Math.floor(Date.now() / 86400000) * 86400000 + 86400000;
+    const selected = work.filter(r => {
+      const at = Date.parse(r.ended_at);
+      return Number.isFinite(at) && at >= end - usageDays * 86400000 && at < end;
+    });
+    const rows = selected.filter(r => core.valid(r.cost) && typeof r.currency === "string" && r.currency);
+    const currencies = [...new Set(rows.map(r => r.currency))];
+    if (usageTab === "cost") {
+      const totals = currencies.map(currency => {
+        const amount = rows.filter(r => r.currency === currency).reduce((s,r) => s + r.cost, 0);
+        return new Intl.NumberFormat(document.documentElement.lang, { maximumFractionDigits: 2 }).format(amount) + " " + currency;
+      });
+      box.append(el("strong", totals.join(" / ") || tr("Cost unavailable", "費用未取得"), "flow-overview-value"),
+        el("small", tr("Reported work cost · priced records", "記録された作業費用 · 価格あり") + " " + rows.length + "/" + selected.length +
+          " · " + tr("Unpriced records", "価格未取得") + " " + (selected.length - rows.length) +
+          " · " + tr("Undated records excluded", "終了時刻なし・対象外") + " " + work.filter(r => !Number.isFinite(Date.parse(r.ended_at))).length));
+      currencies.forEach(currency => {
+        const byDay = new Map();
+        rows.filter(r => r.currency === currency).forEach(r => {
+          const date = new Date(r.ended_at).toISOString().slice(0,10);
+          byDay.set(date, (byDay.get(date) ?? 0) + r.cost);
+        });
+        const points = [...byDay.entries()].sort(([a],[b]) => a.localeCompare(b));
+        const max = Math.max(1, ...points.map(([,v]) => v));
+        const bars = el("div", undefined, "usage-cost-bars");
+        points.forEach(([date, value]) => {
+          const row = el("div"), bar = el("progress"); bar.max = max; bar.value = value;
+          row.append(el("span", date), bar, el("strong", new Intl.NumberFormat(document.documentElement.lang,
+            { maximumFractionDigits: 2 }).format(value) + " " + currency)); bars.append(row);
+        });
+        box.append(bars);
+      });
+      if (!rows.length) box.append(el("small", tr("No cost and currency published for this period.",
+        "対象期間に費用と通貨を持つ作業記録がありません。")));
+      box.append(el("small", tr("Provider, model and cost-type prices are not published in the usage source.",
+        "使用量の取得元に提供元別・モデル別・種別の価格内訳はありません。")));
+    } else if (usageTab === "limits") {
+      const limits = el("div", undefined, "usage-limit-grid");
+      Object.entries(data?.providers ?? {}).forEach(([provider, info]) => {
+        (info.windows ?? []).forEach(w => {
+          if (!core.valid(w.used) || !core.valid(w.limit) || !w.limit) return;
+          const card = el("div", undefined, "usage-limit-card");
+          const remaining = Math.max(0, 100 * (1 - w.used / w.limit));
+          const bar = el("progress"); bar.max = w.limit; bar.value = Math.max(0, w.limit - w.used);
+          bar.setAttribute("aria-label", tr("Remaining capacity at observation", "観測時の残り枠"));
+          card.append(el("strong", tokenWorkerNames[provider] + " · " + (tokenWindowKinds[w.kind]?.() ?? tr("Unknown window", "枠不明"))),
+            el("strong", new Intl.NumberFormat(document.documentElement.lang, { maximumFractionDigits: 1 }).format(remaining) + "% " +
+              tr("remaining at observation", "観測時の残り")), bar);
+          const pace = core.tokenWindowPace(w, Date.now(), info.limitEvents ?? []);
+          const reset = w.resetsAt ? tokenTime(w.resetsAt) : tr("Reset time unavailable", "リセット時刻不明");
+          const until = Date.parse(w.resetsAt) - Date.now();
+          const resetIn = Number.isFinite(until) && until > 0 ? " · " + tr("Reset in", "リセットまで") + " " +
+            Math.ceil(until / 3600000) + tr(" h", " 時間") : "";
+          const status = pace.expired ? tr("Observation expired", "観測した枠は期限経過") :
+            pace.projectedAtReset === null ? tr("Pace unavailable", "ペース判定保留") :
+              pace.projectedAtReset > w.limit ? tr("Ahead of pace", "消費超過ペース") :
+                pace.projectedAtReset < w.limit ? tr("Under pace", "上限内ペース") : tr("On pace", "上限ペース");
+          card.append(el("small", reset + resetIn), el("small", status + (pace.projectedAtReset === null ? "" :
+            " · " + tr("Projected use at reset", "リセット時の使用見込み") + " " +
+              new Intl.NumberFormat(document.documentElement.lang, { maximumSignificantDigits: 3 }).format(pace.projectedAtReset) +
+              " " + (tokenLimitUnits[w.unit]?.() ?? ""))), el("small", tr("Observed", "観測") + " " + tokenTime(w.observedAt)));
+          limits.append(card);
+        });
+      });
+      box.append(limits, el("small", tr("Latest limit observations, independent of the usage period.",
+        "制限枠は直近の観測値です。使用量の期間選択とは独立しています。")));
+      if (!limits.children.length) box.append(el("small", tr("No published limit observations.", "制限枠の公開観測なし。")));
+    } else if (data) {
+      const total = days.reduce((s,d) => s + d.work, 0);
+      box.append(el("strong", days.length ? tokenAmount(total) + " " + tokenUnits() : tokenUnavailable(), "flow-overview-value"),
+        el("small", tr("UTC daily buckets; today may be partial", "UTC日次集計・当日分は途中経過") + " · " +
+          tr("Observed days", "観測日") + " · " + days.length + " · " +
+          tr("Last observed", "最終観測") + " " + (days.at(-1)?.date || "—")));
+      const bars = el("div", undefined, "token-daily-bars");
+      const max = Math.max(1, ...days.map(d => d.work));
+      const composition = core.usageComposition(days, data.providers, usageDays);
+      const first = Date.parse(days[0]?.date), last = Date.parse(days.at(-1)?.date);
+      const count = Number.isFinite(first) && Number.isFinite(last) ? Math.round((last - first) / 86400000) + 1 : 0;
+      const byDate = new Map(days.map(d => [d.date, d]));
+      const partsByDate = new Map(composition.points.map(p => [p.date, p]));
+      bars.style.setProperty("--usage-days", String(Math.max(count, 1)));
+      for (let i = 0; i < count; i++) {
+        const date = new Date(first + i * 86400000).toISOString().slice(0,10), d = byDate.get(date);
+        const bar = el("span", undefined, d ? "token-daily-bar" : "usage-missing-day");
+        if (d) bar.style.height = 100*d.work/max + "%";
+        const parts = partsByDate.get(date);
+        if (d && parts && d.work > 0) {
+          bar.classList.add("usage-stacked-day");
+          for (const [key, amount] of [...Object.entries(parts.parts), ["unattributed", parts.remainder]]) {
+            if (!amount) continue;
+            const segment = el("span", undefined, "usage-segment usage-segment-" + key);
+            segment.style.height = 100 * amount / d.work + "%";
+            bar.append(segment);
+          }
+        }
+        bar.title = date + " · " + (d ? tokenAmount(d.work) : tr("No observation", "未観測")); bars.append(bar);
+      }
+      const dates = el("div", undefined, "usage-date-labels");
+      dates.append(el("span", days[0]?.date || "—"), el("span", days.at(-1)?.date || "—"));
+      box.append(bars, dates);
+      const totals = el("div", undefined, "usage-totals");
+      [["Turns", "ターン", days.reduce((s,d) => s+d.turns,0)],
+       ["Measured turns", "計測ターン", days.reduce((s,d) => s+d.measured_turns,0)]].forEach(([en,ja,v]) => {
+        const row = el("div"); row.append(el("span", tr(en,ja)), el("strong", tokenAmount(v))); totals.append(row);
+      });
+      box.append(totals);
+      const providers = el("div", undefined, "usage-providers");
+      Object.entries(composition.totals).forEach(([provider, amount]) => {
+        const row = el("div");
+        row.append(el("strong", tokenWorkerNames[provider], "usage-key usage-key-" + provider), el("span", tokenAmount(amount)),
+          el("span", total ? (100 * amount / total).toFixed(1) + "%" : "—"));
+        providers.append(row);
+      });
+      const remainder = composition.points.reduce((s,p) => s+p.remainder, 0);
+      if (remainder > 0) {
+        const row = el("div");
+        row.append(el("strong", tr("Source unknown", "提供元不明"), "usage-key usage-key-unattributed"),
+          el("span", tokenAmount(remainder)), el("span", (100 * remainder / total).toFixed(1) + "%"));
+        providers.append(row);
+      }
+      if (providers.children.length) {
+        const note = el("small", tr("Providers identify measurement sources, not agents.",
+          "提供元は計測元です。作業担当の性能順位には使用しません。"));
+        if (compact) {
+          const details = el("details", undefined, "usage-breakdown");
+          details.append(el("summary", tr("Provider breakdown", "提供元別の内訳")), providers, note);
+          box.append(details);
+        } else box.append(providers, note);
+      }
+      if (!composition.reconciled) box.append(el("small", tr("Source totals exceed the published daily total; breakdown withheld.",
+        "提供元別合計が日次総量を超えるため、内訳は表示しません。")));
+    }
+    return box;
+  }
   function tokenManagementPage() {
     const params = new URL(location.href).searchParams, selected = params.get("token_issue");
     const root = el("section", undefined, "flow-details-view token-page");
@@ -1474,10 +1629,39 @@
       });
       const diagnostics = el("details", undefined, "token-diagnostics-details");
       diagnostics.append(el("summary", tr("Measurement diagnostics", "計測診断 · 割り付けと未帰属")), grid);
-      const performance = el("section", undefined, "token-panel");
+      const performance = el("section", undefined, "token-panel usage-performance");
       const work = streams.local?.data?.work_evidence;
       performance.append(el("h2", tr("Agent performance", "実作業のエージェント性能")));
-      if (Number.isInteger(work?.inventory_count) && work.inventory_count > 0) {
+      const period = work?.periods?.[String(usageDays)];
+      if (period) {
+        const metrics = el("div", undefined, "usage-totals");
+        const fraction = (a, b) => b ? a + "/" + b + " · " + (100 * a / b).toFixed(1) + "%" : "—";
+        [
+          [tr("Recorded PRs", "記録率"), fraction(period.recorded, period.observed_prs)],
+          [tr("Resolved records", "受入確定率"), fraction(period.resolved, period.recorded)],
+          [tr("Accepted / resolved", "完遂 / 確定"), fraction(period.accepted, period.resolved)],
+          [tr("First attempt accepted", "初回合格率"), fraction(period.first_attempt_accepted, period.first_attempt_resolved)],
+          [tr("Token coverage", "トークン取得"), fraction(period.token_records, period.recorded)],
+          [tr("Time coverage", "時間取得"), fraction(period.time_records, period.recorded)]
+        ].forEach(([label, value]) => {
+          const row = el("div"); row.append(el("span", label), el("strong", value)); metrics.append(row);
+        });
+        const start = Math.floor(Date.now() / 86400000) * 86400000 - (usageDays - 1) * 86400000;
+        const cohort = (work.records ?? []).filter(r => {
+          const created = Date.parse(work.history?.[String(r.pr)]?.created_at);
+          return Number.isFinite(created) && created >= start && created < start + usageDays * 86400000;
+        });
+        const linked = new Set(core.workTokenLinks(cohort, data.commits).linked.map(r => r.work_id));
+        const ids = new Set(cohort.map(r => r.work_id));
+        const linkRow = el("div");
+        linkRow.append(el("span", tr("Work token links", "作業トークン結合")), el("strong", fraction(linked.size, ids.size)));
+        metrics.append(linkRow);
+        performance.append(metrics, el("small", tr("PR creation cohorts · observed inventory only · UTC days",
+          "PR作成日別・観測したPRのみ・UTC日単位") + " · " + usageDays + tr(" days", "日")));
+        if (period.resolved < 3) performance.append(el("small", tr("Comparison pending · at least 3 resolved observations per comparable stratum",
+          "比較保留・比較可能な層ごとに受入確定3件以上が必要") + " (" + period.resolved + "/3)"));
+      }
+      if (!period && Number.isInteger(work?.inventory_count) && work.inventory_count > 0) {
         const resolved = work.records.filter(r => ["accepted", "rejected"].includes(r.acceptance_result)).length;
         performance.append(el("p", tr("PR coverage", "記録率") + " · " + work.recorded_prs + "/" +
           work.inventory_count + " (" + (100 * work.recorded_prs / work.inventory_count).toFixed(1) + "%)"),
@@ -1491,14 +1675,25 @@
           performance.append(trend);
         }
       }
+      if (period && work.daily) {
+        const trend = el("details", undefined, "usage-performance-details");
+        trend.append(el("summary", tr("Daily recording rate", "日別の記録率")));
+        const list = el("div", undefined, "usage-totals");
+        Object.entries(work.daily).sort(([a],[b]) => b.localeCompare(a)).slice(0,14).forEach(([date, n]) => {
+          const row = el("div"); row.append(el("span", date), el("strong", n.recorded + "/" + n.total)); list.append(row);
+        });
+        trend.append(list); performance.append(trend);
+      }
       if (work?.status === "ok" && Array.isArray(work.records) && work.records.length) {
         const links = core.workTokenLinks(work.records, core.tokenData(streams.tokens)?.commits || []);
-        performance.append(el("p", tr("Confirmed token links", "確定トークン結合") + " · " +
+        const audit = el("details", undefined, "usage-performance-details");
+        audit.append(el("summary", tr("Work evidence details", "実作業の証拠詳細")));
+        audit.append(el("p", tr("Confirmed token links", "確定トークン結合") + " · " +
           links.linked.length + "/" + (links.linked.length + links.unmatched.length)),
           el("small", tr("Unlinked: other repositories, unconfirmed tiers, missing or ambiguous work.",
             "未結合 · 他リポジトリ・未確定区分・作業記録なし・複数候補。")));
         const accepted = new Set(work.records.filter(r => r.acceptance_result === "accepted").map(r => r.work_id));
-        performance.append(el("p", tr("Accepted work", "受入済み作業") + " · " + accepted.size),
+        audit.append(el("p", tr("Accepted work", "受入済み作業") + " · " + accepted.size),
           el("small", tr("Agent comparison requires comparable work types, difficulty and intervention records.",
             "種類・難易度・介入の比較可能性を確認するまで性能比較は判定保留。")));
         const groups = new Map();
@@ -1507,6 +1702,8 @@
           if (!groups.has(key)) groups.set(key, []);
           groups.get(key).push(r);
         });
+        const groupDetails = el("details", undefined, "usage-performance-details");
+        groupDetails.append(el("summary", tr("Performance by work type and difficulty", "種類・難易度別の性能")));
         groups.forEach((rows, key) => {
           const [agent, kind, difficulty] = JSON.parse(key);
           const final = rows.filter(r => ["accepted", "rejected"].includes(r.acceptance_result));
@@ -1516,6 +1713,8 @@
           section.append(el("strong", agent + " · " + kind + " · " + difficulty),
             el("p", tr("Acceptance", "完遂") + " " + wins.length + "/" + final.length + " · " +
               tr("First-pass", "初回合格") + " " + (first.length ? first.filter(r => r.acceptance_result === "accepted").length + "/" + first.length : "判定保留")));
+          if (final.length < 3) section.append(el("small", tr("Comparison pending · minimum 3 resolved observations",
+            "比較保留・受入確定3件以上が必要") + " (" + final.length + "/3)"));
           const pending = rows.filter(r => r.acceptance_result === "pending").length;
           const ids = new Set(rows.map(r => r.work_id));
           const tokenLinks = links.linked.filter(l => ids.has(l.work_id));
@@ -1525,34 +1724,44 @@
           else section.append(el("p", tr("Linked tokens pending", "結合作業トークン / 受入 · 判定保留・結合不足")));
           section.append(el("p", tr("Pending acceptance", "受入未確定") + " · " + pending),
             el("p", tr("Observed changes and reviews", "実績監査") + " · " + rows.map(r =>
-              "#" + r.pr + " · " + (r.changed_lines ?? "—") + " 行 · " + (r.review_rounds ?? "—") + " レビュー").join(" / ")));
+              "#" + r.pr + " · " + (r.changed_lines ?? "—") + " 行 · " + (r.human_review_submissions ?? "—") + " 人間レビュー").join(" / ")));
+          const countEvidence = field => rows.every(r => Number.isInteger(r[field]))
+            ? rows.reduce((n,r) => n + r[field], 0) : "判定保留・一部未取得";
           section.append(el("p", tr("Human change requests", "人間の変更要求") + " · " +
-            rows.reduce((n,r) => n + (r.observed_change_requests || 0), 0)),
+            countEvidence("observed_change_requests")),
+            el("p", tr("Revisions with change requests", "変更要求を受けた版") + " · " + countEvidence("returned_revisions")),
             el("small", tr("Review requests only; other interventions and severity may be missing.",
               "レビューの変更要求のみ。その他の介入と重さは未取得の場合があります。")));
           for (const [field, label] of [["elapsed_seconds", "秒"], ["tokens", "トークン"]]) {
-            const complete = wins.length && rows.every(r => core.valid(r[field]));
+            const complete = wins.length && final.length === rows.length && rows.every(r => core.valid(r[field]));
             section.append(el("p", label + "/" + tr("accepted work", "受入作業") + " · " +
               (complete ? Math.round(rows.reduce((s,r) => s + r[field], 0) / wins.length) : tr("Pending", "判定保留・欠測"))));
           }
           const currency = rows[0].currency;
-          const cost = wins.length && currency && rows.every(r => r.currency === currency && core.valid(r.cost))
+          const cost = wins.length && final.length === rows.length && currency && rows.every(r => r.currency === currency && core.valid(r.cost))
             ? (rows.reduce((s,r) => s + r.cost, 0) / wins.length).toFixed(2) + " " + currency : "判定保留・通貨または費用欠測";
           section.append(el("p", tr("Cost per accepted work", "受入作業あたり費用") + " · " + cost),
             el("small", tr("Small strata cannot establish a comparison.", "少数層は比較保留。受入結果と介入・手戻りの確認が必要。")));
-          performance.append(section);
+          groupDetails.append(section);
         });
+        audit.append(groupDetails);
+        performance.append(audit);
       } else {
         performance.append(el("p", tr("Comparison pending: no linked work and acceptance records are published.",
           "比較保留・担当と受入結果を結ぶ実作業記録が未公開。")));
       }
-      performance.append(el("small", tr("Efficiency: time and cost per accepted work, with rework and intervention safeguards.",
-        "効率 · 受入済み作業あたりの時間・費用。手戻りと人間の介入を併記して判断。")));
       const research = el("a", tr("Performance measurement design", "性能の計測設計"));
       research.href = "https://github.com/alopex-db/alopex-db.github.io/issues/109";
-      performance.append(research); root.append(performance, diagnostics);
+      const method = el("details", undefined, "usage-performance-details");
+      method.append(el("summary", tr("Measurement method", "計測方法")),
+        el("small", tr("Efficiency uses accepted work and requires rework and intervention safeguards.",
+          "効率は受入済み作業あたりで比較し、手戻りと人間の介入を併記して判断します。")), research);
+      performance.append(method);
+      const primary = el("div", undefined, "token-primary-grid");
+      primary.append(performance, tokenUsageSummary(data)); root.append(primary, diagnostics);
     }
     if (!data) {
+      root.append(tokenUsageSummary(null));
       root.append(...tokenManagementLoop(null));
       return root;
     }
@@ -1772,8 +1981,8 @@
       card.append(el("small", reason));
     }
     const adjusted = core.stratified(kind, ctx, anchor);
-    const study = el("section", undefined, "flow-index-study");
-    study.append(el("h4", tr("Composition-adjusted comparison", "構成調整済み比較")));
+    const study = el("details", undefined, "flow-index-study");
+    study.append(el("summary", tr("Composition-adjusted comparison", "構成調整済み比較")));
     if (adjusted.reason) {
       study.append(el("small", tr("Comparison pending: missing inventory or common strata",
         "比較保留・収集範囲または共通層の不足")));
@@ -3035,7 +3244,8 @@
     if (full.querySelector(".flow-live-marker"))
       key.append(el("span", tr("Change PRs", "施策 PR"), "flow-live-key-marker"));
     expanded.append(candidateToggle, key, full);
-    top.append(toolbar, grid, expanded, detail("effects", {}, tr("Effects by improvement issue ↗", "改善 Issue ごとの効果 ↗")));
+    top.append(toolbar, grid, tokenUsageSummary(core.tokenData(streams.tokens), true), expanded,
+      detail("effects", {}, tr("Effects by improvement issue ↗", "改善 Issue ごとの効果 ↗")));
     body.append(top);
     const filtered = templates.filtered.cloneNode(true); body.append(filtered);
     const root = templates.slices.cloneNode(true); body.append(root);

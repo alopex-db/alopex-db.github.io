@@ -215,8 +215,10 @@ async function verify(browser, origin, viewport) {
     assert.equal(await page.locator("#cohort-comparison").count(), 1);
     assert.equal(await live.locator(".flow-live-card").nth(1).locator(".flow-live-marker").count(), 2,
       "adjacent intervention markers are grouped");
-    assert.equal(await live.locator(".flow-live-body :is(table:not(.flow-merge-details table), ul, ol, .flow-live-failure-row, .flow-failure-evidence, details:not(.flow-live-filters, .flow-live-status, .flow-merge-details, .flow-overview-evidence, .flow-overview-expanded), :not(.flow-merge-details) > table)").count(),
+    assert.equal(await live.locator(".flow-live-body :is(table:not(.flow-merge-details table), ul, ol, .flow-live-failure-row, .flow-failure-evidence, details:not(.flow-live-filters, .flow-live-status, .flow-merge-details, .flow-overview-evidence, .flow-overview-expanded, .flow-index-study, .usage-breakdown), :not(.flow-merge-details) > table)").count(),
       0, "keep record lists and disclosures off the dashboard");
+    assert.equal(await live.locator(".flow-live-body :is(.flow-index-study, .usage-breakdown)[open]").count(),
+      0, "comparison and provider details start collapsed");
     assert.equal(await live.locator("#routing-impact .flow-live-marker").count(), 0);
     assert.match(await live.locator("#routing-impact .flow-area-header h2").innerText(), /Process-only main pushes/);
     const judgments = live.locator(".flow-route-judgment");

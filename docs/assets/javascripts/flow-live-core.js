@@ -892,6 +892,34 @@
       improved: sufficient && a !== b ? (low ? b < a : b > a) : null,
       achieved: sufficient && goal !== null ? (low ? b <= goal : b >= goal) : null };
   }
+  // Daily source buckets use UTC dates. Include the current, possibly partial,
+  // UTC day; never substitute the last N observed days for a calendar window.
+  function usageCalendarDays(rows, days, now = Date.now()) {
+    if (![1, 7, 30, 90].includes(days) || !Number.isFinite(now)) return [];
+    const today = Math.floor(now / 86400000) * 86400000;
+    const first = today - (days - 1) * 86400000;
+    return (Array.isArray(rows) ? rows : []).filter(row => {
+      const at = Date.parse(row?.date + "T00:00:00Z");
+      return Number.isFinite(at) && at >= first && at <= today && valid(row.work);
+    }).sort((a, b) => a.date.localeCompare(b.date));
+  }
+  // Keep the published total authoritative. Unattributed amounts stay separate.
+  function usageComposition(days, providers, period, now = Date.now()) {
+    const totals = {}, byDate = new Map(days.map(d => [d.date, {}]));
+    for (const [key, info] of Object.entries(providers || {})) {
+      for (const row of usageCalendarDays(info.daily, period, now)) {
+        if (!byDate.has(row.date)) continue;
+        byDate.get(row.date)[key] = row.work;
+        totals[key] = (totals[key] || 0) + row.work;
+      }
+    }
+    const points = days.map(d => {
+      const parts = byDate.get(d.date), sum = Object.values(parts).reduce((a,b) => a+b, 0);
+      return { date: d.date, parts, remainder: d.work - sum };
+    });
+    const reconciled = points.every(p => p.remainder >= 0);
+    return { points: reconciled ? points : [], totals: reconciled ? totals : {}, reconciled };
+  }
   function workTokenLinks(records, commits) {
     const linked = [], unmatched = [];
     for (const commit of commits || []) {
@@ -905,5 +933,5 @@
     }
     return { linked, unmatched };
   }
-  return { workTokenLinks, stratified, issueComparison, issueRange, issueValueScale, issueTimeScale, issueFlags, issueSeries, restoreEvidence, finalFailureBucket, failureBreakdown, definitions, filename, legacyEnvelope, routingDays, versionReason, outcomeCounts, artifactBytes, failureGroups, routeCategory, day, valid, median, p90, envelope, tokenData, tokenChart, tokenEvidence, tokenOutputDays, tokenOutputEvidence, tokenInterventionComparison, tokenWindowPace, tokenAssignedWork, tokenRepository, tokenIssueRows, tokenCommits, join, windowValue, series, mergeObservation, mergeReduction, ciTarget, effortMix, interventionGroups };
+  return { usageCalendarDays, usageComposition, workTokenLinks, stratified, issueComparison, issueRange, issueValueScale, issueTimeScale, issueFlags, issueSeries, restoreEvidence, finalFailureBucket, failureBreakdown, definitions, filename, legacyEnvelope, routingDays, versionReason, outcomeCounts, artifactBytes, failureGroups, routeCategory, day, valid, median, p90, envelope, tokenData, tokenChart, tokenEvidence, tokenOutputDays, tokenOutputEvidence, tokenInterventionComparison, tokenWindowPace, tokenAssignedWork, tokenRepository, tokenIssueRows, tokenCommits, join, windowValue, series, mergeObservation, mergeReduction, ciTarget, effortMix, interventionGroups };
 });

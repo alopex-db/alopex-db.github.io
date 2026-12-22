@@ -444,6 +444,21 @@ def collect_dependencies(fetch, old, now):
             "through": stamp(now)}
 
 
+def human_review_evidence(reviews, complete, author):
+    """Count submitted human reviews, not inferred conversations or severity."""
+    fields = ("human_review_submissions", "observed_change_requests", "returned_revisions")
+    if not complete or not author:
+        return dict.fromkeys(fields)
+    author = (author or "").casefold()
+    human = [r for r in reviews if (r.get("user") or {}).get("type") == "User"
+             and ((r.get("user") or {}).get("login") or "").casefold() not in ("", author)
+             and r.get("state") in ("APPROVED", "CHANGES_REQUESTED")]
+    returns = [r for r in human if r["state"] == "CHANGES_REQUESTED"]
+    revisions = {r["commit_id"] for r in returns if r.get("commit_id")}
+    return dict(zip(fields, (len(human), len(returns),
+                             len(revisions) if all(r.get("commit_id") for r in returns) else None)))
+
+
 def work_outcome(pr, reviews, checks):
     """Require independent approval and successful checks for the exact head."""
     head = (pr.get("head") or {}).get("sha")
@@ -503,11 +518,8 @@ def collect_local(fetch, old, now, download=None):
                         reviews, complete = inventory(fetch, f"pulls/{pr['number']}/reviews")
                         checks, checks_complete = inventory(fetch, f"commits/{sha}/check-runs", "check_runs")
                         outcome = work_outcome(pr, reviews, checks) if complete and checks_complete else "pending"
-                        human_reviews = [r for r in reviews if (r.get("user") or {}).get("type") == "User"
-                                         and (r.get("user") or {}).get("login") != (pr.get("user") or {}).get("login")
-                                         and r.get("state") in ("APPROVED", "CHANGES_REQUESTED")]
                         records.append(dict(row, pr=pr["number"], sha=sha,
-                            observed_change_requests=sum(r["state"] == "CHANGES_REQUESTED" for r in human_reviews),
+                            **human_review_evidence(reviews, complete, (pr.get("user") or {}).get("login")),
                             reported_result=row.get("acceptance_result"), acceptance_result=outcome,
                             review_rounds=len([r for r in reviews if r.get("state") in ("APPROVED", "CHANGES_REQUESTED")]),
                             changed_lines=(pr.get("additions") + pr.get("deletions")
@@ -543,6 +555,9 @@ def collect_local(fetch, old, now, download=None):
                     bucket["total"] += 1
                     bucket["recorded"] += int(pr["number"] in recorded)
             work["daily"] = daily
+            from flow_work_history import work_history
+            previous = old.get("work_evidence", {}).get("history", {})
+            work["history"], work["periods"] = work_history(previous, inventory_prs, records, now)
         except ERRORS:
             pass
     return {"work_evidence": work, "records": measure.collect_local(measure.LimitedFetch(fetch, 150), head,

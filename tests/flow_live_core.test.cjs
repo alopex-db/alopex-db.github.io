@@ -2,6 +2,29 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const core = require("../docs/assets/javascripts/flow-live-core.js");
 
+test("usage composition preserves published totals and withholds inconsistent splits", () => {
+  const now = Date.parse("2026-12-22T18:00:00Z");
+  const days = [{date:"2026-12-21",work:10}, {date:"2026-12-22",work:8}];
+  const providers = {codex:{daily:[{date:"2026-12-21",work:6},{date:"2026-12-22",work:8}]},
+    claude:{daily:[{date:"2026-12-21",work:2}]}};
+  const result = core.usageComposition(days, providers, 7, now);
+  assert.equal(result.reconciled, true);
+  assert.deepEqual(result.points.map(p => p.remainder), [2,0]);
+  assert.deepEqual(result.totals, {codex:14,claude:2});
+  providers.claude.daily[0].work = 8;
+  assert.deepEqual(core.usageComposition(days, providers, 7, now),
+    {points:[], totals:{}, reconciled:false});
+});
+
+test("usage periods use UTC calendar dates rather than the last N observations", () => {
+  const days = [{date:"2026-12-15",work:1},{date:"2026-12-16",work:2},
+    {date:"2026-12-22",work:3},{date:"2026-12-23",work:4}];
+  const now = Date.parse("2026-12-22T18:00:00Z");
+  assert.deepEqual(core.usageCalendarDays(days, 7, now).map(d => d.work), [2,3]);
+  assert.deepEqual(core.usageCalendarDays(days, 1, now).map(d => d.work), [3]);
+  assert.deepEqual(core.usageCalendarDays(days, 14, now), []);
+});
+
 const today = "2026-12-17";
 function sample() {
   const prs = {}, runs = {};
