@@ -77,5 +77,6 @@ PR は追加＋削除行 0–50、51–300、301以上で分けた。文書・�
 
 ## 画面への反映
 
-マージ時間の補助情報に、日付付きの構成調整研究例と品質未確認の注意を表示する。比較対象を変える動的なサイズ調整は収集データの拡張後に検討する。画像は固定公開スナップショットを使った1280pxのローカルビルドで、補助情報を開いた状態。\n
-[変更前](../../research/flow-index/before-merge-study.png) / [変更後](../../research/flow-index/after-merge-study.png)
+マージ時間の補助情報に、日付付きの構成調整研究例と品質未確認の注意を表示する。比較対象を変える動的なサイズ調整は収集データの拡張後に検討する。画像は固定公開スナップショットを使った1280pxのローカルビルドで、補助情報を開いた状態。
+
+[変更前](https://github.com/alopex-db/alopex-db.github.io/blob/main/research/flow-index/before-merge-study.png) / [変更後](https://github.com/alopex-db/alopex-db.github.io/blob/main/research/flow-index/after-merge-study.png)
