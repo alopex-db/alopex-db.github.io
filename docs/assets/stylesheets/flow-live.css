@@ -555,3 +555,48 @@
   #routing-impact .flow-route-day-summary { font-size: .68rem; column-gap: .35rem; }
 }
 @media (max-width: 600px) { #routing-impact .flow-route-day-summary { line-height: 1.25; row-gap: 0; } }
+.token-shared-controls { padding: .6rem; border: 1px solid var(--flow-border); border-radius: .5rem; margin-block: .7rem; }
+
+.token-page .token-panel .token-panel, #measurement-context .flow-live-mini .flow-live-mini { border: 0; padding: .4rem; }
+.token-details-area > .token-assignment-details { margin: 0; padding: 0; border: 0; }
+.token-details-area > details > summary { display: list-item; }
+.flow-details-table th, .flow-details-table td, .token-issue-table th, .token-issue-table td { padding: .4rem .65rem; }
+
+#measurement-context .flow-live-mini svg text, #cohort-comparison svg text { font-size: 10px; }
+#ci-quality .flow-live-mini { min-width: 0; }
+.flow-comparison-status { display: block; margin-block: .3rem; }
+
+.token-chart-scroll { min-width: 0; width: 100%; }
+.token-chart-bars { width: 100%; }
+.token-issue-table { border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.token-issue-table :is(th, td) { padding: .45rem .75rem; text-align: start; border-bottom: 1px solid var(--flow-border); }
+.token-issue-table :is(th, td):not(:first-child) { text-align: end; }
+#measurement-context .flow-dashboard-area { border: 0; padding: 0; }
+.token-chart-readout .token-chart-legend { display: flex; flex-wrap: wrap; gap: .3rem .8rem; }
+
+#next-release-work .flow-live-mini:empty { display: none; }
+#next-release-work .flow-distribution { min-width: 0; }
+.token-worker-assignments li { margin-block: .15rem; }
+.token-chart-scroll, .token-chart-bars { width: 100%; }
+.token-chart-readout .token-chart-legend { margin: .3rem 0; }
+#ci-quality svg text { font-size: 10px; }
+#ci-quality .flow-live-legend { margin-block: .25rem; }
+.token-assignment-details { min-width: 0; overflow-x: auto; }
+.token-issue-table { width: 100%; border-collapse: collapse; }
+.token-issue-table :is(th,td) { padding: .5rem .75rem; white-space: nowrap; }
+
+#token-assign .token-assignment-chart, #token-assign .token-chart-plot,
+#token-assign .token-chart-scroll, #token-assign .token-chart-bars { width: 100%; min-width: 0; max-width: none; box-sizing: border-box; }
+#token-assign .token-chart-plot { grid-template-columns: max-content minmax(0, 1fr); }
+#token-assign .token-chart-bars { display: grid; grid-template-columns: repeat(var(--token-day-count), minmax(0, 1fr)); }
+#token-assign .token-chart-readout .token-chart-legend { display: flex; flex-wrap: wrap; gap: .25rem .8rem; padding: 0; list-style: none; }
+
+.flow-overview-axis { fill: var(--flow-muted); font-size: 10px; }
+
+.flow-overview-plot { display: grid; grid-template-columns: max-content minmax(0,1fr); gap: .2rem .35rem; }
+.flow-overview-scale { display: flex; flex-direction: column; justify-content: space-between; font-size: .72rem; line-height: 1.2; color: var(--flow-muted); }
+.flow-overview-dates { grid-column: 2; display: flex; justify-content: space-between; font-size: .72rem; color: var(--flow-muted); }
+.flow-overview-tile .flow-overview-plot svg { height: 3rem; background: transparent; }
+.flow-overview-plot svg :is(polyline,circle,path) { fill: none; }
+.flow-overview-plot svg circle { fill: var(--flow-series-1); }
+.flow-overview-plot svg .flow-outcome-line { stroke: var(--flow-series-1); stroke-width: 2; vector-effect: non-scaling-stroke; fill: none; }
