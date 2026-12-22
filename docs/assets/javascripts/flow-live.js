@@ -1702,9 +1702,12 @@
           else section.append(el("p", tr("Linked tokens pending", "結合作業トークン / 受入 · 判定保留・結合不足")));
           section.append(el("p", tr("Pending acceptance", "受入未確定") + " · " + pending),
             el("p", tr("Observed changes and reviews", "実績監査") + " · " + rows.map(r =>
-              "#" + r.pr + " · " + (r.changed_lines ?? "—") + " 行 · " + (r.review_rounds ?? "—") + " レビュー").join(" / ")));
+              "#" + r.pr + " · " + (r.changed_lines ?? "—") + " 行 · " + (r.human_review_submissions ?? "—") + " 人間レビュー").join(" / ")));
+          const countEvidence = field => rows.every(r => Number.isInteger(r[field]))
+            ? rows.reduce((n,r) => n + r[field], 0) : "判定保留・一部未取得";
           section.append(el("p", tr("Human change requests", "人間の変更要求") + " · " +
-            rows.reduce((n,r) => n + (r.observed_change_requests || 0), 0)),
+            countEvidence("observed_change_requests")),
+            el("p", tr("Revisions with change requests", "変更要求を受けた版") + " · " + countEvidence("returned_revisions")),
             el("small", tr("Review requests only; other interventions and severity may be missing.",
               "レビューの変更要求のみ。その他の介入と重さは未取得の場合があります。")));
           for (const [field, label] of [["elapsed_seconds", "秒"], ["tokens", "トークン"]]) {
