@@ -1497,6 +1497,10 @@
           section.append(el("strong", agent + " · " + kind + " · " + difficulty),
             el("p", tr("Acceptance", "完遂") + " " + wins.length + "/" + final.length + " · " +
               tr("First-pass", "初回合格") + " " + (first.length ? first.filter(r => r.acceptance_result === "accepted").length + "/" + first.length : "判定保留")));
+          const pending = rows.filter(r => r.acceptance_result === "pending").length;
+          section.append(el("p", tr("Pending acceptance", "受入未確定") + " · " + pending),
+            el("p", tr("Observed changes and reviews", "実績監査") + " · " + rows.map(r =>
+              "#" + r.pr + " · " + (r.changed_lines ?? "—") + " 行 · " + (r.review_rounds ?? "—") + " レビュー").join(" / ")));
           for (const [field, label] of [["elapsed_seconds", "秒"], ["tokens", "トークン"]]) {
             const complete = wins.length && rows.every(r => core.valid(r[field]));
             section.append(el("p", label + "/" + tr("accepted work", "受入作業") + " · " +

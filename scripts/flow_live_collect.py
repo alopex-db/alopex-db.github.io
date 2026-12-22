@@ -444,6 +444,26 @@ def collect_dependencies(fetch, old, now):
             "through": stamp(now)}
 
 
+def work_outcome(pr, reviews, checks):
+    """Require independent approval and successful checks for the exact head."""
+    head = (pr.get("head") or {}).get("sha")
+    author = ((pr.get("user") or {}).get("login") or "").casefold()
+    latest = {}
+    for review in sorted(reviews, key=lambda r: r.get("submitted_at") or ""):
+        user = (review.get("user") or {}).get("login", "").casefold()
+        if user and user != author and review.get("commit_id") == head:
+            if review.get("state") in ("APPROVED", "CHANGES_REQUESTED", "DISMISSED"):
+                latest[user] = review["state"]
+    current = [c for c in checks if c.get("head_sha") == head]
+    passed = bool(current) and all(c.get("status") == "completed" and
+                                    c.get("conclusion") == "success" for c in current)
+    if pr.get("merged_at") and passed and "APPROVED" in latest.values() and "CHANGES_REQUESTED" not in latest.values():
+        return "accepted"
+    if pr.get("state") == "closed" and not pr.get("merged_at"):
+        return "rejected"
+    return "pending"
+
+
 def collect_local(fetch, old, now, download=None):
     head = fetch("branches/main")["commit"]["sha"]
     if not measure.valid_sha(head):
@@ -474,7 +494,16 @@ def collect_local(fetch, old, now, download=None):
                         continue
                     try:
                         row = validate_work_record(json.loads(match.group(1)))
-                        records.append(dict(row, pr=pr["number"], sha=pr["head"]["sha"]))
+                        sha = pr["head"]["sha"]
+                        reviews, complete = inventory(fetch, f"pulls/{pr['number']}/reviews")
+                        checks, checks_complete = inventory(fetch, f"commits/{sha}/check-runs", "check_runs")
+                        outcome = work_outcome(pr, reviews, checks) if complete and checks_complete else "pending"
+                        records.append(dict(row, pr=pr["number"], sha=sha,
+                            reported_result=row.get("acceptance_result"), acceptance_result=outcome,
+                            review_rounds=len([r for r in reviews if r.get("state") in ("APPROVED", "CHANGES_REQUESTED")]),
+                            changed_lines=(pr.get("additions") + pr.get("deletions")
+                                           if isinstance(pr.get("additions"), int) and isinstance(pr.get("deletions"), int) else None),
+                            changed_files=pr.get("changed_files")))
                     except (KeyError, ValueError, TypeError):
                         invalid += 1
                 if len(batch) < 100:
