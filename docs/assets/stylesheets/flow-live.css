@@ -676,3 +676,36 @@
 .token-page .usage-performance .usage-totals { margin-block: .2rem; gap: .2rem .6rem; }
 .usage-performance .usage-totals > div { padding-block: .12rem; }
 .usage-performance small { line-height: 1.3; }
+
+
+/* Keep numeric readings dominant and related labels together. */
+.md-typeset .flow-dashboard-area > .flow-area-header :is(h1,h2),
+.md-typeset .token-page > .flow-area-header h1 { font-size: 1.15rem; font-weight: 600; }
+.token-usage-summary .flow-overview-value { font-size: clamp(1.5rem, 3vw, 2.2rem); line-height: 1.15; }
+.token-usage-summary .usage-controls { font-size: .75rem; }
+.token-usage-summary .usage-totals > div,
+.token-usage-summary .usage-providers > div { display: flex; flex-wrap: wrap; justify-content: flex-start; gap: .15rem .45rem; }
+.token-usage-summary :is(.usage-totals,.usage-providers) strong { font-weight: 600; }
+.usage-daily-plot { display: grid; grid-template-columns: max-content minmax(0,1fr); gap: .35rem; }
+.usage-daily-axis { display: flex; flex-direction: column; justify-content: space-between; font-size: .68rem; color: var(--flow-muted); }
+.usage-daily-chart { min-width: 0; }
+.usage-limit-card > strong { font-size: 1.45rem; line-height: 1.2; }
+.usage-limit-name { font-size: .78rem; color: var(--flow-muted); }
+.usage-limit-card small, .usage-date-labels { font-size: .7rem; }
+.usage-limit-card small { white-space: nowrap; }
+.flow-overview-tile h3, .flow-overview-tile h2 { font-size: .9rem; }
+.flow-note-text { max-width: min(22rem, 85vw); }
+
+.md-typeset .flow-live-filters[open] > .flow-overview-filters,
+.md-typeset .flow-live-toolbar .flow-live-filters[open] > .flow-overview-filters {
+  position: static; inset: auto; box-shadow: none;
+}
+.flow-live-status[open] > :not(summary) { position: static; }
+.token-usage-summary .usage-totals > div,
+.token-usage-summary .usage-providers > div { white-space: nowrap; }
+.token-usage-summary .usage-providers > div > span:last-child { grid-column: auto; }
+.usage-limit-card small { white-space: normal; overflow-wrap: normal; }
+.md-typeset :is(.flow-overview-tile,.usage-limit-card,.token-usage-summary) {
+  overflow-wrap: normal; word-break: normal;
+}
+.flow-overview-tile :is(h2,h3), .usage-limit-card small { text-wrap: balance; }

@@ -1411,7 +1411,7 @@
     });
     const periods = el("div", undefined, "flow-live-period-switch");
     periods.setAttribute("aria-label", tr("Usage period", "使用量の表示期間"));
-    periods.append(el("span", tr("Usage period", "使用量の期間")));
+    periods.setAttribute("title", tr("Usage period", "使用量の期間"));
     [1, 7, 30, 90].forEach(days => {
       const b = button(days === 1 ? "24h" : days + "d", () => { usageDays = days; queueRender(true); });
       b.setAttribute("aria-pressed", String(usageDays === days)); periods.append(b);
@@ -1464,7 +1464,7 @@
           const remaining = Math.max(0, 100 * (1 - w.used / w.limit));
           const bar = el("progress"); bar.max = w.limit; bar.value = Math.max(0, w.limit - w.used);
           bar.setAttribute("aria-label", tr("Remaining capacity at observation", "観測時の残り枠"));
-          card.append(el("strong", tokenWorkerNames[provider] + " · " + (tokenWindowKinds[w.kind]?.() ?? tr("Unknown window", "枠不明"))),
+          card.append(el("span", tokenWorkerNames[provider] + " · " + (tokenWindowKinds[w.kind]?.() ?? tr("Unknown window", "枠不明")) + " · " + tokenTime(w.observedAt), "usage-limit-name"),
             el("strong", new Intl.NumberFormat(document.documentElement.lang, { maximumFractionDigits: 1 }).format(remaining) + "% " +
               tr("remaining at observation", "観測時の残り")), bar);
           const pace = core.tokenWindowPace(w, Date.now(), info.limitEvents ?? []);
@@ -1517,8 +1517,15 @@
         bar.title = date + " · " + (d ? tokenAmount(d.work) : tr("No observation", "未観測")); bars.append(bar);
       }
       const dates = el("div", undefined, "usage-date-labels");
-      dates.append(el("span", days[0]?.date || "—"), el("span", days.at(-1)?.date || "—"));
-      box.append(bars, dates);
+      dates.append(el("span", days[0]?.date || "—"));
+      if (days.length > 2) dates.append(el("span", days[Math.floor(days.length / 2)].date));
+      dates.append(el("span", days.at(-1)?.date || "—"));
+      const plot = el("div", undefined, "usage-daily-plot");
+      const axis = el("div", undefined, "usage-daily-axis");
+      axis.append(el("span", tokenAmount(max)), el("span", "0"));
+      const chart = el("div", undefined, "usage-daily-chart");
+      chart.append(bars, dates);
+      plot.append(axis, chart); box.append(plot);
       const totals = el("div", undefined, "usage-totals");
       [["Turns", "ターン", days.reduce((s,d) => s+d.turns,0)],
        ["Measured turns", "計測ターン", days.reduce((s,d) => s+d.measured_turns,0)]].forEach(([en,ja,v]) => {
@@ -1540,13 +1547,7 @@
         providers.append(row);
       }
       if (providers.children.length) {
-        const note = el("small", tr("Providers identify measurement sources, not agents.",
-          "提供元は計測元です。作業担当の性能順位には使用しません。"));
-        if (compact) {
-          const details = el("details", undefined, "usage-breakdown");
-          details.append(el("summary", tr("Provider breakdown", "提供元別の内訳")), providers, note);
-          box.append(details);
-        } else box.append(providers, note);
+        box.append(providers);
       }
       if (!composition.reconciled) box.append(el("small", tr("Source totals exceed the published daily total; breakdown withheld.",
         "提供元別合計が日次総量を超えるため、内訳は表示しません。")));
@@ -1730,9 +1731,7 @@
       const research = el("a", tr("Performance measurement design", "性能の計測設計"));
       research.href = "https://github.com/alopex-db/alopex-db.github.io/issues/109";
       const method = el("details", undefined, "usage-performance-details");
-      method.append(el("summary", tr("Measurement method", "計測方法")),
-        el("small", tr("Efficiency uses accepted work and requires rework and intervention safeguards.",
-          "効率は受入済み作業あたりで比較し、手戻りと人間の介入を併記して判断します。")), research);
+      method.append(el("summary", tr("Measurement source", "計測根拠")), research);
       performance.append(method);
       const primary = el("div", undefined, "token-primary-grid");
       primary.append(performance, tokenUsageSummary(data)); root.append(primary, diagnostics);
