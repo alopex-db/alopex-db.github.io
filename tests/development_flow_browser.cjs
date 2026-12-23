@@ -784,6 +784,16 @@ async function verify(browser, origin, viewport) {
         return title && value ? [parseFloat(getComputedStyle(title).fontSize), parseFloat(getComputedStyle(value).fontSize)] : null;
       }).filter(Boolean));
       hierarchy.forEach(([title, value]) => assert.ok(value > title, "current value must exceed card title"));
+      const impact = await live.evaluate(node => {
+        const value = node.querySelector(".flow-card-number");
+        if (!value) return null;
+        const size = element => parseFloat(getComputedStyle(element).fontSize);
+        return { current: size(value), supporting: Array.from(node.querySelectorAll(
+          ".flow-area-header h1, .flow-area-header h2, .usage-controls button, .flow-live-period-switch button, .flow-verdict-label, .usage-limit-name"
+        )).filter(e => e.getClientRects().length).map(size) };
+      });
+      if (impact) impact.supporting.forEach(size => assert.ok(size < impact.current,
+        "headings, controls and labels must remain smaller than current readings"));
       const allText = await live.textContent();
       assert.doesNotMatch(allText, /私は.{0,40}一人で開発|エージェントに作業を指示し|I develop .{0,60} on my own|I direct the agents/);
     }

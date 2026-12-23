@@ -750,3 +750,27 @@
 @media (max-width: 600px) {
   .md-typeset #flow-live .flow-live-body .flow-card-number { font-size: 1.4rem; }
 }
+
+/* Impact order: current readings, comparison numbers, then navigation and context.
+   Keep selected and focused controls visible without competing with readings. */
+.md-typeset #flow-live .flow-live-body :is(.flow-area-header h1, .flow-area-header h2,
+  .flow-live-mini h3, .flow-overview-tile h3, .token-usage-summary > h2,
+  .token-panel > h2, .usage-performance > h3) {
+  color: var(--flow-muted); font-size: .85rem; font-weight: 550;
+}
+.md-typeset #flow-live .flow-live-body :is(.flow-live-period-switch button,
+  .flow-live-toolbar button, .usage-controls button, .flow-verdict-label,
+  .flow-slice-verdict, .usage-limit-name) {
+  font-size: .72rem; font-weight: 500; line-height: 1.35;
+}
+.md-typeset #flow-live .flow-live-body :is(.flow-live-period-switch button,
+  .flow-live-toolbar button, .usage-controls button) {
+  color: var(--flow-muted); border-color: var(--flow-border); background: transparent;
+}
+.md-typeset #flow-live .flow-live-body :is(.flow-live-period-switch button, .usage-controls button,
+  .flow-live-toolbar button)[aria-pressed="true"] {
+  color: var(--flow-text); border-color: var(--flow-series-1);
+}
+.md-typeset #flow-live .flow-live-body :is(.flow-live-period-switch button, .usage-controls button,
+  .flow-live-toolbar button):focus-visible { outline: 2px solid var(--flow-series-1); outline-offset: 2px; }
+.md-typeset #flow-live .flow-live-body .flow-card-number { color: var(--flow-text); }
