@@ -161,13 +161,6 @@
           " · " + (issue.title || tr("Title unavailable", "タイトル取得待ち")));
         item.append(title);
         item.append(detail("effects", { issue: issue.number }, tr("Issue effects", "Issue の効果")));
-        if (issue.summary) {
-          const full = issue.summary, brief = full.length > 120 ? full.slice(0, 120).replace(/\s+\S*$/, "") + "…" : full;
-          if (full.length > 120) {
-            const details = el("details", undefined, "flow-live-issue-summary");
-            details.append(el("summary", brief), el("p", full)); item.append(details);
-          } else item.append(el("p", brief, "flow-live-issue-summary"));
-        }
         parent.append(item);
       };
       related.slice(0, 2).forEach(issue => appendIssue(section, issue));
@@ -1346,7 +1339,7 @@
     }
     const coverage = data.coverage;
     const days = chart?.days ?? [], first = days[0]?.date, last = days.at(-1)?.date;
-    content.append(el("p", data.scope + " · " + tr("Snapshot ", "取得時点 ") + data.generated_at + (first && last
+    content.append(el("p", tr("Snapshot ", "取得時点 ") + data.generated_at + (first && last
         ? " · " + tr("Daily window ", "日別対象期間 ") + first + " – " + last +
           (last === new Date(data.generated_at).toISOString().slice(0, 10) ? tr(" · Today may be partial", " · 当日分は途中経過") : "")
         : ""), "token-freshness"), tokenStats([
@@ -1404,31 +1397,6 @@
       panel.append(step);
     });
     return [nav, panel];
-  }
-  function tokenOperatorIntro(data) {
-    const intro = el("div", undefined, "token-operator-intro");
-    intro.append(el("p", tr(
-      "I develop AlopexDB on my own. I direct the agents, manage their token use against each provider’s limits, and use landed work per token to track task efficiency.",
-      "私は AlopexDB を一人で開発しています。エージェントに作業を指示し、提供元ごとの制限枠に合わせてトークン消費を管理し、作業トークン当たりの着地件数でタスクの効率を追っています。")));
-    const evidence = el("div", undefined, "token-operator-evidence");
-    const limitEvents = tokenScopeLimitEvents(data, null);
-    const decisions = data?.workTransitions;
-    const card = (id, title, readout, note) => {
-      const block = el("div");
-      const jump = el("a", title); jump.href = "#" + id;
-      block.append(jump, el("strong", readout), el("small", note));
-      evidence.append(block);
-    };
-    card("token-worker-limits", tr("Check provider limits", "制限枠を確認"),
-      tr("Published limit changes", "公開された制限枠の変化") + " · " + tokenObservedAmount(limitEvents?.length),
-      tr("Usage and reported reset times are observable. Campaign recoveries become known when observed.",
-        "使用量と表示上のリセット予定は確認できます。キャンペーンによる回復は観測して初めて分かります。"));
-    card("token-work-continuity", tr("See how work was kept moving", "作業を続けるための判断を見る"),
-      tr("Published reassignments", "公開された振り替え") + " · " + tokenObservedAmount(decisions?.filter(change => change.kind === "reassign").length),
-      tr("Reassignment, handover, and reservation records show the agents involved and when each decision was made.",
-        "振り替え・引継ぎ・利用枠温存の記録から、どのエージェントに対し、いつ判断したかを確認できます。"));
-    intro.append(evidence);
-    return intro;
   }
   let usageTab = "tokens", usageDays = 30;
   function tokenUsageSummary(data, compact = false) {
@@ -1597,9 +1565,6 @@
       return root;
     }
     root.append(el("h1", tr("Agent work and token management", "エージェントの作業とトークン管理")));
-    const intro = el("details", undefined, "token-intro-details");
-    intro.append(el("summary", tr("About this view", "この画面の説明")), tokenOperatorIntro(data));
-    root.append(intro);
     const bar = reviewToolbar(tr("Token management · controls", "トークン管理・操作"), ["tokens"]);
     const periodLabel = el("label", tr("Daily charts · display period", "日別グラフの表示期間"));
     const periodSelect = el("select");
@@ -1865,7 +1830,6 @@
       measures.append(el("h3", tr("Observed outcomes", "観測された変化")));
       const plan = issue.measurement_plan;
       if (plan) {
-        measures.append(el("p", plan.goal, "issue-goal"));
         const charts = el("div", undefined, "issue-charts");
         const dates = plan.charts.flatMap(spec => core.issueSeries(spec.kind, context, streams, issueHistory)
           .flatMap(s => s.points.map(p => Date.parse(p.date)))).filter(Number.isFinite);
@@ -1888,12 +1852,10 @@
         const evidence = el("details", undefined, "effect-evidence");
         evidence.append(el("summary", tr("Sources and details", "根拠と詳細")));
         evidence.append(link("issues/" + Number(issue.number), tr("GitHub issue", "GitHub Issue")));
-        if (issue.summary) evidence.append(el("p", issue.summary));
         reportedEvidence(evidence, issue.reported_tables, tr("Measurements reported in issue", "Issue 記載の測定値"));
         changes.forEach(e => {
           const section = el("section");
           section.append(link("pull/" + Number(e.number), "#" + e.number), " · " + e.title);
-          if (e.summary) section.append(el("p", e.summary));
           reportedEvidence(section, e.reported_tables, tr("Measurements reported in PR", "PR 記載の測定値"));
           evidence.append(section);
         });
