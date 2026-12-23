@@ -773,6 +773,12 @@ async function verify(browser, origin, viewport) {
     Object.values(prs).forEach(p => { if (p.merged) p.created = "invalid"; });
     await page.goto(url);
     await live.locator(".flow-merge-card").getByText(/Missing PR timestamps/).first().waitFor();
+    for (const route of ["", "&view=tokens", "&view=effects"]) {
+      await page.goto(url + route);
+      await live.waitFor({ state: "visible" });
+      const allText = await live.textContent();
+      assert.doesNotMatch(allText, /私は.{0,40}一人で開発|エージェントに作業を指示し|I develop .{0,60} on my own|I direct the agents/);
+    }
     legacyStreams = new Set();
     unavailable = new Set(Object.keys(data));
     await page.goto(url);
