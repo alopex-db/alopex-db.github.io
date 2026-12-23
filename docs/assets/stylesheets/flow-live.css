@@ -724,3 +724,9 @@
 .token-worker-detail section > p:only-of-type { margin-block: .15rem; }
 
 .usage-limit-readings { display: flex; flex-wrap: wrap; gap: .15rem .5rem; }
+
+.provider-label, .flow-verdict-label, .usage-controls button { display: inline-flex; align-items: baseline; gap: .3rem; }
+.flow-compact-mark { flex: none; font-weight: 600; }
+.provider-dot { color: var(--usage-color, var(--flow-muted)); font-size: .75em; }
+.token-worker-controls .provider-label { font-weight: 600; }
+.flow-verdict-label { white-space: normal; }

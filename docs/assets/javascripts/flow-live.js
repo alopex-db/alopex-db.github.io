@@ -398,7 +398,7 @@
   function reviewMetric(label, value, previous = null, verdict = null, unit = "") {
     const card = el("article", undefined, "flow-live-mini flow-review-metric");
     card.append(el("h3", label + (unit ? " · " + unit : "")), el("strong", value == null ? "—" : fmt(value, "")));
-    card.append(el("span", verdict || tr("Comparison unavailable · judgment pending", "比較根拠なし・判定保留")),
+    card.append(verdictMark(verdict || tr("Comparison unavailable · judgment pending", "比較根拠なし・判定保留")),
       el("small", tr("Previous period ", "前期間 ") + (previous == null ? "—" : fmt(previous, unit))));
     return card;
   }
@@ -812,6 +812,23 @@
       section.append(el("small", tr("Gaps indicate missing daily observations.", "グラフの空白は日別データの欠損を示します。")));
     }
     return section;
+  }
+  function compactMark(symbol, className = "") {
+    const mark = el("span", symbol, "flow-compact-mark " + className);
+    mark.setAttribute("aria-hidden", "true");
+    return mark;
+  }
+  function providerLabel(key) {
+    const label = el("span", undefined, "provider-label usage-key-" + key);
+    label.append(compactMark("●", "provider-dot"), el("span", tokenWorkerNames[key] ?? key));
+    return label;
+  }
+  function verdictMark(verdict) {
+    const symbol = /改善|improved|better/i.test(verdict) ? "↑" :
+      /悪化|worse|worsened/i.test(verdict) ? "↓" : "·";
+    const label = el("span", undefined, "flow-verdict-label");
+    label.append(compactMark(symbol), el("span", verdict));
+    return label;
   }
   const tokenWorkerNames = { codex: "Codex", claude: "Claude", gemini: "Gemini", grok: "Grok", muse: "Muse" };
   const tokenWorkerRoles = {
@@ -1320,7 +1337,7 @@
       control.dataset.liveFocus = "token-worker-" + key;
       control.setAttribute("aria-controls", content.id);
       const work = providers[key]?.work;
-      control.append(el("strong", name), el("span", tokenWorkerRoles[key]()),
+      control.append(providerLabel(key), el("span", tokenWorkerRoles[key]()),
         el("small", core.valid(work) ? tokenAmount(work) + " " + tokenUnits() : tr("Work data unavailable", "作業量未取得")));
       controls.append(control);
       return [key, control];
@@ -1405,8 +1422,9 @@
     const controls = el("div", undefined, "usage-controls");
     const tabs = el("div", undefined, "flow-live-period-switch");
     tabs.setAttribute("aria-label", tr("Usage view", "使用量の表示"));
-    [["cost", "Cost"], ["tokens", "Tokens"], ["limits", "Limits"]].forEach(([key, label]) => {
-      const b = button(label, () => { usageTab = key; queueRender(true); });
+    [["cost", "Cost", "$"], ["tokens", "Tokens", "▥"], ["limits", "Limits", "◷"]].forEach(([key, label, symbol]) => {
+      const b = button(null, () => { usageTab = key; queueRender(true); });
+      b.append(compactMark(symbol), el("span", label));
       b.setAttribute("aria-pressed", String(usageTab === key)); tabs.append(b);
     });
     const periods = el("div", undefined, "flow-live-period-switch");
@@ -1537,7 +1555,7 @@
       const providers = el("div", undefined, "usage-providers");
       Object.entries(composition.totals).forEach(([provider, amount]) => {
         const row = el("div");
-        row.append(el("strong", tokenWorkerNames[provider], "usage-key usage-key-" + provider), el("span", tokenAmount(amount)),
+        row.append(providerLabel(provider), el("span", tokenAmount(amount)),
           el("span", total ? (100 * amount / total).toFixed(1) + "%" : "—"));
         providers.append(row);
       });
