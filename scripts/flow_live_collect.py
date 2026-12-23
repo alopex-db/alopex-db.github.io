@@ -535,6 +535,7 @@ def collect_local(fetch, old, now, download=None):
                         checks, checks_complete = inventory(fetch, f"commits/{sha}/check-runs", "check_runs")
                         outcome = work_outcome(pr, reviews, checks) if complete and checks_complete else "pending"
                         records.append(dict(row, pr=pr["number"], sha=sha,
+                            merge_sha=pr.get("merge_commit_sha") if pr.get("merged_at") else None,
                             **human_review_evidence(reviews, complete, (pr.get("user") or {}).get("login")),
                             reported_result=row.get("acceptance_result"), acceptance_result=outcome,
                             pr_cycle_seconds=pr_cycle_seconds(pr),

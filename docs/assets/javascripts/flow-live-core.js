@@ -926,7 +926,7 @@
       if ((commit.repo && commit.repo !== "alopex") || commit.tier !== "confirmed" || !valid(commit.work)) {
         unmatched.push("repository_or_tier"); continue;
       }
-      const candidates = records.filter(r => (r.sha && r.sha === commit.sha) ||
+      const candidates = records.filter(r => (commit.sha && (r.sha === commit.sha || r.merge_sha === commit.sha)) ||
         (Number.isInteger(commit.pr) && r.pr === commit.pr));
       if (candidates.length !== 1) { unmatched.push(candidates.length ? "ambiguous" : "no_work_record"); continue; }
       linked.push({ work_id: candidates[0].work_id, sha: commit.sha, work: commit.work });

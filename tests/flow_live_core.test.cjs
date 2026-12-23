@@ -648,3 +648,10 @@ test("stratification fixes baseline composition and excludes missing sizes", () 
   assert.equal(result.composition,0);
   assert.equal(result.missing,1);
 });
+
+require('node:test')('links a squash merge SHA to the explicit work record', () => {
+  const core = require('../docs/assets/javascripts/flow-live-core.js');
+  const result = core.workTokenLinks([{work_id:'w', sha:'head', merge_sha:'merged'}],
+    [{repo:'alopex', tier:'confirmed', sha:'merged', work:10}]);
+  require('node:assert/strict').equal(result.linked[0].work_id, 'w');
+});
