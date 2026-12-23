@@ -1645,7 +1645,10 @@
           [tr("Cost coverage / records", "費用取得 / 記録"), Number.isInteger(period.cost_records) ? fraction(period.cost_records, period.recorded) : "—"],
           [tr("Intervention coverage / records", "介入取得 / 記録"), Number.isInteger(period.intervention_records) ? fraction(period.intervention_records, period.recorded) : "—"]
         ].forEach(([label, value]) => {
-          const row = el("div"); row.append(el("span", label), el("strong", value)); metrics.append(row);
+          const row = el("div"); row.append(el("span", label), el("strong", value));
+          if (value === "—" || value.startsWith("0/"))
+            row.classList.add("coverage-warning");
+          metrics.append(row);
         });
         const start = Math.floor(Date.now() / 86400000) * 86400000 - (usageDays - 1) * 86400000;
         const cohort = (work.records ?? []).filter(r => {
@@ -1657,6 +1660,7 @@
         const ids = new Set(cohort.map(r => r.work_id));
         const linkRow = el("div");
         linkRow.append(el("span", tr("Work token links", "作業トークン結合")), el("strong", fraction(linked.size, ids.size)));
+        if (ids.size && !linked.size) linkRow.classList.add("coverage-warning");
         metrics.append(linkRow);
         performance.append(metrics, el("small", tr("PR creation cohorts · observed inventory only · UTC days",
           "PR作成日別・観測したPRのみ・UTC日単位") + " · " + usageDays + tr(" days", "日")));
