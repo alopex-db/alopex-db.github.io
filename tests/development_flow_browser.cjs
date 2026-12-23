@@ -465,7 +465,7 @@ async function verify(browser, origin, viewport) {
     assert.doesNotMatch(await tokenPanel.innerText(), /Shared \/ cross-cutting|alopexDB|Alopex 暗号化 PoC/);
     assert.doesNotMatch(await tokenPanel.locator(".token-assignment-chart").innerText(), /%/);
     const workers = live.locator("#token-workers"), workerDetail = workers.locator("#token-worker-detail");
-    assert.deepEqual(await workers.getByRole("button").locator("strong").allInnerTexts(), ["Codex", "Claude", "Gemini", "Grok", "Muse"]);
+    assert.deepEqual(await workers.getByRole("button").locator(".provider-label > span:last-child").allInnerTexts(), ["Codex", "Claude", "Gemini", "Grok", "Muse"]);
     assert.match(await workers.getByRole("button", { name: /^Codex/ }).innerText(), /Codex\s+Implementation\s+1,800 work tokens/);
     assert.match(await workerDetail.innerText(), /Issue assignments[\s\S]*#42 · 800 work tokens[\s\S]*Design & documents · 250 work tokens/);
     assert.match(await workerDetail.innerText(), /Confirmed 600 · Allocated 150 · Estimated 50[\s\S]*Assignment tier unavailable[\s\S]*Recorded instructions[\s\S]*UTC · Implement · #42/);
