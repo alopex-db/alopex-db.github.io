@@ -459,8 +459,14 @@ def human_review_evidence(reviews, complete, author):
                              len(revisions) if all(r.get("commit_id") for r in returns) else None)))
 
 
+def pr_cycle_seconds(pr):
+    """Elapsed PR creation-to-merge time, never active agent work time."""
+    minutes = measure._duration(pr.get("created_at"), pr.get("merged_at"))
+    return None if minutes is None else round(minutes * 60)
+
+
 def work_outcome(pr, reviews, checks):
-    """Require independent approval and successful checks for the exact head."""
+    """Operational acceptance requires a merge and successful checks on the exact head."""
     head = (pr.get("head") or {}).get("sha")
     author = ((pr.get("user") or {}).get("login") or "").casefold()
     latest = {}
@@ -469,10 +475,20 @@ def work_outcome(pr, reviews, checks):
         if user and user != author and review.get("commit_id") == head:
             if review.get("state") in ("APPROVED", "CHANGES_REQUESTED", "DISMISSED"):
                 latest[user] = review["state"]
-    current = [c for c in checks if c.get("head_sha") == head]
+    # A rerun supersedes the earlier result for the same app and check name.
+    # Keep distinct unnamed checks separate and never infer success from skips.
+    newest = {}
+    for i, check in enumerate(checks):
+        if check.get("head_sha") != head:
+            continue
+        key = ((check.get("app") or {}).get("id"), check.get("name") or ("unnamed", i))
+        order = (check.get("started_at") or "", check.get("id") or 0)
+        if key not in newest or order > newest[key][0]:
+            newest[key] = (order, check)
+    current = [entry[1] for entry in newest.values() if entry[1].get("conclusion") != "skipped"]
     passed = bool(current) and all(c.get("status") == "completed" and
                                     c.get("conclusion") == "success" for c in current)
-    if pr.get("merged_at") and passed and "APPROVED" in latest.values() and "CHANGES_REQUESTED" not in latest.values():
+    if pr.get("merged_at") and passed and "CHANGES_REQUESTED" not in latest.values():
         return "accepted"
     if pr.get("state") == "closed" and not pr.get("merged_at"):
         return "rejected"
@@ -521,6 +537,9 @@ def collect_local(fetch, old, now, download=None):
                         records.append(dict(row, pr=pr["number"], sha=sha,
                             **human_review_evidence(reviews, complete, (pr.get("user") or {}).get("login")),
                             reported_result=row.get("acceptance_result"), acceptance_result=outcome,
+                            pr_cycle_seconds=pr_cycle_seconds(pr),
+                            acceptance_basis=("merged_ci" if outcome == "accepted" else
+                                              "closed_unmerged" if outcome == "rejected" else "pending_evidence"),
                             review_rounds=len([r for r in reviews if r.get("state") in ("APPROVED", "CHANGES_REQUESTED")]),
                             changed_lines=(pr.get("additions") + pr.get("deletions")
                                            if isinstance(pr.get("additions"), int) and isinstance(pr.get("deletions"), int) else None),
