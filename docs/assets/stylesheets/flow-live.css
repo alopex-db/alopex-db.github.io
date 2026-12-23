@@ -709,3 +709,18 @@
   overflow-wrap: normal; word-break: normal;
 }
 .flow-overview-tile :is(h2,h3), .usage-limit-card small { text-wrap: balance; }
+
+
+/* Compact short readings without forcing long text into one line. */
+.token-worker-controls { display: flex; flex-wrap: wrap; gap: .25rem; }
+.token-worker-controls button { display: inline-flex; flex-wrap: wrap; align-items: baseline;
+  justify-content: flex-start; gap: .15rem .4rem; width: auto; padding: .25rem .45rem; }
+.usage-limit-card { display: flex; flex-wrap: wrap; align-items: baseline; gap: .2rem .5rem; }
+.usage-limit-card progress { flex-basis: 100%; }
+.usage-limit-card small { display: inline; margin: 0; }
+.flow-overview-tile small { display: inline; margin-right: .35rem; }
+.usage-performance .usage-totals > div { display: flex; flex-wrap: wrap; justify-content: flex-start; gap: .15rem .4rem; }
+.usage-performance details > summary { width: fit-content; }
+.token-worker-detail section > p:only-of-type { margin-block: .15rem; }
+
+.usage-limit-readings { display: flex; flex-wrap: wrap; gap: .15rem .5rem; }

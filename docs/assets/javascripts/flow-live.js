@@ -1476,10 +1476,12 @@
             pace.projectedAtReset === null ? tr("Pace unavailable", "ペース判定保留") :
               pace.projectedAtReset > w.limit ? tr("Ahead of pace", "消費超過ペース") :
                 pace.projectedAtReset < w.limit ? tr("Under pace", "上限内ペース") : tr("On pace", "上限ペース");
-          card.append(el("small", reset + resetIn), el("small", status + (pace.projectedAtReset === null ? "" :
+          const readings = el("div", undefined, "usage-limit-readings");
+          readings.append(el("small", reset + resetIn), el("small", status + (pace.projectedAtReset === null ? "" :
             " · " + tr("Projected use at reset", "リセット時の使用見込み") + " " +
               new Intl.NumberFormat(document.documentElement.lang, { maximumSignificantDigits: 3 }).format(pace.projectedAtReset) +
-              " " + (tokenLimitUnits[w.unit]?.() ?? ""))), el("small", tr("Observed", "観測") + " " + tokenTime(w.observedAt)));
+              " " + (tokenLimitUnits[w.unit]?.() ?? ""))));
+          card.append(readings);
           limits.append(card);
         });
       });
