@@ -838,3 +838,8 @@
   border-bottom: 1px solid var(--flow-border); padding-block: .25rem;
 }
 .md-typeset #flow-live .token-usage-summary > small { display: block; }
+.md-typeset #flow-live .coverage-warning {
+  border-inline-start: 3px solid #d49a36;
+  padding-inline-start: .4rem;
+}
+.md-typeset #flow-live .coverage-warning strong { color: var(--flow-text); }
