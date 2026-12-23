@@ -1,0 +1,28 @@
+{
+  "observed_at": "2026-12-23T00:36:26+00:00",
+  "cutoff": "2026-12-23T00:32:21Z",
+  "inventory": "latest 300 PRs by update time",
+  "observed_prs": 300,
+  "created_since": 0,
+  "recorded_since": 0,
+  "recorded": 5,
+  "outcomes": {
+    "accepted": 5
+  },
+  "token_eligible_commits": 0,
+  "uniquely_linked_commits": 0,
+  "published_token_commits": 92,
+  "token_tiers": {
+    "unattributed": 40,
+    "estimated": 52
+  },
+  "product_token_commits": 40,
+  "linked_work_records": 0,
+  "measurements": {
+    "tokens": 0,
+    "elapsed_seconds": 0,
+    "cost": 0,
+    "interventions": 0
+  },
+  "note": "Merge + latest successful checks is operational acceptance; review and first pass remain separate."
+}

@@ -1605,6 +1605,8 @@
         [
           [tr("Recorded PRs", "記録率"), fraction(period.recorded, period.observed_prs)],
           [tr("Resolved records", "受入確定率"), fraction(period.resolved, period.recorded)],
+          [tr("Pending acceptance", "受入未確定"), Number.isInteger(period.pending) ? String(period.pending) : "—"],
+          [tr("Human review coverage", "人間レビュー取得"), Number.isInteger(period.review_observed) ? fraction(period.review_observed, period.recorded) : "—"],
           [tr("Accepted / resolved", "完遂 / 確定"), fraction(period.accepted, period.resolved)],
           [tr("First attempt accepted", "初回合格率"), fraction(period.first_attempt_accepted, period.first_attempt_resolved)],
           [tr("Token coverage", "トークン取得"), fraction(period.token_records, period.recorded)],

@@ -29,6 +29,8 @@ def work_history(previous, prs, records, now):
         if record:
             item["result"] = record.get("acceptance_result", "pending")
             item["attempt_index"] = record.get("attempt_index")
+            item["acceptance_basis"] = record.get("acceptance_basis", "unknown")
+            item["human_review_submissions"] = record.get("human_review_submissions")
             for field in ("tokens", "elapsed_seconds", "cost", "currency"):
                 if record.get(field) is not None:
                     item[field] = record[field]
@@ -43,6 +45,10 @@ def work_history(previous, prs, records, now):
         periods[str(days)] = {
             "observed_prs": len(rows), "recorded": len(recorded), "resolved": len(resolved),
             "accepted": sum(r.get("result") == "accepted" for r in resolved),
+            "pending": len(recorded) - len(resolved),
+            "acceptance_basis_counts": {basis: sum(r.get("acceptance_basis", "unknown") == basis for r in recorded)
+                for basis in ("merged_ci", "closed_unmerged", "pending_evidence", "unknown")},
+            "review_observed": sum(type(r.get("human_review_submissions")) is int for r in recorded),
             "first_attempt_resolved": sum(r.get("attempt_index") == 1 for r in resolved),
             "first_attempt_accepted": sum(r.get("attempt_index") == 1 and r.get("result") == "accepted"
                                           for r in resolved),

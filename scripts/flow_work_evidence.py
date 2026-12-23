@@ -17,6 +17,11 @@ def validate_work_record(row):
         if row.get(field) is not None and (type(row[field]) not in (int, float) or
                                            not math.isfinite(row[field]) or row[field] < 0):
             raise ValueError("Invalid " + field)
+    if row.get("cost") is not None and not row.get("currency"):
+        raise ValueError("Cost requires currency")
+    for event in row.get("interventions") or []:
+        if not isinstance(event, dict) or event.get("kind") not in ("review", "correction", "return", "other") or event.get("weight") not in ("minor", "major", "unknown"):
+            raise ValueError("Invalid intervention")
     # Publish only the explicitly supported fields. Free-form event bodies and
     # private metadata must remain in the source repository.
     allowed = required + ("tokens", "cost", "currency", "elapsed_seconds", "review_rounds",
