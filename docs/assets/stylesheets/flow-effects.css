@@ -261,3 +261,14 @@
 @media (max-width: 700px) { .token-trend-tick { font-size: 13px; } }
 
 .token-trend-reading { display: flex; flex-wrap: wrap; align-items: baseline; gap: .4rem; }
+
+
+.md-typeset #flow-live .effect-page > h1,
+.md-typeset #flow-live .effect-card > h2,
+.md-typeset #flow-live .issue-chart > figcaption {
+  font-size: .85rem; font-weight: 550; line-height: 1.35;
+}
+.issue-current-readings { display: flex; flex-wrap: wrap; gap: .3rem 1rem; align-items: baseline; margin: .25rem 0; }
+.issue-current-readings > div { display: flex; flex-direction: column; align-items: flex-start; }
+.issue-current-readings small { color: var(--flow-muted); font-size: .72rem; }
+.md-typeset #flow-live .effect-page .flow-card-number { font-size: clamp(1.4rem, 2.5vw, 2.1rem); font-weight: 700; line-height: 1.15; }

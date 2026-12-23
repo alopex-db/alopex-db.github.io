@@ -225,11 +225,22 @@
     const series = core.issueSeries(spec.kind, context, streams, issueHistory);
     const observation = series.some(s => s.points.some(p => p.href)) ? "run" : tr("day", "日");
     figure.append(el("figcaption", spec.label + " · " + spec.unit + " / " + observation));
-    figure.append(issueSummary(spec, changes, series));
     const inRange = date => {
       const t = Date.parse(date);
       return Number.isFinite(t) && (!range || (t >= range.start && t <= range.end));
     };
+    const readings = el("div", undefined, "issue-current-readings");
+    series.forEach(seriesItem => {
+      const latest = seriesItem.points.filter(p => inRange(p.date) && Number.isFinite(p.value))
+        .reduce((last, p) => !last || Date.parse(p.date) > Date.parse(last.date) ? p : last, null);
+      if (!latest) return;
+      const reading = el("div");
+      reading.append(el("small", [seriesItem.name, tr("Latest observation", "最終観測"), dateLabel(latest.date)].filter(Boolean).join(" · ")),
+        el("strong", fmt(latest.value, spec.unit), "flow-card-number"));
+      readings.append(reading);
+    });
+    if (readings.childElementCount) figure.append(readings);
+    figure.append(issueSummary(spec, changes, series));
     const points = series.flatMap(s => s.points).filter(p => inRange(p.date));
     const events = changes.filter(e => inRange(e.merged));
     const dates = range ? [range.start, ...sharedDates.filter(t => t >= range.start && t <= range.end),
@@ -3151,6 +3162,19 @@
       });
     });
   }
+  // Mark primary readings without promoting labels, legends or comparison values.
+  function emphasizeCardReadings(root) {
+    const readings = root.querySelectorAll(
+      ".flow-overview-value, .flow-quality-figure, .flow-outcome-head > strong, " +
+      ".flow-merge-current strong, .flow-review-metric > strong, .flow-live-spark > strong, " +
+      ".flow-live-mini > strong, .token-stat > strong, .usage-limit-card > strong, .flow-slice-value"
+    );
+    readings.forEach(node => {
+      const text = node.textContent.trim();
+      if (/^[\s$¥€+−-]*[0-9０-９]/.test(text)) node.classList.add("flow-card-number");
+      else if (/^[—–]$/.test(text)) node.classList.add("flow-card-number-unavailable");
+    });
+  }
   function render(force = false) {
     const focused = body?.contains(document.activeElement) ? document.activeElement : null;
     const focusTop = focused?.getBoundingClientRect().top;
@@ -3179,7 +3203,8 @@
       body.append(view === "effects" ? effectsPage() : view === "tokens" ? tokenManagementPage() :
         window.FlowDetails.render(view, context, streams, failures, intervals, distribution));
       frameDashboardAreas(body);
-    restoreDisclosures();
+      emphasizeCardReadings(body);
+      restoreDisclosures();
       active = true; fallback.hidden = true; host.hidden = false;
       if (focusKey) Array.from(body.querySelectorAll("[data-live-focus]"))
         .find(node => node.dataset.liveFocus === focusKey)?.focus({ preventScroll: true });
@@ -3188,6 +3213,7 @@
         if (next) window.scrollBy(0, next.getBoundingClientRect().top - focusTop);
       }
       frameDashboardAreas(body);
+      emphasizeCardReadings(body);
       updateStatus(); return;
     }
     status.hidden = false;
@@ -3244,6 +3270,7 @@
     window.FlowSlices.mount(root, context, state);
     body.append(routingPanel(today), workQueue(), ciFailures(today), quality(today), additional(today));
     frameDashboardAreas(body);
+    emphasizeCardReadings(body);
     restoreDisclosures();
     if (!active) {
       active = true;

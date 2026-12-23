@@ -776,6 +776,14 @@ async function verify(browser, origin, viewport) {
     for (const route of ["", "&view=tokens", "&view=effects"]) {
       await page.goto(url + route);
       await live.waitFor({ state: "visible" });
+      const hierarchy = await live.evaluate(node => Array.from(node.querySelectorAll(
+        ".flow-overview-tile, .flow-review-metric, .flow-live-spark, .issue-chart"
+      )).map(card => {
+        const title = card.querySelector(":scope > h3, :scope > figcaption");
+        const value = card.querySelector(".flow-card-number");
+        return title && value ? [parseFloat(getComputedStyle(title).fontSize), parseFloat(getComputedStyle(value).fontSize)] : null;
+      }).filter(Boolean));
+      hierarchy.forEach(([title, value]) => assert.ok(value > title, "current value must exceed card title"));
       const allText = await live.textContent();
       assert.doesNotMatch(allText, /私は.{0,40}一人で開発|エージェントに作業を指示し|I develop .{0,60} on my own|I direct the agents/);
     }
