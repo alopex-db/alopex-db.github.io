@@ -804,3 +804,26 @@
 .token-primary-grid > .token-usage-summary { grid-column: 1 / -1; }
 .performance-breakdown { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr)); gap: .2rem .7rem; }
 .performance-breakdown > div { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: flex-start; gap: .2rem .4rem; }
+
+/* Keep labels attached to values and use the full width for coverage. */
+.token-primary-grid > .usage-performance { grid-column: 1 / -1; }
+.md-typeset #flow-live .performance-breakdown {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+  gap: .35rem .8rem;
+}
+.md-typeset #flow-live .performance-breakdown > div {
+  justify-content: space-between; align-items: baseline;
+}
+.md-typeset #flow-live .performance-breakdown span,
+.md-typeset #flow-live .flow-comparison-status {
+  color: var(--flow-text); font-weight: 600;
+}
+.md-typeset #flow-live .flow-overview-tile {
+  display: flex; flex-direction: column; align-self: stretch;
+}
+.md-typeset #flow-live .flow-overview-tile > h3 {
+  color: var(--flow-text); font-weight: 650; font-size: .95rem;
+}
+.md-typeset #flow-live .flow-details-view > h1 {
+  font-size: 1.35rem; font-weight: 650; color: var(--flow-text);
+}
