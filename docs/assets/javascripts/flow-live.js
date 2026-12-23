@@ -1173,7 +1173,11 @@
         if (row.tiers) item.append(el("small", tiers, "token-assignment-tier"));
         list.append(item);
       });
-      section.append(list);
+      if (rows.length > 8) {
+        const disclosure = el("details", undefined, "token-assignment-list");
+        disclosure.append(el("summary", tr("Assignments", "割り付け") + " · " + rows.length), list);
+        section.append(disclosure);
+      } else section.append(list);
       if (rows.some(row => !row.tiers)) section.append(el("small", tr("Assignment tier unavailable for some entries", "確度未取得 · " + rows.filter(row => !row.tiers).length + "件"), "token-assignment-tier"));
       return section;
     };
