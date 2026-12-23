@@ -1699,6 +1699,12 @@
             links.linked.length + "/" + (links.linked.length + links.unmatched.length)),
           el("small", tr("Unmatched: other repositories, unconfirmed tiers, missing or ambiguous work.",
             "未結合理由：他リポジトリ・未確定区分・作業記録なし・複数候補。")));
+        const reasons = new Map();
+        links.unmatched.forEach(reason => reasons.set(reason, (reasons.get(reason) ?? 0) + 1));
+        const reasonLabels = { repository_or_tier: tr("Repository or tier", "リポジトリ・区分"),
+          ambiguous: tr("Ambiguous work", "作業候補複数"), no_work_record: tr("No work record", "作業記録なし") };
+        if (reasons.size) audit.append(el("small", [...reasons].map(([reason, n]) =>
+          (reasonLabels[reason] ?? reason) + " " + n).join(" · ")));
         const accepted = new Set(work.records.filter(r => r.acceptance_result === "accepted").map(r => r.work_id));
         audit.append(el("p", tr("Accepted work", "受入済み作業") + " · " + accepted.size),
           el("small", tr("Agent comparison requires comparable work types, difficulty and intervention records.",
