@@ -827,3 +827,14 @@
 .md-typeset #flow-live .flow-details-view > h1 {
   font-size: 1.35rem; font-weight: 650; color: var(--flow-text);
 }
+.md-typeset #flow-live .flow-overview-tile > h3 {
+  min-height: 2.7em; display: flex; align-items: end;
+}
+.md-typeset #flow-live .flow-overview-value { font-variant-numeric: tabular-nums; }
+.md-typeset #flow-live .flow-comparison-status {
+  color: var(--flow-text); font-weight: 600; font-size: .82rem;
+}
+.md-typeset #flow-live .usage-performance .performance-breakdown > div {
+  border-bottom: 1px solid var(--flow-border); padding-block: .25rem;
+}
+.md-typeset #flow-live .token-usage-summary > small { display: block; }
