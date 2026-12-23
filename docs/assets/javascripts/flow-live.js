@@ -225,11 +225,22 @@
     const series = core.issueSeries(spec.kind, context, streams, issueHistory);
     const observation = series.some(s => s.points.some(p => p.href)) ? "run" : tr("day", "日");
     figure.append(el("figcaption", spec.label + " · " + spec.unit + " / " + observation));
-    figure.append(issueSummary(spec, changes, series));
     const inRange = date => {
       const t = Date.parse(date);
       return Number.isFinite(t) && (!range || (t >= range.start && t <= range.end));
     };
+    const readings = el("div", undefined, "issue-current-readings");
+    series.forEach(seriesItem => {
+      const latest = seriesItem.points.filter(p => inRange(p.date) && Number.isFinite(p.value))
+        .reduce((last, p) => !last || Date.parse(p.date) > Date.parse(last.date) ? p : last, null);
+      if (!latest) return;
+      const reading = el("div");
+      reading.append(el("small", [seriesItem.name, tr("Latest observation", "最終観測"), dateLabel(latest.date)].filter(Boolean).join(" · ")),
+        el("strong", fmt(latest.value, spec.unit), "flow-card-number"));
+      readings.append(reading);
+    });
+    if (readings.childElementCount) figure.append(readings);
+    figure.append(issueSummary(spec, changes, series));
     const points = series.flatMap(s => s.points).filter(p => inRange(p.date));
     const events = changes.filter(e => inRange(e.merged));
     const dates = range ? [range.start, ...sharedDates.filter(t => t >= range.start && t <= range.end),
@@ -398,8 +409,8 @@
   function reviewMetric(label, value, previous = null, verdict = null, unit = "") {
     const card = el("article", undefined, "flow-live-mini flow-review-metric");
     card.append(el("h3", label + (unit ? " · " + unit : "")), el("strong", value == null ? "—" : fmt(value, "")));
-    card.append(verdictMark(verdict || tr("Comparison unavailable · judgment pending", "比較根拠なし・判定保留")),
-      el("small", tr("Previous period ", "前期間 ") + (previous == null ? "—" : fmt(previous, unit))));
+    card.append(verdictMark(verdict || tr("Comparison unavailable · judgment pending", "比較根拠なし・判定保留")));
+    if (previous != null) card.append(el("small", tr("Previous period ", "前期間 ") + fmt(previous, unit)));
     return card;
   }
   function tokenStats(items) {
@@ -708,7 +719,7 @@
     }
 
     const { high, ticks } = core.issueValueScale(values, isRate ? 1 : null);
-    const compact = new Intl.NumberFormat(document.documentElement.lang, { notation: "compact", maximumFractionDigits: 2 });
+    const compact = new Intl.NumberFormat(document.documentElement.lang, { notation: "compact", maximumSignificantDigits: 3 });
     const amount = value => value === null ? tokenUnavailable() : isRate ? fmt(value * 100, "%") : valueText(value);
     const left = 76, right = 350, bottom = 108;
     const top = markers || limitMarkers ? 36 : 12;
@@ -761,9 +772,15 @@
       "text-anchor": days.length === 1 ? "middle" : index === 0 ? "start" : "end" }, days[index].date.slice(5))));
     const readout = el("div", undefined, "token-trend-readout");
     readout.setAttribute("aria-live", "polite");
-    figure.append(graph, readout);
+    const selectedDate = el("span", undefined, "token-trend-date");
+    if (!markers && !limitMarkers) {
+      const reading = el("div", undefined, "token-trend-reading");
+      reading.append(selectedDate, readout); figure.append(reading);
+    } else figure.append(readout);
+    figure.append(graph);
     return index => {
       cursor.setAttribute("x1", x(index)); cursor.setAttribute("x2", x(index));
+      selectedDate.textContent = days[index].date;
       readout.replaceChildren(...series.map(([key, label, symbol]) =>
         el("span", (symbol ? symbol + " " + label + " · " : "") + amount(days[index][key]), "token-trend-" + key)));
     };
@@ -1157,7 +1174,7 @@
         list.append(item);
       });
       section.append(list);
-      if (rows.some(row => !row.tiers)) section.append(el("small", tr("Assignment tier unavailable for some entries", "一部の割り付けの確度は未取得"), "token-assignment-tier"));
+      if (rows.some(row => !row.tiers)) section.append(el("small", tr("Assignment tier unavailable for some entries", "確度未取得 · " + rows.filter(row => !row.tiers).length + "件"), "token-assignment-tier"));
       return section;
     };
     group.append(assignment(tr("Issue assignments", "Issue への割り付け"), worker?.issues, row => {
@@ -1225,8 +1242,7 @@
         tokenTime(new Date(exhaustAt).toISOString()), "token-worker-alert"));
       list.append(item);
     });
-    section.append(list, el("small", tr("Forecasts apply if the observed pace and reported reset hold. Provider recoveries become known when observed.",
-      "見込みは観測時点のペースとリセット予定が続く場合の値です。提供元による回復は観測して初めて分かります。")));
+    section.append(list);
     return section;
   }
   function tokenWorkTransitionItem(change, limitById) {
@@ -1299,15 +1315,11 @@
     };
     const groups = el("div", undefined, "token-session-populations");
     const threads = el("div"), states = el("div");
-    threads.append(el("strong", tr("Threads in the work aggregation", "作業集計の対象スレッド")),
-      el("p", tr("T3 threads included in the alopex-db work aggregation for this agent.",
-        "このエージェントの alopex-db の作業集計に含まれる T3 スレッドです。")), counts([
+    threads.append(el("strong", tr("Work threads", "作業集計スレッド")), counts([
         [tr("Threads", "スレッド"), data.threads], [tr("Active in last 24 hours", "過去24時間の活動"), data.active24h],
         [tr("Active in last 7 days", "過去7日の活動"), data.active7d]
       ]));
-    states.append(el("strong", tr("Sessions in the state observation", "状態観測の対象セッション")),
-      el("p", tr("Ready, stopped, and archived count this agent’s sessions found by the T3 state observation, a separate population from the work aggregation.",
-        "待機・停止・アーカイブは、このエージェントのセッションを T3 の状態観測で取得した範囲で数えます。作業集計とは母集団が異なります。")), counts([
+    states.append(el("strong", tr("Observed sessions", "状態観測セッション")), counts([
         [tr("Ready", "待機"), data.ready], [tr("Stopped", "停止"), data.stopped], [tr("Archived", "アーカイブ"), data.archived]
       ]), el("p", tr("State observed at", "状態の観測時刻") + " · " + tokenTime(data.observedAt)));
     groups.append(threads, states);
@@ -1542,7 +1554,8 @@
       dates.append(el("span", days.at(-1)?.date || "—"));
       const plot = el("div", undefined, "usage-daily-plot");
       const axis = el("div", undefined, "usage-daily-axis");
-      axis.append(el("span", tokenAmount(max)), el("span", "0"));
+      const axisNumber = new Intl.NumberFormat(document.documentElement.lang, { notation: "compact", maximumSignificantDigits: 3 });
+      axis.append(el("span", axisNumber.format(max)), el("span", "0"));
       const chart = el("div", undefined, "usage-daily-chart");
       chart.append(bars, dates);
       plot.append(axis, chart); box.append(plot);
@@ -1585,7 +1598,7 @@
       root.append(el("h1", tr("Token assignment details", "トークンの割り付け詳細")), section);
       return root;
     }
-    root.append(el("h1", tr("Agent work and token management", "エージェントの作業とトークン管理")));
+    root.append(el("h1", tr("Token management", "トークン管理")));
     const bar = reviewToolbar(tr("Token management · controls", "トークン管理・操作"), ["tokens"]);
     const periodLabel = el("label", tr("Daily charts · display period", "日別グラフの表示期間"));
     const periodSelect = el("select");
@@ -1617,7 +1630,7 @@
       diagnostics.append(el("summary", tr("Measurement diagnostics", "計測診断 · 割り付けと未帰属")), grid);
       const performance = el("section", undefined, "token-panel usage-performance");
       const work = streams.local?.data?.work_evidence;
-      performance.append(el("h2", tr("Agent performance", "実作業のエージェント性能")));
+      performance.append(el("h2", tr("Agent performance", "エージェント性能")));
       const period = work?.periods?.[String(usageDays)];
       if (period) {
         const metrics = el("div", undefined, "usage-totals");
@@ -1679,10 +1692,13 @@
         const links = core.workTokenLinks(work.records, core.tokenData(streams.tokens)?.commits || []);
         const audit = el("details", undefined, "usage-performance-details");
         audit.append(el("summary", tr("Work evidence details", "実作業の証拠詳細")));
-        audit.append(el("p", tr("Confirmed token links", "確定トークン結合") + " · " +
-          links.linked.length + "/" + (links.linked.length + links.unmatched.length)),
-          el("small", tr("Unlinked: other repositories, unconfirmed tiers, missing or ambiguous work.",
-            "未結合 · 他リポジトリ・未確定区分・作業記録なし・複数候補。")));
+        const linkedWorks = new Set(links.linked.map(l => l.work_id)).size;
+        const allWorks = new Set(work.records.map(r => r.work_id)).size;
+        audit.append(el("p", tr("Linked / published work records", "結合作業 / 全公開実作業") + " · " + linkedWorks + "/" + allWorks),
+          el("p", tr("Matched / inspected published commits", "照合済み / 全公開コミット") + " · " +
+            links.linked.length + "/" + (links.linked.length + links.unmatched.length)),
+          el("small", tr("Unmatched: other repositories, unconfirmed tiers, missing or ambiguous work.",
+            "未結合理由：他リポジトリ・未確定区分・作業記録なし・複数候補。")));
         const accepted = new Set(work.records.filter(r => r.acceptance_result === "accepted").map(r => r.work_id));
         audit.append(el("p", tr("Accepted work", "受入済み作業") + " · " + accepted.size),
           el("small", tr("Agent comparison requires comparable work types, difficulty and intervention records.",
@@ -1704,42 +1720,39 @@
           section.append(el("strong", agent + " · " + kind + " · " + difficulty),
             el("p", tr("Acceptance", "完遂") + " " + wins.length + "/" + final.length + " · " +
               tr("First-pass", "初回合格") + " " + (first.length ? first.filter(r => r.acceptance_result === "accepted").length + "/" + first.length : "判定保留")));
-          if (final.length < 3) section.append(el("small", tr("Comparison pending · minimum 3 resolved observations",
-            "比較保留・受入確定3件以上が必要") + " (" + final.length + "/3)"));
           const merged = rows.filter(r => r.acceptance_basis === "merged_ci").length;
-          if (merged) section.append(el("small", tr("Accepted: merged with successful head checks; review is shown separately.",
-            "受入根拠 · マージと対象SHAのCI成功。レビュー実績は別表示。") + " · " + merged));
           const pending = rows.filter(r => r.acceptance_result === "pending").length;
           const ids = new Set(rows.map(r => r.work_id));
           const tokenLinks = links.linked.filter(l => ids.has(l.work_id));
-          if (wins.length && tokenLinks.length && rows.every(r => tokenLinks.some(l => l.work_id === r.work_id)))
-            section.append(el("p", tr("Linked work tokens / accepted", "結合作業トークン / 受入") + " · " +
-              Math.round(tokenLinks.reduce((s,l) => s+l.work,0) / wins.length)));
-          else section.append(el("p", tr("Linked tokens pending", "結合作業トークン / 受入 · 判定保留・結合不足")));
-          section.append(el("p", tr("Pending acceptance", "受入未確定") + " · " + pending),
-            el("p", tr("Observed changes and reviews", "実績監査") + " · " + rows.map(r =>
-              "#" + r.pr + " · " + (r.changed_lines ?? "—") + " 行 · " + (r.human_review_submissions ?? "—") + " 人間レビュー").join(" / ")));
+          const completeTokens = wins.length && tokenLinks.length && rows.every(r => tokenLinks.some(l => l.work_id === r.work_id));
           const countEvidence = field => rows.every(r => Number.isInteger(r[field]))
-            ? rows.reduce((n,r) => n + r[field], 0) : "判定保留・一部未取得";
-          section.append(el("p", tr("Human change requests", "人間の変更要求") + " · " +
-            countEvidence("observed_change_requests")),
-            el("p", tr("Revisions with change requests", "変更要求を受けた版") + " · " + countEvidence("returned_revisions")),
-            el("small", tr("Review requests only; other interventions and severity may be missing.",
-              "レビューの変更要求のみ。その他の介入と重さは未取得の場合があります。")));
-          for (const [field, label] of [["elapsed_seconds", "秒"], ["tokens", "トークン"]]) {
-            const complete = wins.length && final.length === rows.length && rows.every(r => core.valid(r[field]));
-            section.append(el("p", label + "/" + tr("accepted work", "受入作業") + " · " +
-              (complete ? Math.round(rows.reduce((s,r) => s + r[field], 0) / wins.length) : tr("Pending", "判定保留・欠測"))));
-          }
+            ? rows.reduce((n,r) => n + r[field], 0) : "—";
+          const readings = el("div", undefined, "usage-totals");
+          const readingsData = [
+            [tr("Resolved pending", "受入未確定"), pending],
+            [tr("Merge and CI basis", "マージ・CI根拠"), merged],
+            [tr("Human change requests", "人間の変更要求"), countEvidence("observed_change_requests")],
+            [tr("Revisions with change requests", "変更要求を受けた版"), countEvidence("returned_revisions")],
+            [tr("Tokens per accepted work", "受入あたりトークン"), completeTokens
+              ? Math.round(tokenLinks.reduce((s,l) => s+l.work,0) / wins.length) : "—"],
+            [tr("Seconds per accepted work", "受入あたり秒"), wins.length && final.length === rows.length && rows.every(r => core.valid(r.elapsed_seconds))
+              ? Math.round(rows.reduce((s,r) => s+r.elapsed_seconds,0) / wins.length) : "—"]
+          ];
           const cycles = wins.filter(r => core.valid(r.pr_cycle_seconds));
-          section.append(el("p", tr("PR lead time (creation to merge)", "PR作成からマージまで") + " · " +
-            (cycles.length ? Math.round(cycles.reduce((s,r) => s+r.pr_cycle_seconds,0)/cycles.length/60) + " min" : "—") +
-            " · " + cycles.length + "/" + wins.length));
+          readingsData.push([tr("PR cycle minutes", "PR作成〜マージ（分）"), cycles.length
+            ? Math.round(cycles.reduce((s,r) => s+r.pr_cycle_seconds,0)/cycles.length/60) + " · n=" + cycles.length : "—"]);
           const currency = rows[0].currency;
           const cost = wins.length && final.length === rows.length && currency && rows.every(r => r.currency === currency && core.valid(r.cost))
-            ? (rows.reduce((s,r) => s + r.cost, 0) / wins.length).toFixed(2) + " " + currency : "判定保留・通貨または費用欠測";
-          section.append(el("p", tr("Cost per accepted work", "受入作業あたり費用") + " · " + cost),
-            el("small", tr("Small strata cannot establish a comparison.", "少数層は比較保留。受入結果と介入・手戻りの確認が必要。")));
+            ? (rows.reduce((s,r) => s+r.cost,0)/wins.length).toFixed(2) + " " + currency : "—";
+          readingsData.push([tr("Cost per accepted work", "受入あたり費用"), cost]);
+          readingsData.forEach(([label, value]) => {
+            const row = el("div"); row.append(el("span", label), el("strong", value)); readings.append(row);
+          });
+          section.append(readings);
+          if (final.length < 3) section.append(el("small", tr("Comparison needs 3 resolved records",
+            "比較保留 · 受入確定 " + final.length + "/3件")));
+          if (rows.some(r => !core.valid(r.elapsed_seconds)) || !completeTokens || cost === "—")
+            section.append(el("small", tr("Missing values excluded", "—：時間・トークン・費用の該当記録なし／不足")));
           groupDetails.append(section);
         });
         audit.append(groupDetails);
@@ -1768,13 +1781,10 @@
     const sections = el("div", undefined, "token-assignment-sections");
     details.append(el("summary", tr("Assignment details", "割り付け詳細")), sections);
     const definitions = el("aside", undefined, "token-definitions");
-    definitions.append(el("h3", tr("Measurement scope", "計測範囲")), el("p",
-      tr("Work = (turn input − cached input) + output for complete T3 turn usage in the alopex-db organization.",
-        "alopex-db 組織の T3 ターン実績のうち、計測が完了した分の作業量を（入力 − キャッシュ入力）+ 出力で求めます。")),
-      el("p", tr("The assignment rate measures the recorded work assigned to an issue or work category. The coverage rate measures the turns with recorded work.",
-        "割り付け率は計測作業のうち Issue または作業種別へ割り付けられた割合です。計測カバー率は作業量を計測できたターンの割合です。")),
-      el("p", tr("Issue assignments include confirmed, allocated and estimated work. Commits show the work assigned to landed changes.",
-        "Issue への割り付け量には確定・割り付け・推計の各区分が含まれます。コミットには反映済みの変更に割り付けた作業量を示します。")));
+    definitions.append(el("small", tr("Work = input − cached input + output (complete turns).", "作業量 = 入力 − キャッシュ入力 + 出力（計測完了ターン）")),
+      el("small", tr("Assignment rate = assigned / measured work; coverage = measured / total turns.",
+        "割り付け率 = 割り付け量 / 計測量 · カバー率 = 計測ターン / 全ターン")),
+      el("small", tr("Assignment tiers: confirmed, allocated, estimated.", "割り付け区分：確定・割り付け・推計")));
     sections.append(tokenIssueSection(data), tokenCommitTable(core.tokenCommits(data), tr("Assignment by commit", "コミットごとの割り付け")),
       tokenAllocationSection(data), tokenRepositorySection(data), definitions,
       el("small", tr("Generated ", "生成日時 ") + data.generated_at, "token-generated"));
@@ -3152,6 +3162,19 @@
       });
     });
   }
+  // Mark primary readings without promoting labels, legends or comparison values.
+  function emphasizeCardReadings(root) {
+    const readings = root.querySelectorAll(
+      ".flow-overview-value, .flow-quality-figure, .flow-outcome-head > strong, " +
+      ".flow-merge-current strong, .flow-review-metric > strong, .flow-live-spark > strong, " +
+      ".flow-live-mini > strong, .token-stat > strong, .usage-limit-card > strong, .flow-slice-value"
+    );
+    readings.forEach(node => {
+      const text = node.textContent.trim();
+      if (/^[\s$¥€+−-]*[0-9０-９]/.test(text)) node.classList.add("flow-card-number");
+      else if (/^[—–]$/.test(text)) node.classList.add("flow-card-number-unavailable");
+    });
+  }
   function render(force = false) {
     const focused = body?.contains(document.activeElement) ? document.activeElement : null;
     const focusTop = focused?.getBoundingClientRect().top;
@@ -3180,7 +3203,8 @@
       body.append(view === "effects" ? effectsPage() : view === "tokens" ? tokenManagementPage() :
         window.FlowDetails.render(view, context, streams, failures, intervals, distribution));
       frameDashboardAreas(body);
-    restoreDisclosures();
+      emphasizeCardReadings(body);
+      restoreDisclosures();
       active = true; fallback.hidden = true; host.hidden = false;
       if (focusKey) Array.from(body.querySelectorAll("[data-live-focus]"))
         .find(node => node.dataset.liveFocus === focusKey)?.focus({ preventScroll: true });
@@ -3189,6 +3213,7 @@
         if (next) window.scrollBy(0, next.getBoundingClientRect().top - focusTop);
       }
       frameDashboardAreas(body);
+      emphasizeCardReadings(body);
       updateStatus(); return;
     }
     status.hidden = false;
@@ -3245,6 +3270,7 @@
     window.FlowSlices.mount(root, context, state);
     body.append(routingPanel(today), workQueue(), ciFailures(today), quality(today), additional(today));
     frameDashboardAreas(body);
+    emphasizeCardReadings(body);
     restoreDisclosures();
     if (!active) {
       active = true;

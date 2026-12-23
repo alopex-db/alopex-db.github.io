@@ -730,3 +730,74 @@
 .provider-dot { color: var(--usage-color, var(--flow-muted)); font-size: .75em; }
 .token-worker-controls .provider-label { font-weight: 600; }
 .flow-verdict-label { white-space: normal; }
+
+
+/* Card titles orient the reader; current readings carry the visual emphasis. */
+.md-typeset #flow-live .flow-live-body :is(.flow-live-mini, .flow-live-card, .flow-overview-tile,
+  .flow-outcome-card, .token-usage-summary, .usage-performance, .usage-limit-card) > :is(h1,h2,h3,h4) {
+  font-size: .85rem; font-weight: 550; line-height: 1.35; margin-block: 0 .25rem;
+}
+.md-typeset #flow-live .flow-live-body .flow-area-header :is(h1,h2) {
+  font-size: .98rem; font-weight: 600; line-height: 1.35;
+}
+.md-typeset #flow-live .flow-live-body .flow-card-number {
+  font-size: clamp(1.4rem, 2.5vw, 2.1rem); font-weight: 700; line-height: 1.15;
+  font-variant-numeric: tabular-nums; letter-spacing: -.025em;
+}
+.md-typeset #flow-live .flow-live-body .flow-card-number-unavailable {
+  font-size: 1.1rem; font-weight: 500; color: var(--flow-muted);
+}
+@media (max-width: 600px) {
+  .md-typeset #flow-live .flow-live-body .flow-card-number { font-size: 1.4rem; }
+}
+
+/* Impact order: current readings, comparison numbers, then navigation and context.
+   Keep selected and focused controls visible without competing with readings. */
+.md-typeset #flow-live .flow-live-body :is(.flow-area-header h1, .flow-area-header h2,
+  .flow-live-mini h3, .flow-overview-tile h3, .token-usage-summary > h2,
+  .token-panel > h2, .usage-performance > h3) {
+  color: var(--flow-muted); font-size: .85rem; font-weight: 550;
+}
+.md-typeset #flow-live .flow-live-body :is(.flow-live-period-switch button,
+  .flow-live-toolbar button, .usage-controls button, .flow-verdict-label,
+  .flow-slice-verdict, .usage-limit-name) {
+  font-size: .72rem; font-weight: 500; line-height: 1.35;
+}
+.md-typeset #flow-live .flow-live-body :is(.flow-live-period-switch button,
+  .flow-live-toolbar button, .usage-controls button) {
+  color: var(--flow-muted); border-color: var(--flow-border); background: transparent;
+}
+.md-typeset #flow-live .flow-live-body :is(.flow-live-period-switch button, .usage-controls button,
+  .flow-live-toolbar button)[aria-pressed="true"] {
+  color: var(--flow-text); border-color: var(--flow-series-1);
+}
+.md-typeset #flow-live .flow-live-body :is(.flow-live-period-switch button, .usage-controls button,
+  .flow-live-toolbar button):focus-visible { outline: 2px solid var(--flow-series-1); outline-offset: 2px; }
+.md-typeset #flow-live .flow-live-body .flow-card-number { color: var(--flow-text); }
+
+/* Supporting disclosures stay close to the value without looking like primary actions. */
+.md-typeset #flow-live .flow-index-study {
+  padding: 0; margin: .12rem 0; border: 0; background: transparent; box-shadow: none;
+}
+.md-typeset #flow-live .flow-index-study > summary {
+  display: inline-flex; align-items: center; gap: .3rem; width: fit-content;
+  padding: .15rem .1rem; min-height: 1.25rem; border: 0; background: transparent;
+  color: var(--flow-muted); font-size: .72rem; font-weight: 500; list-style: none;
+}
+.md-typeset #flow-live .flow-index-study > summary::before { display: none; content: none; }
+.md-typeset #flow-live .flow-index-study > summary::after {
+  content: ""; display: block; position: static; width: .35rem; height: .35rem;
+  border: solid currentColor; border-width: 0 1.5px 1.5px 0; transform: rotate(-45deg);
+  background: none; mask: none;
+}
+.md-typeset #flow-live .flow-index-study[open] > summary::after { transform: rotate(45deg); }
+.md-typeset #flow-live .flow-index-study > summary:focus-visible {
+  outline: 2px solid var(--flow-series-1); outline-offset: 2px;
+}
+.md-typeset #flow-live .flow-index-study > small { color: var(--flow-muted); line-height: 1.4; }
+.md-typeset #flow-live .flow-index-layers p { margin: .2rem 0; }
+.md-typeset #flow-live .flow-outcome-change { font-size: .75rem; font-weight: 600; }
+.md-typeset #flow-live .usage-totals > div,
+.md-typeset #flow-live .usage-providers > div { gap: .15rem .4rem; justify-content: flex-start; }
+.md-typeset #flow-live .usage-totals > div > :is(span, small),
+.md-typeset #flow-live .usage-providers > div > small { color: var(--flow-muted); }

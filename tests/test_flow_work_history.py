@@ -13,6 +13,7 @@ class WorkHistoryTests(unittest.TestCase):
         self.assertEqual(periods["7"]["observed_prs"], 2)
         self.assertEqual(periods["7"]["first_attempt_accepted"], 1)
         self.assertEqual(periods["7"]["token_records"], 1)
+        self.assertEqual(periods["7"]["intervention_records"], 0)
         self.assertEqual(periods["7"]["pending"], 0)
         self.assertEqual(periods["7"]["review_observed"], 0)
         self.assertEqual(periods["7"]["acceptance_basis_counts"]["unknown"], 1)

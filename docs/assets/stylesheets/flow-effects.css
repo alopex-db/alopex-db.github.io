@@ -242,3 +242,33 @@
   .token-summary { grid-template-columns: minmax(0, 1fr); }
   .token-stat strong { font-size: 1.1rem; }
 }
+
+
+/* Keep selected values next to the title; compact readings share available width. */
+.token-trend-readout { align-items: baseline; margin-block: .2rem; }
+.token-trend-date { color: var(--flow-muted); font-weight: 400; }
+.token-worker-assignments, .token-definitions, .token-session-populations {
+  display: flex; flex-wrap: wrap; align-items: start; gap: .25rem .75rem;
+}
+.token-worker-assignments > section, .token-session-populations > div { min-width: 0; flex: 1 1 13rem; }
+.token-definitions > small { display: inline-block; }
+.token-worker-assignments li { padding-block: .05rem; }
+.usage-performance-details > div { margin-block: .2rem; }
+.usage-performance-details .usage-totals { align-items: baseline; }
+
+/* SVG text scales with the plot width. Keep ticks comparable to adjacent labels. */
+.token-trend-tick { font-size: 9px; }
+@media (max-width: 700px) { .token-trend-tick { font-size: 13px; } }
+
+.token-trend-reading { display: flex; flex-wrap: wrap; align-items: baseline; gap: .4rem; }
+
+
+.md-typeset #flow-live .effect-page > h1,
+.md-typeset #flow-live .effect-card > h2,
+.md-typeset #flow-live .issue-chart > figcaption {
+  font-size: .85rem; font-weight: 550; line-height: 1.35;
+}
+.issue-current-readings { display: flex; flex-wrap: wrap; gap: .3rem 1rem; align-items: baseline; margin: .25rem 0; }
+.issue-current-readings > div { display: flex; flex-direction: column; align-items: flex-start; }
+.issue-current-readings small { color: var(--flow-muted); font-size: .72rem; }
+.md-typeset #flow-live .effect-page .flow-card-number { font-size: clamp(1.4rem, 2.5vw, 2.1rem); font-weight: 700; line-height: 1.15; }
