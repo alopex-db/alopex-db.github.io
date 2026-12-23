@@ -1521,8 +1521,8 @@
     } else if (data) {
       const total = days.reduce((s,d) => s + d.work, 0);
       box.append(el("strong", days.length ? tokenAmount(total) + " " + tokenUnits() : tokenUnavailable(), "flow-overview-value"),
-        el("small", tr("UTC daily buckets; today may be partial", "UTC日次集計・当日分は途中経過") + " · " +
-          tr("Observed days", "観測日") + " · " + days.length + " · " +
+        el("small", tr("UTC daily buckets; today may be partial", "UTC日次集計・当日分は途中経過")),
+        el("small", tr("Observed days", "観測日") + " " + days.length + "/" + usageDays + " · " +
           tr("Last observed", "最終観測") + " " + (days.at(-1)?.date || "—")));
       const bars = el("div", undefined, "token-daily-bars");
       const max = Math.max(1, ...days.map(d => d.work));
@@ -1564,7 +1564,7 @@
        ["Measured turns", "計測ターン", days.reduce((s,d) => s+d.measured_turns,0)]].forEach(([en,ja,v]) => {
         const row = el("div"); row.append(el("span", tr(en,ja)), el("strong", tokenAmount(v))); totals.append(row);
       });
-      box.append(totals);
+      box.append(el("h3", tr("Totals", "合計内訳")), totals);
       const providers = el("div", undefined, "usage-providers");
       Object.entries(composition.totals).forEach(([provider, amount]) => {
         const row = el("div");
@@ -1630,16 +1630,16 @@
         const fraction = (a, b) => b ? a + "/" + b + " · " + (100 * a / b).toFixed(1) + "%"
           : tr("No eligible observations", "対象なし") + " · " + a + "/" + b;
         [
-          [tr("Recorded PRs", "記録率"), fraction(period.recorded, period.observed_prs)],
-          [tr("Resolved records", "受入確定率"), fraction(period.resolved, period.recorded)],
+          [tr("Recorded PRs / observed PRs", "記録率 · 記録PR / 観測PR"), fraction(period.recorded, period.observed_prs)],
+          [tr("Resolved / recorded", "受入確定率 · 確定 / 記録"), fraction(period.resolved, period.recorded)],
           [tr("Pending acceptance", "受入未確定"), Number.isInteger(period.pending) ? String(period.pending) : "—"],
           [tr("Human review coverage", "人間レビュー取得"), Number.isInteger(period.review_observed) ? fraction(period.review_observed, period.recorded) : "—"],
           [tr("Accepted / resolved", "完遂 / 確定"), fraction(period.accepted, period.resolved)],
-          [tr("First attempt accepted", "初回合格率"), fraction(period.first_attempt_accepted, period.first_attempt_resolved)],
-          [tr("Token coverage", "トークン取得"), fraction(period.token_records, period.recorded)],
-          [tr("Time coverage", "時間取得"), fraction(period.time_records, period.recorded)],
-          [tr("Cost coverage", "費用取得"), Number.isInteger(period.cost_records) ? fraction(period.cost_records, period.recorded) : "—"],
-          [tr("Intervention coverage", "介入記録取得"), Number.isInteger(period.intervention_records) ? fraction(period.intervention_records, period.recorded) : "—"]
+          [tr("First attempt accepted / resolved", "初回合格 / 初回確定"), fraction(period.first_attempt_accepted, period.first_attempt_resolved)],
+          [tr("Token coverage / records", "トークン取得 / 記録"), fraction(period.token_records, period.recorded)],
+          [tr("Time coverage / records", "時間取得 / 記録"), fraction(period.time_records, period.recorded)],
+          [tr("Cost coverage / records", "費用取得 / 記録"), Number.isInteger(period.cost_records) ? fraction(period.cost_records, period.recorded) : "—"],
+          [tr("Intervention coverage / records", "介入取得 / 記録"), Number.isInteger(period.intervention_records) ? fraction(period.intervention_records, period.recorded) : "—"]
         ].forEach(([label, value]) => {
           const row = el("div"); row.append(el("span", label), el("strong", value)); metrics.append(row);
         });
@@ -1978,7 +1978,8 @@
     const anchor = through && through < today ? through : today;
     const { rows, last, prior, improvement } = core.series(kind, ctx, anchor, overviewDays, "rolling");
     const card = el("article", undefined, "flow-overview-tile");
-    card.append(el("h3", metrics[kind]() + " · " + units[kind] + " / " + tr("7-day window", "7日窓")));
+    card.append(el("h3", metrics[kind]() + " · " + units[kind] + " · " +
+      tr("7-day rolling value", "7日移動集計")));
     card.append(el("strong", fmt(last.value, units[kind]), "flow-overview-value"));
     let state = tr("Pending", "判定保留"), tone = "neutral";
     if (improvement !== null) {
