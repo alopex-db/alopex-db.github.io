@@ -447,7 +447,7 @@ async function verify(browser, origin, viewport) {
     await tokenPlot.waitFor();
     assert.match(page.url(), /view=tokens$/);
     assert.equal(await tokenNav.getAttribute("aria-current"), "page");
-    assert.equal(await live.getByRole("heading", { name: "Agent work and token management" }).count(), 1);
+    assert.equal(await live.getByRole("heading", { name: "Token management" }).count(), 1);
     assert.equal(await live.locator(".token-operator-intro, .token-intro-details").count(), 0);
     assert.doesNotMatch(await live.innerText(), /I develop AlopexDB on my own|I direct the agents/);
     assert.equal(await live.locator(".effect-card, #token-evidence").count(), 0);
@@ -479,7 +479,7 @@ async function verify(browser, origin, viewport) {
     assert.match(await limitHistory.innerText(), /Capacity recovery observed[\s\S]*Reassigned · Codex → Claude[\s\S]*Work resumed at · .*10:15 UTC[\s\S]*Limit change observed later[\s\S]*Handed over · Codex → Gemini[\s\S]*Work resumed at · Unavailable/);
     assert.equal(await limitHistory.getByRole("link", { name: "alopex #42" }).getAttribute("href"), "https://github.com/alopex-db/alopex/issues/42");
     assert.doesNotMatch(await limitHistory.innerText(), /Grok|private-thread/);
-    assert.match(await workerDetail.innerText(), /Last observed limits and pace[\s\S]*Provider recoveries become known when observed\.[\s\S]*Observed limit changes and work continuity[\s\S]*Issue assignments/);
+    assert.match(await workerDetail.innerText(), /Last observed limits and pace[\s\S]*Observed limit changes and work continuity[\s\S]*Issue assignments/);
     const percentWindow = workerDetail.locator(".token-worker-windows li").filter({ hasText: "Monthly window" });
     assert.match(await percentWindow.innerText(), /Used \/ limit · 32 \/ 100 %[\s\S]*Observed pace · 0\.0833 % \/ hour/);
     const interventions = tokenPanel.locator("#token-intervene"), interventionDate = interventions.getByLabel("Intervention date (UTC)");
@@ -550,8 +550,8 @@ async function verify(browser, origin, viewport) {
     await outputScope.selectOption("organization");
     assert.match(await workerDetail.innerText(), /Context occupancy · 12,000 \/ 32,000 tokens[\s\S]*Handovers · 2[\s\S]*Dead sessions · 1[\s\S]*Active in last 24 hours · 0[\s\S]*Stopped · 2/);
     const sessionGroups = workerDetail.locator(".token-session-populations > div");
-    assert.match(await sessionGroups.nth(0).innerText(), /Threads in the work aggregation[\s\S]*alopex-db work aggregation[\s\S]*Threads · 8[\s\S]*Active in last 7 days · 4/);
-    assert.match(await sessionGroups.nth(1).innerText(), /Sessions in the state observation[\s\S]*separate population[\s\S]*Ready · 3[\s\S]*Stopped · 2[\s\S]*Archived · 1[\s\S]*State observed at · /);
+    assert.match(await sessionGroups.nth(0).innerText(), /Work threads[\s\S]*Threads · 8[\s\S]*Active in last 7 days · 4/);
+    assert.match(await sessionGroups.nth(1).innerText(), /Observed sessions[\s\S]*Ready · 3[\s\S]*Stopped · 2[\s\S]*Archived · 1[\s\S]*State observed at · /);
     assert.ok((await sessionGroups.nth(1).innerText()).includes(hour(0).slice(0, 16).replace("T", " ") + " UTC"));
     await workers.getByRole("button", { name: /Claude/ }).click();
     assert.equal(await workers.getByRole("button", { name: /Claude/ }).getAttribute("aria-pressed"), "true");
