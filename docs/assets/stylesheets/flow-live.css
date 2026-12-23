@@ -801,3 +801,6 @@
 .md-typeset #flow-live .usage-providers > div { gap: .15rem .4rem; justify-content: flex-start; }
 .md-typeset #flow-live .usage-totals > div > :is(span, small),
 .md-typeset #flow-live .usage-providers > div > small { color: var(--flow-muted); }
+.token-primary-grid > .token-usage-summary { grid-column: 1 / -1; }
+.performance-breakdown { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr)); gap: .2rem .7rem; }
+.performance-breakdown > div { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: flex-start; gap: .2rem .4rem; }

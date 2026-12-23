@@ -451,7 +451,8 @@ async function verify(browser, origin, viewport) {
     assert.equal(await live.locator(".token-operator-intro, .token-intro-details").count(), 0);
     assert.doesNotMatch(await live.innerText(), /I develop AlopexDB on my own|I direct the agents/);
     assert.equal(await live.locator(".effect-card, #token-evidence").count(), 0);
-    assert.equal(await live.locator(".token-page select[data-live-focus^='token-display-']").count(), 2);
+    assert.equal(await live.locator(".token-page select[data-live-focus^='token-display-']").count(), 1);
+    assert.equal(await live.locator(".token-page [data-live-focus='token-display-format']").count(), 0);
     const loop = live.getByRole("navigation", { name: "Token management loop" });
     const steps = tokenPanel.locator(".token-step > .flow-area-header > h2");
     assert.deepEqual(await steps.allInnerTexts(), ["Measured token use", "Work assigned to issues and categories",

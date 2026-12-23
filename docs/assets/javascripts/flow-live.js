@@ -1607,14 +1607,7 @@
     periodSelect.dataset.liveFocus = "token-display-period";
     periodSelect.addEventListener("change", () => { tokenDisplayDays = Number(periodSelect.value); queueRender(true); });
     periodLabel.append(periodSelect);
-    const unitLabel = el("label", tr("Summary number format", "概要の数値表示"));
-    const unitSelect = el("select");
-    [false, true].forEach(compact => { const opt = el("option", compact ? tr("Compact", "短縮") : tr("Full", "全桁")); opt.value = String(compact); unitSelect.append(opt); });
-    unitSelect.value = String(tokenCompact);
-    unitSelect.dataset.liveFocus = "token-display-format";
-    unitSelect.addEventListener("change", () => { tokenCompact = unitSelect.value === "true"; queueRender(true); });
-    unitLabel.append(unitSelect);
-    bar.append(periodLabel, unitLabel);
+    bar.append(periodLabel);
     root.append(bar);
     if (data?.coverage) {
       const c = data.coverage, grid = el("div", undefined, "flow-review-grid");
@@ -1633,7 +1626,7 @@
       performance.append(el("h2", tr("Agent performance", "エージェント性能")));
       const period = work?.periods?.[String(usageDays)];
       if (period) {
-        const metrics = el("div", undefined, "usage-totals");
+        const metrics = el("div", undefined, "usage-totals performance-breakdown");
         const fraction = (a, b) => b ? a + "/" + b + " · " + (100 * a / b).toFixed(1) + "%"
           : tr("No eligible observations", "対象なし") + " · " + a + "/" + b;
         [
@@ -1773,7 +1766,7 @@
       method.append(el("summary", tr("Measurement source", "計測根拠")), research);
       performance.append(method);
       const primary = el("div", undefined, "token-primary-grid");
-      primary.append(performance, tokenUsageSummary(data)); root.append(primary, diagnostics);
+      primary.append(tokenUsageSummary(data), performance); root.append(primary, diagnostics);
     }
     if (!data) {
       root.append(tokenUsageSummary(null));
