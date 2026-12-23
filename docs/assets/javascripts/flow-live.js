@@ -398,7 +398,7 @@
   function reviewMetric(label, value, previous = null, verdict = null, unit = "") {
     const card = el("article", undefined, "flow-live-mini flow-review-metric");
     card.append(el("h3", label + (unit ? " · " + unit : "")), el("strong", value == null ? "—" : fmt(value, "")));
-    card.append(el("span", verdict || tr("Comparison unavailable · judgment pending", "比較根拠なし・判定保留")),
+    card.append(verdictMark(verdict || tr("Comparison unavailable · judgment pending", "比較根拠なし・判定保留")),
       el("small", tr("Previous period ", "前期間 ") + (previous == null ? "—" : fmt(previous, unit))));
     return card;
   }
@@ -812,6 +812,23 @@
       section.append(el("small", tr("Gaps indicate missing daily observations.", "グラフの空白は日別データの欠損を示します。")));
     }
     return section;
+  }
+  function compactMark(symbol, className = "") {
+    const mark = el("span", symbol, "flow-compact-mark " + className);
+    mark.setAttribute("aria-hidden", "true");
+    return mark;
+  }
+  function providerLabel(key) {
+    const label = el("span", undefined, "provider-label usage-key-" + key);
+    label.append(compactMark("●", "provider-dot"), el("span", tokenWorkerNames[key] ?? key));
+    return label;
+  }
+  function verdictMark(verdict) {
+    const symbol = /改善|improved|better/i.test(verdict) ? "↑" :
+      /悪化|worse|worsened/i.test(verdict) ? "↓" : "·";
+    const label = el("span", undefined, "flow-verdict-label");
+    label.append(compactMark(symbol), el("span", verdict));
+    return label;
   }
   const tokenWorkerNames = { codex: "Codex", claude: "Claude", gemini: "Gemini", grok: "Grok", muse: "Muse" };
   const tokenWorkerRoles = {
@@ -1320,7 +1337,7 @@
       control.dataset.liveFocus = "token-worker-" + key;
       control.setAttribute("aria-controls", content.id);
       const work = providers[key]?.work;
-      control.append(el("strong", name), el("span", tokenWorkerRoles[key]()),
+      control.append(providerLabel(key), el("span", tokenWorkerRoles[key]()),
         el("small", core.valid(work) ? tokenAmount(work) + " " + tokenUnits() : tr("Work data unavailable", "作業量未取得")));
       controls.append(control);
       return [key, control];
@@ -1405,13 +1422,14 @@
     const controls = el("div", undefined, "usage-controls");
     const tabs = el("div", undefined, "flow-live-period-switch");
     tabs.setAttribute("aria-label", tr("Usage view", "使用量の表示"));
-    [["cost", "Cost"], ["tokens", "Tokens"], ["limits", "Limits"]].forEach(([key, label]) => {
-      const b = button(label, () => { usageTab = key; queueRender(true); });
+    [["cost", "Cost", "$"], ["tokens", "Tokens", "▥"], ["limits", "Limits", "◷"]].forEach(([key, label, symbol]) => {
+      const b = button(null, () => { usageTab = key; queueRender(true); });
+      b.append(compactMark(symbol), el("span", label));
       b.setAttribute("aria-pressed", String(usageTab === key)); tabs.append(b);
     });
     const periods = el("div", undefined, "flow-live-period-switch");
     periods.setAttribute("aria-label", tr("Usage period", "使用量の表示期間"));
-    periods.append(el("span", tr("Usage period", "使用量の期間")));
+    periods.setAttribute("title", tr("Usage period", "使用量の期間"));
     [1, 7, 30, 90].forEach(days => {
       const b = button(days === 1 ? "24h" : days + "d", () => { usageDays = days; queueRender(true); });
       b.setAttribute("aria-pressed", String(usageDays === days)); periods.append(b);
@@ -1464,7 +1482,7 @@
           const remaining = Math.max(0, 100 * (1 - w.used / w.limit));
           const bar = el("progress"); bar.max = w.limit; bar.value = Math.max(0, w.limit - w.used);
           bar.setAttribute("aria-label", tr("Remaining capacity at observation", "観測時の残り枠"));
-          card.append(el("strong", tokenWorkerNames[provider] + " · " + (tokenWindowKinds[w.kind]?.() ?? tr("Unknown window", "枠不明"))),
+          card.append(el("span", tokenWorkerNames[provider] + " · " + (tokenWindowKinds[w.kind]?.() ?? tr("Unknown window", "枠不明")) + " · " + tokenTime(w.observedAt), "usage-limit-name"),
             el("strong", new Intl.NumberFormat(document.documentElement.lang, { maximumFractionDigits: 1 }).format(remaining) + "% " +
               tr("remaining at observation", "観測時の残り")), bar);
           const pace = core.tokenWindowPace(w, Date.now(), info.limitEvents ?? []);
@@ -1476,10 +1494,12 @@
             pace.projectedAtReset === null ? tr("Pace unavailable", "ペース判定保留") :
               pace.projectedAtReset > w.limit ? tr("Ahead of pace", "消費超過ペース") :
                 pace.projectedAtReset < w.limit ? tr("Under pace", "上限内ペース") : tr("On pace", "上限ペース");
-          card.append(el("small", reset + resetIn), el("small", status + (pace.projectedAtReset === null ? "" :
+          const readings = el("div", undefined, "usage-limit-readings");
+          readings.append(el("small", reset + resetIn), el("small", status + (pace.projectedAtReset === null ? "" :
             " · " + tr("Projected use at reset", "リセット時の使用見込み") + " " +
               new Intl.NumberFormat(document.documentElement.lang, { maximumSignificantDigits: 3 }).format(pace.projectedAtReset) +
-              " " + (tokenLimitUnits[w.unit]?.() ?? ""))), el("small", tr("Observed", "観測") + " " + tokenTime(w.observedAt)));
+              " " + (tokenLimitUnits[w.unit]?.() ?? ""))));
+          card.append(readings);
           limits.append(card);
         });
       });
@@ -1517,8 +1537,15 @@
         bar.title = date + " · " + (d ? tokenAmount(d.work) : tr("No observation", "未観測")); bars.append(bar);
       }
       const dates = el("div", undefined, "usage-date-labels");
-      dates.append(el("span", days[0]?.date || "—"), el("span", days.at(-1)?.date || "—"));
-      box.append(bars, dates);
+      dates.append(el("span", days[0]?.date || "—"));
+      if (days.length > 2) dates.append(el("span", days[Math.floor(days.length / 2)].date));
+      dates.append(el("span", days.at(-1)?.date || "—"));
+      const plot = el("div", undefined, "usage-daily-plot");
+      const axis = el("div", undefined, "usage-daily-axis");
+      axis.append(el("span", tokenAmount(max)), el("span", "0"));
+      const chart = el("div", undefined, "usage-daily-chart");
+      chart.append(bars, dates);
+      plot.append(axis, chart); box.append(plot);
       const totals = el("div", undefined, "usage-totals");
       [["Turns", "ターン", days.reduce((s,d) => s+d.turns,0)],
        ["Measured turns", "計測ターン", days.reduce((s,d) => s+d.measured_turns,0)]].forEach(([en,ja,v]) => {
@@ -1528,7 +1555,7 @@
       const providers = el("div", undefined, "usage-providers");
       Object.entries(composition.totals).forEach(([provider, amount]) => {
         const row = el("div");
-        row.append(el("strong", tokenWorkerNames[provider], "usage-key usage-key-" + provider), el("span", tokenAmount(amount)),
+        row.append(providerLabel(provider), el("span", tokenAmount(amount)),
           el("span", total ? (100 * amount / total).toFixed(1) + "%" : "—"));
         providers.append(row);
       });
@@ -1540,13 +1567,7 @@
         providers.append(row);
       }
       if (providers.children.length) {
-        const note = el("small", tr("Providers identify measurement sources, not agents.",
-          "提供元は計測元です。作業担当の性能順位には使用しません。"));
-        if (compact) {
-          const details = el("details", undefined, "usage-breakdown");
-          details.append(el("summary", tr("Provider breakdown", "提供元別の内訳")), providers, note);
-          box.append(details);
-        } else box.append(providers, note);
+        box.append(providers);
       }
       if (!composition.reconciled) box.append(el("small", tr("Source totals exceed the published daily total; breakdown withheld.",
         "提供元別合計が日次総量を超えるため、内訳は表示しません。")));
@@ -1605,6 +1626,8 @@
         [
           [tr("Recorded PRs", "記録率"), fraction(period.recorded, period.observed_prs)],
           [tr("Resolved records", "受入確定率"), fraction(period.resolved, period.recorded)],
+          [tr("Pending acceptance", "受入未確定"), Number.isInteger(period.pending) ? String(period.pending) : "—"],
+          [tr("Human review coverage", "人間レビュー取得"), Number.isInteger(period.review_observed) ? fraction(period.review_observed, period.recorded) : "—"],
           [tr("Accepted / resolved", "完遂 / 確定"), fraction(period.accepted, period.resolved)],
           [tr("First attempt accepted", "初回合格率"), fraction(period.first_attempt_accepted, period.first_attempt_resolved)],
           [tr("Token coverage", "トークン取得"), fraction(period.token_records, period.recorded)],
@@ -1728,9 +1751,7 @@
       const research = el("a", tr("Performance measurement design", "性能の計測設計"));
       research.href = "https://github.com/alopex-db/alopex-db.github.io/issues/109";
       const method = el("details", undefined, "usage-performance-details");
-      method.append(el("summary", tr("Measurement method", "計測方法")),
-        el("small", tr("Efficiency uses accepted work and requires rework and intervention safeguards.",
-          "効率は受入済み作業あたりで比較し、手戻りと人間の介入を併記して判断します。")), research);
+      method.append(el("summary", tr("Measurement source", "計測根拠")), research);
       performance.append(method);
       const primary = el("div", undefined, "token-primary-grid");
       primary.append(performance, tokenUsageSummary(data)); root.append(primary, diagnostics);
