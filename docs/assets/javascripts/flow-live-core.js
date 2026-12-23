@@ -920,6 +920,19 @@
     const reconciled = points.every(p => p.remainder >= 0);
     return { points: reconciled ? points : [], totals: reconciled ? totals : {}, reconciled };
   }
+  // Explicit attempt measurements take precedence. A commit total cannot be
+  // assigned to multiple attempts without an attempt-level allocation.
+  function workAttemptUsage(records, commits) {
+    const links = workTokenLinks(records, commits).linked;
+    return records.map(record => {
+      if (valid(record.tokens)) return { record, tokens: record.tokens, source: "attempt" };
+      const attempts = records.filter(r => r.work_id === record.work_id);
+      const matches = links.filter(l => l.work_id === record.work_id);
+      if (attempts.length === 1 && matches.length === 1)
+        return { record, tokens: matches[0].work, source: "commit" };
+      return { record, tokens: null, source: "missing" };
+    });
+  }
   function workTokenLinks(records, commits) {
     const linked = [], unmatched = [];
     for (const commit of commits || []) {
@@ -933,5 +946,5 @@
     }
     return { linked, unmatched };
   }
-  return { usageCalendarDays, usageComposition, workTokenLinks, stratified, issueComparison, issueRange, issueValueScale, issueTimeScale, issueFlags, issueSeries, restoreEvidence, finalFailureBucket, failureBreakdown, definitions, filename, legacyEnvelope, routingDays, versionReason, outcomeCounts, artifactBytes, failureGroups, routeCategory, day, valid, median, p90, envelope, tokenData, tokenChart, tokenEvidence, tokenOutputDays, tokenOutputEvidence, tokenInterventionComparison, tokenWindowPace, tokenAssignedWork, tokenRepository, tokenIssueRows, tokenCommits, join, windowValue, series, mergeObservation, mergeReduction, ciTarget, effortMix, interventionGroups };
+  return { usageCalendarDays, usageComposition, workTokenLinks, workAttemptUsage, stratified, issueComparison, issueRange, issueValueScale, issueTimeScale, issueFlags, issueSeries, restoreEvidence, finalFailureBucket, failureBreakdown, definitions, filename, legacyEnvelope, routingDays, versionReason, outcomeCounts, artifactBytes, failureGroups, routeCategory, day, valid, median, p90, envelope, tokenData, tokenChart, tokenEvidence, tokenOutputDays, tokenOutputEvidence, tokenInterventionComparison, tokenWindowPace, tokenAssignedWork, tokenRepository, tokenIssueRows, tokenCommits, join, windowValue, series, mergeObservation, mergeReduction, ciTarget, effortMix, interventionGroups };
 });

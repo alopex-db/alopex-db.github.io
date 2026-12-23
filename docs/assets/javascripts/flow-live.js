@@ -1648,7 +1648,8 @@
           const created = Date.parse(work.history?.[String(r.pr)]?.created_at);
           return Number.isFinite(created) && created >= start && created < start + usageDays * 86400000;
         });
-        const linked = new Set(core.workTokenLinks(cohort, data.commits).linked.map(r => r.work_id));
+        const linked = new Set(core.workAttemptUsage(cohort, data.commits)
+          .filter(r => r.source !== "missing").map(r => r.record.work_id));
         const ids = new Set(cohort.map(r => r.work_id));
         const linkRow = el("div");
         linkRow.append(el("span", tr("Work token links", "作業トークン結合")), el("strong", fraction(linked.size, ids.size)));
@@ -1682,9 +1683,22 @@
         trend.append(list); performance.append(trend);
       }
       if (work?.status === "ok" && Array.isArray(work.records) && work.records.length) {
-        const links = core.workTokenLinks(work.records, core.tokenData(streams.tokens)?.commits || []);
+        const commits = core.tokenData(streams.tokens)?.commits || [];
+        const links = core.workTokenLinks(work.records, commits);
+        const attemptUsage = core.workAttemptUsage(work.records, commits);
         const audit = el("details", undefined, "usage-performance-details");
         audit.append(el("summary", tr("Work evidence details", "実作業の証拠詳細")));
+        const provenance = ["attempt", "commit", "missing"].map(source =>
+          attemptUsage.filter(row => row.source === source).length);
+        const provenanceRow = el("div", undefined, "usage-totals");
+        [[tr("Attempt measurement", "試行計測"), provenance[0]],
+         [tr("Commit match", "コミット照合"), provenance[1]],
+         [tr("Missing", "欠測"), provenance[2]]].forEach(([label, count]) => {
+          const item = el("div");
+          item.append(el("span", label), el("strong", count + "/" + attemptUsage.length));
+          provenanceRow.append(item);
+        });
+        audit.append(provenanceRow);
         const linkedWorks = new Set(links.linked.map(l => l.work_id)).size;
         const allWorks = new Set(work.records.map(r => r.work_id)).size;
         audit.append(el("p", tr("Linked / published work records", "結合作業 / 全公開実作業") + " · " + linkedWorks + "/" + allWorks),
@@ -1722,8 +1736,8 @@
           const merged = rows.filter(r => r.acceptance_basis === "merged_ci").length;
           const pending = rows.filter(r => r.acceptance_result === "pending").length;
           const ids = new Set(rows.map(r => r.work_id));
-          const tokenLinks = links.linked.filter(l => ids.has(l.work_id));
-          const completeTokens = wins.length && tokenLinks.length && rows.every(r => tokenLinks.some(l => l.work_id === r.work_id));
+          const tokenLinks = attemptUsage.filter(l => rows.includes(l.record) && l.source !== "missing");
+          const completeTokens = wins.length && tokenLinks.length === rows.length;
           const countEvidence = field => rows.every(r => Number.isInteger(r[field]))
             ? rows.reduce((n,r) => n + r[field], 0) : "—";
           const readings = el("div", undefined, "usage-totals");
@@ -1733,7 +1747,7 @@
             [tr("Human change requests", "人間の変更要求"), countEvidence("observed_change_requests")],
             [tr("Revisions with change requests", "変更要求を受けた版"), countEvidence("returned_revisions")],
             [tr("Tokens per accepted work", "受入あたりトークン"), completeTokens
-              ? Math.round(tokenLinks.reduce((s,l) => s+l.work,0) / wins.length) : "—"],
+              ? Math.round(tokenLinks.reduce((s,l) => s+l.tokens,0) / wins.length) : "—"],
             [tr("Seconds per accepted work", "受入あたり秒"), wins.length && final.length === rows.length && rows.every(r => core.valid(r.elapsed_seconds))
               ? Math.round(rows.reduce((s,r) => s+r.elapsed_seconds,0) / wins.length) : "—"]
           ];
