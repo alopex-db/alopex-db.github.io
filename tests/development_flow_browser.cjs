@@ -794,6 +794,15 @@ async function verify(browser, origin, viewport) {
       });
       if (impact) impact.supporting.forEach(size => assert.ok(size < impact.current,
         "headings, controls and labels must remain smaller than current readings"));
+      const disclosures = await live.locator(".flow-index-study > summary").evaluateAll(nodes => nodes.map(node => ({
+        background: getComputedStyle(node).backgroundColor,
+        width: node.getBoundingClientRect().width,
+        cardWidth: node.closest("article").getBoundingClientRect().width
+      })));
+      disclosures.forEach(item => {
+        assert.equal(item.background, "rgba(0, 0, 0, 0)", "supporting disclosure is not a primary button");
+        assert.ok(item.width < item.cardWidth, "short disclosure must not occupy the whole card width");
+      });
       const allText = await live.textContent();
       assert.doesNotMatch(allText, /私は.{0,40}一人で開発|エージェントに作業を指示し|I develop .{0,60} on my own|I direct the agents/);
     }

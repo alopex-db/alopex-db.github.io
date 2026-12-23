@@ -774,3 +774,30 @@
 .md-typeset #flow-live .flow-live-body :is(.flow-live-period-switch button, .usage-controls button,
   .flow-live-toolbar button):focus-visible { outline: 2px solid var(--flow-series-1); outline-offset: 2px; }
 .md-typeset #flow-live .flow-live-body .flow-card-number { color: var(--flow-text); }
+
+/* Supporting disclosures stay close to the value without looking like primary actions. */
+.md-typeset #flow-live .flow-index-study {
+  padding: 0; margin: .12rem 0; border: 0; background: transparent; box-shadow: none;
+}
+.md-typeset #flow-live .flow-index-study > summary {
+  display: inline-flex; align-items: center; gap: .3rem; width: fit-content;
+  padding: .15rem .1rem; min-height: 1.25rem; border: 0; background: transparent;
+  color: var(--flow-muted); font-size: .72rem; font-weight: 500; list-style: none;
+}
+.md-typeset #flow-live .flow-index-study > summary::before { display: none; content: none; }
+.md-typeset #flow-live .flow-index-study > summary::after {
+  content: ""; display: block; position: static; width: .35rem; height: .35rem;
+  border: solid currentColor; border-width: 0 1.5px 1.5px 0; transform: rotate(-45deg);
+  background: none; mask: none;
+}
+.md-typeset #flow-live .flow-index-study[open] > summary::after { transform: rotate(45deg); }
+.md-typeset #flow-live .flow-index-study > summary:focus-visible {
+  outline: 2px solid var(--flow-series-1); outline-offset: 2px;
+}
+.md-typeset #flow-live .flow-index-study > small { color: var(--flow-muted); line-height: 1.4; }
+.md-typeset #flow-live .flow-index-layers p { margin: .2rem 0; }
+.md-typeset #flow-live .flow-outcome-change { font-size: .75rem; font-weight: 600; }
+.md-typeset #flow-live .usage-totals > div,
+.md-typeset #flow-live .usage-providers > div { gap: .15rem .4rem; justify-content: flex-start; }
+.md-typeset #flow-live .usage-totals > div > :is(span, small),
+.md-typeset #flow-live .usage-providers > div > small { color: var(--flow-muted); }
