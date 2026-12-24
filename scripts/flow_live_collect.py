@@ -533,9 +533,20 @@ def collect_local(fetch, old, now, download=None):
                             continue
                         reviews, complete = inventory(fetch, f"pulls/{pr['number']}/reviews")
                         checks, checks_complete = inventory(fetch, f"commits/{sha}/check-runs", "check_runs")
+                        pr_commit_shas = list(row.get("commit_shas") or [])
+                        try:
+                            pr_commits = fetch(f"pulls/{pr['number']}/commits?per_page=100")
+                            if isinstance(pr_commits, list):
+                                for item in pr_commits:
+                                    csha = item.get("sha")
+                                    if isinstance(csha, str) and csha not in pr_commit_shas:
+                                        pr_commit_shas.append(csha)
+                        except ERRORS:
+                            pass
                         outcome = work_outcome(pr, reviews, checks) if complete and checks_complete else "pending"
                         records.append(dict(row, pr=pr["number"], sha=sha,
                             merge_sha=pr.get("merge_commit_sha") if pr.get("merged_at") else None,
+                            commit_shas=pr_commit_shas or None,
                             **human_review_evidence(reviews, complete, (pr.get("user") or {}).get("login")),
                             reported_result=row.get("acceptance_result"), acceptance_result=outcome,
                             pr_cycle_seconds=pr_cycle_seconds(pr),
@@ -565,7 +576,8 @@ def collect_local(fetch, old, now, download=None):
                 row["observed_followup"] = refs
             work = {"status": "ok", "source": "pr_bodies", "records": records,
                     "invalid": invalid, "inventory_limit": 300,
-                    "inventory_count": len(inventory_prs), "recorded_prs": len({r["pr"] for r in records})}
+                    "inventory_count": len(inventory_prs),
+                    "recorded_prs": len({r["pr"] for r in records})}
             recorded = {r["pr"] for r in records}
             daily = {}
             for pr in inventory_prs:

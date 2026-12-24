@@ -892,16 +892,79 @@
       improved: sufficient && a !== b ? (low ? b < a : b > a) : null,
       achieved: sufficient && goal !== null ? (low ? b <= goal : b >= goal) : null };
   }
+  function usageCalendarRange(days, now = Date.now()) {
+    if (![1, 7, 30, 90].includes(days) || !Number.isFinite(now)) return null;
+    const today = Math.floor(now / 86400000) * 86400000;
+    const first = today - (days - 1) * 86400000;
+    return {
+      start: new Date(first).toISOString().slice(0, 10),
+      end: new Date(today).toISOString().slice(0, 10),
+      firstMs: first,
+      todayMs: today
+    };
+  }
   // Daily source buckets use UTC dates. Include the current, possibly partial,
   // UTC day; never substitute the last N observed days for a calendar window.
   function usageCalendarDays(rows, days, now = Date.now()) {
-    if (![1, 7, 30, 90].includes(days) || !Number.isFinite(now)) return [];
-    const today = Math.floor(now / 86400000) * 86400000;
-    const first = today - (days - 1) * 86400000;
+    const range = usageCalendarRange(days, now);
+    if (!range) return [];
     return (Array.isArray(rows) ? rows : []).filter(row => {
       const at = Date.parse(row?.date + "T00:00:00Z");
-      return Number.isFinite(at) && at >= first && at <= today && valid(row.work);
+      return Number.isFinite(at) && at >= range.firstMs && at <= range.todayMs && valid(row.work);
     }).sort((a, b) => a.date.localeCompare(b.date));
+  }
+  // Aggregate T3 accumulated usage API-equivalent USD estimates over a UTC calendar window.
+  // Models without known unit rates are excluded from USD totals and reported as unpricedRatio.
+  function t3CostSummary(snapshot, days, now = Date.now()) {
+    if (!snapshot || snapshot.schema !== "flow-t3-usage-v1" || !Array.isArray(snapshot.daily)) return null;
+    const anchorMs = Number.isFinite(Date.parse(snapshot.source_updated_at))
+      ? Math.max(now, Date.parse(snapshot.source_updated_at)) : now;
+    const range = usageCalendarRange(days, anchorMs);
+    if (!range) return null;
+    const rows = snapshot.daily.filter(row => {
+      const at = Date.parse(row?.date + "T00:00:00Z");
+      return Number.isFinite(at) && at >= range.firstMs && at <= range.todayMs;
+    }).sort((a, b) => a.date.localeCompare(b.date));
+    let usd = 0, inputUsd = 0, outputUsd = 0, cacheReadUsd = 0, cacheWriteUsd = 0;
+    let pricedTokens = 0, unpricedTokens = 0, pricedTurns = 0, unpricedTurns = 0, workTokens = 0;
+    const providers = {}, unpricedModels = {};
+    for (const row of rows) {
+      if (valid(row.api_estimate_usd)) usd += row.api_estimate_usd;
+      if (valid(row.input_usd)) inputUsd += row.input_usd;
+      if (valid(row.output_usd)) outputUsd += row.output_usd;
+      if (valid(row.cache_read_usd)) cacheReadUsd += row.cache_read_usd;
+      if (valid(row.cache_write_usd)) cacheWriteUsd += row.cache_write_usd;
+      if (valid(row.priced_tokens)) pricedTokens += row.priced_tokens;
+      if (valid(row.unpriced_tokens)) unpricedTokens += row.unpriced_tokens;
+      if (valid(row.priced_turns)) pricedTurns += row.priced_turns;
+      if (valid(row.unpriced_turns)) unpricedTurns += row.unpriced_turns;
+      if (valid(row.work_tokens)) workTokens += row.work_tokens;
+      for (const [prov, info] of Object.entries(row.providers || {})) {
+        const entry = providers[prov] || (providers[prov] = {
+          usd: 0, pricedTokens: 0, unpricedTokens: 0, workTokens: 0, pricedTurns: 0, unpricedTurns: 0
+        });
+        if (valid(info?.api_estimate_usd)) entry.usd += info.api_estimate_usd;
+        if (valid(info?.priced_tokens)) entry.pricedTokens += info.priced_tokens;
+        if (valid(info?.unpriced_tokens)) entry.unpricedTokens += info.unpriced_tokens;
+        if (valid(info?.work_tokens)) entry.workTokens += info.work_tokens;
+        if (valid(info?.priced_turns)) entry.pricedTurns += info.priced_turns;
+        if (valid(info?.unpriced_turns)) entry.unpricedTurns += info.unpriced_turns;
+      }
+      for (const [model, count] of Object.entries(row.unpriced_models || {})) {
+        if (valid(count) && count > 0) unpricedModels[model] = (unpricedModels[model] || 0) + count;
+      }
+    }
+    const totalTokens = pricedTokens + unpricedTokens;
+    const unpricedRatio = totalTokens > 0 ? unpricedTokens / totalTokens : 0;
+    return {
+      usd, currency: snapshot.currency || "USD", costBasis: snapshot.cost_basis || "api_estimate",
+      tokenTypeUsd: { input: inputUsd, output: outputUsd, cacheRead: cacheReadUsd, cacheWrite: cacheWriteUsd },
+      pricedTokens, unpricedTokens, totalTokens, workTokens, unpricedRatio, pricedTurns, unpricedTurns,
+      providers, unpricedModels, daily: rows, observedDays: rows.length,
+      rangeStart: range.start, rangeEnd: range.end,
+      sourceUpdatedAt: snapshot.source_updated_at || null,
+      pricingUpdatedAt: snapshot.pricing_updated_at || null
+    };
   }
   // Keep the published total authoritative. Unattributed amounts stay separate.
   function usageComposition(days, providers, period, now = Date.now()) {
@@ -933,18 +996,24 @@
       return { record, tokens: null, source: "missing" };
     });
   }
+  function workRecordMatchesCommit(record, commit) {
+    if (commit.sha) {
+      if (record.sha === commit.sha || record.merge_sha === commit.sha) return true;
+      if (Array.isArray(record.commit_shas) && record.commit_shas.includes(commit.sha)) return true;
+    }
+    return Number.isInteger(commit.pr) && record.pr === commit.pr;
+  }
   function workTokenLinks(records, commits) {
     const linked = [], unmatched = [];
     for (const commit of commits || []) {
       if ((commit.repo && commit.repo !== "alopex") || commit.tier !== "confirmed" || !valid(commit.work)) {
         unmatched.push("repository_or_tier"); continue;
       }
-      const candidates = records.filter(r => (commit.sha && (r.sha === commit.sha || r.merge_sha === commit.sha)) ||
-        (Number.isInteger(commit.pr) && r.pr === commit.pr));
+      const candidates = records.filter(r => workRecordMatchesCommit(r, commit));
       if (candidates.length !== 1) { unmatched.push(candidates.length ? "ambiguous" : "no_work_record"); continue; }
       linked.push({ work_id: candidates[0].work_id, sha: commit.sha, work: commit.work });
     }
     return { linked, unmatched };
   }
-  return { usageCalendarDays, usageComposition, workTokenLinks, workAttemptUsage, stratified, issueComparison, issueRange, issueValueScale, issueTimeScale, issueFlags, issueSeries, restoreEvidence, finalFailureBucket, failureBreakdown, definitions, filename, legacyEnvelope, routingDays, versionReason, outcomeCounts, artifactBytes, failureGroups, routeCategory, day, valid, median, p90, envelope, tokenData, tokenChart, tokenEvidence, tokenOutputDays, tokenOutputEvidence, tokenInterventionComparison, tokenWindowPace, tokenAssignedWork, tokenRepository, tokenIssueRows, tokenCommits, join, windowValue, series, mergeObservation, mergeReduction, ciTarget, effortMix, interventionGroups };
+  return { usageCalendarRange, usageCalendarDays, t3CostSummary, usageComposition, workTokenLinks, workAttemptUsage, stratified, issueComparison, issueRange, issueValueScale, issueTimeScale, issueFlags, issueSeries, restoreEvidence, finalFailureBucket, failureBreakdown, definitions, filename, legacyEnvelope, routingDays, versionReason, outcomeCounts, artifactBytes, failureGroups, routeCategory, day, valid, median, p90, envelope, tokenData, tokenChart, tokenEvidence, tokenOutputDays, tokenOutputEvidence, tokenInterventionComparison, tokenWindowPace, tokenAssignedWork, tokenRepository, tokenIssueRows, tokenCommits, join, windowValue, series, mergeObservation, mergeReduction, ciTarget, effortMix, interventionGroups };
 });

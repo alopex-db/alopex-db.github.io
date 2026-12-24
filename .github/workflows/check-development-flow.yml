@@ -15,6 +15,14 @@ on:
       - tests/test_flow_linux_install.py
       - scripts/flow_live_collect.py
       - scripts/flow_live_plan.py
+      - scripts/flow_work_evidence.py
+      - scripts/flow_work_history.py
+      - scripts/t3_usage_ingest.py
+      - docs/assets/data/t3-usage-snapshot.json
+      - tests/test_t3_usage_ingest.py
+      - tests/test_flow_work_evidence.py
+      - tests/test_flow_work_history.py
+      - tests/work_token_links.test.cjs
       - scripts/flow_stream_contracts.py
       - scripts/flow-intervention-targets.json
       - scripts/flow-issue-measures.json
@@ -111,7 +119,7 @@ jobs:
           node --check docs/assets/javascripts/development-slices.js
           node --check docs/assets/javascripts/flow-live-core.js
           node --check docs/assets/javascripts/flow-live.js
-          node --test tests/flow_live_core.test.cjs tests/flow_issue_series.test.cjs
+          node --test tests/flow_live_core.test.cjs tests/flow_issue_series.test.cjs tests/work_token_links.test.cjs
           python -m unittest discover -s tests -p 'test_*.py'
 
       - name: Render and build the site

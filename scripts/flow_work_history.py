@@ -33,7 +33,7 @@ def work_history(previous, prs, records, now):
             item["human_review_submissions"] = record.get("human_review_submissions")
             if isinstance(record.get("interventions"), list):
                 item["interventions_observed"] = len(record["interventions"])
-            for field in ("tokens", "elapsed_seconds", "cost", "currency"):
+            for field in ("tokens", "elapsed_seconds", "cost", "currency", "cost_basis", "unpriced_ratio"):
                 if record.get(field) is not None:
                     item[field] = record[field]
         history[str(number)] = item
@@ -57,6 +57,12 @@ def work_history(previous, prs, records, now):
             "token_records": sum(r.get("tokens") is not None for r in recorded),
             "time_records": sum(r.get("elapsed_seconds") is not None for r in recorded),
             "cost_records": sum(r.get("cost") is not None and bool(r.get("currency")) for r in recorded),
+            "api_estimated_cost_records": sum(
+                r.get("cost") is not None and bool(r.get("currency")) and r.get("cost_basis") == "api_estimate"
+                for r in recorded),
+            "reported_cost_records": sum(
+                r.get("cost") is not None and bool(r.get("currency")) and r.get("cost_basis") != "api_estimate"
+                for r in recorded),
             "intervention_records": sum(type(r.get("interventions_observed")) is int for r in recorded),
         }
     return history, periods
