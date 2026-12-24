@@ -223,8 +223,8 @@ async function verify(browser, origin, viewport) {
     assert.match(await live.locator("#routing-impact .flow-area-header h2").innerText(), /Process-only main pushes/);
     const judgments = live.locator(".flow-route-judgment");
     assert.equal(await judgments.count(), 3);
-    assert.match(await judgments.nth(0).innerText(), /1\/2[\s\S]*Product checks started · 30 days/);
-    assert.match(await judgments.nth(1).innerText(), /1\/2[\s\S]*Required success unconfirmed · 30 days[\s\S]*CI Success/);
+    assert.match(await judgments.nth(0).innerText(), /1\/2[\s\S]*Product checks started · 30d/);
+    assert.match(await judgments.nth(1).innerText(), /1\/2[\s\S]*Required success unconfirmed · 30d[\s\S]*CI Success/);
     assert.match(await judgments.nth(2).innerText(), /2[\s\S]*Verified process/);
     const chart = live.locator(".flow-route-days");
     assert.equal(await live.locator("#routing-impact .flow-live-distribution").count(), 0);
@@ -785,6 +785,23 @@ async function verify(browser, origin, viewport) {
         return title && value ? [parseFloat(getComputedStyle(title).fontSize), parseFloat(getComputedStyle(value).fontSize)] : null;
       }).filter(Boolean));
       hierarchy.forEach(([title, value]) => assert.ok(value > title, "current value must exceed card title"));
+      const headingOrder = await live.evaluate(node => {
+        const sizes = sel => Array.from(node.querySelectorAll(sel))
+          .filter(e => e.getClientRects().length).map(e => parseFloat(getComputedStyle(e).fontSize));
+        return {
+          h1: sizes(".flow-area-header > h1, .flow-details-view > h1"),
+          h2: sizes(".flow-area-header > h2, .token-usage-summary h2, .usage-performance h2"),
+          h3: sizes(".flow-overview-tile > h3, .token-usage-summary h3, .flow-live-mini > h3")
+        };
+      });
+      if (headingOrder.h1.length && headingOrder.h2.length) {
+        assert.ok(Math.min(...headingOrder.h1) >= Math.max(...headingOrder.h2),
+          "h1 must not be smaller than h2: " + JSON.stringify(headingOrder));
+      }
+      if (headingOrder.h2.length && headingOrder.h3.length) {
+        assert.ok(Math.min(...headingOrder.h2) > Math.max(...headingOrder.h3),
+          "h2 must exceed h3 (no heading hierarchy inversion): " + JSON.stringify(headingOrder));
+      }
       const impact = await live.evaluate(node => {
         const value = node.querySelector(".flow-card-number");
         if (!value) return null;

@@ -91,10 +91,12 @@
 .flow-live-mini select { color: var(--flow-text); background: var(--flow-bg); border: 1px solid var(--flow-border); border-radius: .3rem; padding: .25rem; }
 @media (max-width: 700px) { .flow-live-card svg text { font-size: 13px; } }
 
-.flow-live-period-switch { display: inline-flex; gap: .25rem; margin: 0 .7rem .4rem 0; }
+.flow-live-period-switch { display: inline-flex; flex-wrap: wrap; align-items: center; gap: .25rem; margin: 0 .7rem .4rem 0; }
+.flow-live-period-switch > span { white-space: nowrap; }
 .flow-live-period-switch button {
   color: var(--flow-muted); background: var(--flow-bg); border: 1px solid var(--flow-border);
   padding: .22rem .55rem; border-radius: .3rem; font: inherit; font-size: .75rem; cursor: pointer;
+  white-space: nowrap;
 }
 .flow-live-period-switch button[aria-pressed="true"] { color: var(--flow-text); border-color: var(--flow-series-1); }
 .flow-live-card select {
@@ -843,3 +845,172 @@
   padding-inline-start: .4rem;
 }
 .md-typeset #flow-live .coverage-warning strong { color: var(--flow-text); }
+
+/* Strict monotonic heading hierarchy: KPI value > h1 > h2 > h3 > h4 across all views. */
+.md-typeset #flow-live .flow-live-body .flow-card-number {
+  font-size: clamp(1.45rem, 2.5vw, 2.1rem);
+  font-weight: 700;
+  line-height: 1.15;
+  color: var(--flow-text);
+}
+@media (max-width: 600px) {
+  .md-typeset #flow-live .flow-live-body .flow-card-number { font-size: 1.45rem; }
+}
+.md-typeset #flow-live .flow-live-body .flow-area-header > h1,
+.md-typeset #flow-live .flow-live-body .flow-details-view > h1 {
+  font-size: 1.12rem;
+  font-weight: 700;
+  line-height: 1.3;
+  color: var(--flow-text);
+  margin: 0;
+}
+.md-typeset #flow-live .flow-live-body .flow-area-header > h2,
+.md-typeset #flow-live .flow-live-body .usage-header-row > h2,
+.md-typeset #flow-live .flow-live-body .token-usage-summary > h2,
+.md-typeset #flow-live .flow-live-body .usage-performance > h2,
+.md-typeset #flow-live .flow-live-body .token-panel > h2,
+.md-typeset #flow-live .flow-live-body h2 {
+  font-size: .98rem;
+  font-weight: 650;
+  line-height: 1.35;
+  color: var(--flow-text);
+  margin: 0;
+}
+.md-typeset #flow-live .usage-performance .performance-breakdown > div {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: .15rem .5rem;
+}
+.md-typeset #flow-live .usage-performance .performance-breakdown strong {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.md-typeset #flow-live .flow-live-body :is(.flow-overview-tile, .flow-live-mini, .flow-live-card,
+  .flow-outcome-card, .token-usage-summary, .usage-performance, .token-panel, .usage-limit-card) > h3,
+.md-typeset #flow-live .flow-live-body .token-usage-summary h3,
+.md-typeset #flow-live .flow-live-body .token-step h3 {
+  font-size: .84rem;
+  font-weight: 550;
+  line-height: 1.35;
+  color: var(--flow-muted);
+  margin-block: 0 .25rem;
+}
+.md-typeset #flow-live .flow-live-body .flow-overview-tile > h3 {
+  min-height: 2.7em;
+  display: flex;
+  align-items: end;
+}
+.md-typeset #flow-live .flow-live-body :is(h4) {
+  font-size: .76rem;
+  font-weight: 550;
+  line-height: 1.35;
+  color: var(--flow-muted);
+  margin-block: .25rem .15rem;
+}
+
+/* API estimate badge, unpriced disclosure, and per-source freshness separation. */
+.usage-headline-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: .35rem .55rem;
+}
+.usage-estimate-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: .1rem .4rem;
+  border: 1px solid var(--flow-border);
+  border-radius: .25rem;
+  font-size: .7rem;
+  font-weight: 600;
+  color: var(--flow-muted);
+  letter-spacing: .01em;
+}
+.usage-unpriced-note {
+  border-inline-start: 3px solid #d49a36;
+  padding-inline-start: .45rem;
+  color: var(--flow-muted);
+  font-size: .74rem;
+}
+.usage-cost-types {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .2rem .75rem;
+  font-size: .75rem;
+  color: var(--flow-muted);
+}
+.usage-cost-types strong {
+  color: var(--flow-text);
+  font-variant-numeric: tabular-nums;
+}
+.flow-period-range {
+  font-size: .72rem;
+  color: var(--flow-muted);
+  font-variant-numeric: tabular-nums;
+}
+.usage-header-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: .25rem .75rem;
+}
+.usage-header-row > small,
+.flow-source-freshness {
+  font-size: .72rem;
+  color: var(--flow-muted);
+}
+.flow-source-freshness-group {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .1rem .65rem;
+  align-items: baseline;
+}
+.md-typeset #flow-live .flow-area-header > .flow-source-freshness {
+  font-size: .72rem;
+  font-weight: 450;
+  color: var(--flow-muted);
+}
+
+/* Last word in the cascade: KPI reading > h1 > h2 > h3 > h4.
+   Equal-specificity rules earlier in this file must not invert that order. */
+.md-typeset #flow-live .flow-live-body h1 {
+  font-size: 1.12rem;
+  font-weight: 700;
+  line-height: 1.3;
+  color: var(--flow-text);
+}
+.md-typeset #flow-live .flow-live-body h2 {
+  font-size: .98rem;
+  font-weight: 650;
+  line-height: 1.35;
+  color: var(--flow-text);
+}
+.md-typeset #flow-live .flow-live-body h3 {
+  font-size: .84rem;
+  font-weight: 550;
+  line-height: 1.35;
+}
+.md-typeset #flow-live .flow-live-body h4 {
+  font-size: .76rem;
+  font-weight: 550;
+  line-height: 1.35;
+}
+.md-typeset #flow-live .flow-live-body .flow-area-header > h1 {
+  font-size: 1.12rem;
+  font-weight: 700;
+}
+.md-typeset #flow-live .flow-live-body .flow-area-header > h2,
+.md-typeset #flow-live .flow-live-body :is(.token-usage-summary, .token-panel, .usage-performance, .flow-live-card) > h2 {
+  font-size: .98rem;
+  font-weight: 650;
+}
+.md-typeset #flow-live .flow-live-body :is(.flow-overview-tile, .flow-live-mini, .flow-live-card,
+  .flow-outcome-card, .token-usage-summary, .usage-performance, .token-panel, .usage-limit-card) > h3 {
+  font-size: .84rem;
+  font-weight: 550;
+}

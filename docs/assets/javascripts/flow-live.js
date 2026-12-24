@@ -3,7 +3,9 @@
   "use strict";
   const core = window.FlowLiveCore;
   const historyUrl = document.currentScript?.src ? new URL("../data/flow-issue-history.json", document.currentScript.src).href : null;
+  const t3UsageUrl = document.currentScript?.src ? new URL("../data/t3-usage-snapshot.json", document.currentScript.src).href : null;
   let issueHistory = null;
+  let t3UsageSnapshot = null;
   const ns = "http://www.w3.org/2000/svg";
   const repo = "https://github.com/alopex-db/alopex";
   const source = "https://raw.githubusercontent.com/alopex-db/alopex-db.github.io/development-flow-data/live/v2/";
@@ -333,8 +335,8 @@
     const presets = el("div", undefined, "issue-time-presets");
     presets.setAttribute("role", "group");
     presets.setAttribute("aria-label", tr("Time range", "表示期間"));
-    [["all", tr("All", "全期間")], ["7", tr("7 days", "7日")], ["30", tr("30 days", "30日")],
-      ["90", tr("90 days", "90日")], ["custom", tr("Custom", "指定")]].forEach(([key, label]) => {
+    [["all", tr("All", "全期間")], ["7", usagePeriodLabel(7)], ["30", usagePeriodLabel(30)],
+      ["90", usagePeriodLabel(90)], ["custom", tr("Custom", "指定")]].forEach(([key, label]) => {
       const b = button(label, () => {
         if (key === "custom") {
           view.customOpen = true;
@@ -354,7 +356,14 @@
       b.setAttribute("aria-pressed", String(key === "custom" ? view.customOpen : !view.customOpen && view.preset === key));
       presets.append(b);
     });
+    const issueWindow = core.issueRange(times, {
+      preset: view.customOpen ? "custom" : view.preset, from: view.from, to: view.to
+    });
     bar.append(el("small", tr("This issue only · comparison windows stay fixed.", "この Issue の表示期間・時間軸のみ変更。前後比較値は不変。")), presets);
+    if (issueWindow && Number.isFinite(issueWindow.start) && Number.isFinite(issueWindow.end)) {
+      bar.append(el("small", new Date(issueWindow.start).toISOString().slice(0, 10) + " – " +
+        new Date(issueWindow.end).toISOString().slice(0, 10) + " UTC", "flow-period-range"));
+    }
     const modeLabel = el("label", tr("Time axis", "時間軸"), "issue-time-mode");
     const mode = el("select");
     [["compressed", tr("Compress long gaps", "長い空白を圧縮")], ["linear", tr("Linear", "等間隔")]].forEach(([key, label]) => {
@@ -393,17 +402,43 @@
   }
 
   function tokenCount(value) { return Array.isArray(value) ? value.length : Number.isInteger(value) ? value : null; }
+  const streamFreshnessNames = {
+    prs: () => "PR", ci: () => "CI", reviews: () => tr("Reviews", "レビュー"),
+    routing: () => tr("Routing", "経路"), interventions: () => tr("Interventions", "施策"),
+    dependencies: () => tr("Dependencies", "依存"), resources: () => tr("Resources", "資源"),
+    local: () => tr("Work & local", "実作業・ローカル"), owners: () => tr("Owners", "owner"),
+    lifecycle: () => tr("Lifecycle", "履歴"), tokens: () => tr("Tokens", "トークン")
+  };
+  function formatUtcMinute(iso) {
+    const ms = iso ? Date.parse(iso) : NaN;
+    return Number.isFinite(ms) ? new Date(ms).toISOString().slice(0, 16).replace("T", " ") + " UTC" : null;
+  }
+  function sourceFreshness(sources = []) {
+    const group = el("span", undefined, "flow-source-freshness-group");
+    const keys = sources.length ? sources : [];
+    if (!keys.length) {
+      group.append(el("small", tr("No timestamp published", "時刻の公開なし"), "flow-source-freshness"));
+      return group;
+    }
+    keys.forEach(key => {
+      const entry = streams[key];
+      const name = streamFreshnessNames[key]?.() || key;
+      const complete = formatUtcMinute(entry?.last_complete_success_at || entry?.last_success_at || entry?.data?.generated_at);
+      const attempt = formatUtcMinute(entry?.attempted_at);
+      const partial = entry?.status === "partial" ? tr(" · partial", " · 一部取得") : "";
+      const text = complete ? name + " " + complete + partial
+        : attempt ? name + " " + tr("last attempt ", "最終取得試行 ") + attempt
+        : name + " " + tr("unavailable", "未取得");
+      group.append(el("small", text, "flow-source-freshness"));
+    });
+    return group;
+  }
   function reviewToolbar(label, sources = []) {
     const bar = el("div", undefined, "flow-live-toolbar flow-review-toolbar");
     bar.setAttribute("role", "region");
     bar.setAttribute("aria-label", label);
     bar.append(el("strong", label));
-    const stamps = sources.map(k => streams[k]?.last_complete_success_at || streams[k]?.last_success_at || streams[k]?.data?.generated_at)
-      .filter(t => t && Number.isFinite(Date.parse(t))).sort();
-    const attempts = sources.map(k => streams[k]?.attempted_at).filter(t => t && Number.isFinite(Date.parse(t))).sort();
-    const stamp = stamps[0] || attempts.at(-1);
-    bar.append(el("small", (stamps.length ? tr("Source updated ", "取得更新 ") : tr("Last attempt ", "最終取得試行 ")) +
-      (stamp ? stamp.slice(0, 16).replace("T", " ") + " UTC" : tr("No timestamp published", "時刻の公開なし"))));
+    bar.append(sourceFreshness(sources));
     return bar;
   }
   function reviewMetric(label, value, previous = null, verdict = null, unit = "") {
@@ -1432,9 +1467,36 @@
     return [nav, panel];
   }
   let usageTab = "tokens", usageDays = 30;
+  function activeT3Usage(data) {
+    const live = data?.cost_estimate?.schema === "flow-t3-usage-v1" ? data.cost_estimate : null;
+    if (live && (!t3UsageSnapshot || (live.source_updated_at || "") >= (t3UsageSnapshot.source_updated_at || ""))) return live;
+    return t3UsageSnapshot;
+  }
+  function usagePeriodLabel(days) {
+    return days === 1 ? tr("24h", "24時間") : tr(days + "d", days + "日");
+  }
+  function formatUsd(amount) {
+    return "$" + new Intl.NumberFormat(document.documentElement.lang || "en", {
+      minimumFractionDigits: 2, maximumFractionDigits: 2
+    }).format(amount);
+  }
   function tokenUsageSummary(data, compact = false) {
     const box = el("section", undefined, "token-usage-summary" + (compact ? " usage-compact" : ""));
-    box.append(el("h2", tr("Usage", "使用量")));
+    const t3Source = activeT3Usage(data);
+    const t3 = core.t3CostSummary(t3Source, usageDays);
+    const headerRow = el("div", undefined, "usage-header-row");
+    headerRow.append(el("h2", tr("Usage", "使用量")));
+    if (usageTab === "cost" && t3?.sourceUpdatedAt) {
+      const group = el("span", undefined, "flow-source-freshness-group");
+      group.append(el("small", tr("T3 accumulated ", "t3蓄積 ") + formatUtcMinute(t3.sourceUpdatedAt), "flow-source-freshness"));
+      if (t3.pricingUpdatedAt) {
+        group.append(el("small", tr("Rate table ", "単価表 ") + t3.pricingUpdatedAt.slice(0, 10) + " UTC", "flow-source-freshness"));
+      }
+      headerRow.append(group);
+    } else {
+      headerRow.append(sourceFreshness(["tokens"]));
+    }
+    box.append(headerRow);
     const controls = el("div", undefined, "usage-controls");
     const tabs = el("div", undefined, "flow-live-period-switch");
     tabs.setAttribute("aria-label", tr("Usage view", "使用量の表示"));
@@ -1445,15 +1507,18 @@
     });
     const periods = el("div", undefined, "flow-live-period-switch");
     periods.setAttribute("aria-label", tr("Usage period", "使用量の表示期間"));
-    periods.setAttribute("title", tr("Usage period", "使用量の期間"));
+    periods.setAttribute("title", tr("Usage period", "使用量の表示期間"));
     [1, 7, 30, 90].forEach(days => {
-      const b = button(days === 1 ? "24h" : days + "d", () => { usageDays = days; queueRender(true); });
+      const b = button(usagePeriodLabel(days), () => { usageDays = days; queueRender(true); });
       b.setAttribute("aria-pressed", String(usageDays === days)); periods.append(b);
     });
     controls.append(tabs, periods); box.append(controls);
+    const range = core.usageCalendarRange(usageDays);
     const days = core.usageCalendarDays(data?.daily, usageDays);
     const work = streams.local?.data?.work_evidence?.records ?? [];
-    const end = Math.floor(Date.now() / 86400000) * 86400000 + 86400000;
+    const anchorMs = Number.isFinite(Date.parse(streams.local?.data?.through))
+      ? Date.parse(streams.local.data.through) : Date.now();
+    const end = Math.floor(anchorMs / 86400000) * 86400000 + 86400000;
     const selected = work.filter(r => {
       const at = Date.parse(r.ended_at);
       return Number.isFinite(at) && at >= end - usageDays * 86400000 && at < end;
@@ -1461,34 +1526,116 @@
     const rows = selected.filter(r => core.valid(r.cost) && typeof r.currency === "string" && r.currency);
     const currencies = [...new Set(rows.map(r => r.currency))];
     if (usageTab === "cost") {
-      const totals = currencies.map(currency => {
-        const amount = rows.filter(r => r.currency === currency).reduce((s,r) => s + r.cost, 0);
-        return new Intl.NumberFormat(document.documentElement.lang, { maximumFractionDigits: 2 }).format(amount) + " " + currency;
-      });
-      box.append(el("strong", totals.join(" / ") || tr("Cost unavailable", "費用未取得"), "flow-overview-value"),
-        el("small", tr("Reported work cost · priced records", "記録された作業費用 · 価格あり") + " " + rows.length + "/" + selected.length +
-          " · " + tr("Unpriced records", "価格未取得") + " " + (selected.length - rows.length) +
-          " · " + tr("Undated records excluded", "終了時刻なし・対象外") + " " + work.filter(r => !Number.isFinite(Date.parse(r.ended_at))).length));
-      currencies.forEach(currency => {
-        const byDay = new Map();
-        rows.filter(r => r.currency === currency).forEach(r => {
-          const date = new Date(r.ended_at).toISOString().slice(0,10);
-          byDay.set(date, (byDay.get(date) ?? 0) + r.cost);
+      if (t3 && (t3.pricedTurns > 0 || t3.unpricedTurns > 0)) {
+        const headline = el("div", undefined, "usage-headline-row");
+        headline.append(
+          el("strong", t3.pricedTurns > 0 ? formatUsd(t3.usd) : tr("No priced turns", "単価判明分なし"), "flow-overview-value flow-card-number"),
+          el("span", tr("API estimate", "API換算推定 · API estimate"), "usage-estimate-badge")
+        );
+        box.append(headline);
+        box.append(el("small",
+          tr("API-equivalent estimate from T3 accumulated usage (not billed spend) · ", "請求額ではなく T3 蓄積データの API 単価換算推定 · ") +
+          t3.rangeStart + " – " + t3.rangeEnd + " UTC · " +
+          tr("Observed days ", "観測日 ") + t3.observedDays + "/" + usageDays + " · " +
+          tr("Priced turns ", "換算ターン ") + tokenAmount(t3.pricedTurns) + "/" + tokenAmount(t3.pricedTurns + t3.unpricedTurns)));
+        const unpricedPct = (t3.unpricedRatio * 100).toFixed(1) + "%";
+        const unpricedNames = Object.keys(t3.unpricedModels || {}).sort();
+        const unpricedLine = el("small",
+          "Unpriced " + unpricedPct + " " + tr("excluded from estimate", "を費用から除外") +
+          (unpricedNames.length ? " (" + tr("unknown rate: ", "単価不明: ") + unpricedNames.join(", ") + ")" : ""),
+          t3.unpricedTokens > 0 ? "usage-unpriced-note" : undefined);
+        box.append(unpricedLine);
+        const typeRow = el("div", undefined, "usage-cost-types");
+        [
+          [tr("Input", "入力"), t3.tokenTypeUsd.input],
+          [tr("Output", "出力"), t3.tokenTypeUsd.output],
+          [tr("Cache read", "キャッシュ読"), t3.tokenTypeUsd.cacheRead],
+          [tr("Cache write", "キャッシュ書"), t3.tokenTypeUsd.cacheWrite]
+        ].forEach(([label, val]) => {
+          const item = el("span");
+          item.append(label + " ", el("strong", formatUsd(val)));
+          typeRow.append(item);
         });
-        const points = [...byDay.entries()].sort(([a],[b]) => a.localeCompare(b));
-        const max = Math.max(1, ...points.map(([,v]) => v));
-        const bars = el("div", undefined, "usage-cost-bars");
-        points.forEach(([date, value]) => {
-          const row = el("div"), bar = el("progress"); bar.max = max; bar.value = value;
-          row.append(el("span", date), bar, el("strong", new Intl.NumberFormat(document.documentElement.lang,
-            { maximumFractionDigits: 2 }).format(value) + " " + currency)); bars.append(row);
+        box.append(typeRow);
+        const costBars = el("div", undefined, "token-daily-bars");
+        const maxUsd = Math.max(0.01, ...t3.daily.map(d => d.api_estimate_usd || 0));
+        const byDate = new Map(t3.daily.map(d => [d.date, d]));
+        const firstMs = Date.parse(t3.rangeStart + "T00:00:00Z");
+        costBars.style.setProperty("--usage-days", String(usageDays));
+        for (let i = 0; i < usageDays; i++) {
+          const date = new Date(firstMs + i * 86400000).toISOString().slice(0, 10);
+          const d = byDate.get(date);
+          const bar = el("span", undefined, d && d.api_estimate_usd > 0 ? "token-daily-bar usage-stacked-day" : "usage-missing-day");
+          if (d && d.api_estimate_usd > 0) {
+            bar.style.height = (100 * d.api_estimate_usd / maxUsd) + "%";
+            for (const [prov, info] of Object.entries(d.providers || {})) {
+              if (!info?.api_estimate_usd) continue;
+              const seg = el("span", undefined, "usage-segment usage-segment-" + prov);
+              seg.style.height = (100 * info.api_estimate_usd / d.api_estimate_usd) + "%";
+              bar.append(seg);
+            }
+          }
+          bar.title = date + " · " + (d ? formatUsd(d.api_estimate_usd) + " (API estimate)" : tr("No observation", "未観測"));
+          costBars.append(bar);
+        }
+        const costDates = el("div", undefined, "usage-date-labels");
+        costDates.append(el("span", t3.rangeStart));
+        if (usageDays > 2) costDates.append(el("span", new Date(firstMs + Math.floor(usageDays / 2) * 86400000).toISOString().slice(0, 10)));
+        costDates.append(el("span", t3.rangeEnd));
+        const costPlot = el("div", undefined, "usage-daily-plot");
+        const costAxis = el("div", undefined, "usage-daily-axis");
+        costAxis.append(el("span", formatUsd(maxUsd)), el("span", "$0"));
+        const costChart = el("div", undefined, "usage-daily-chart");
+        costChart.append(costBars, costDates);
+        costPlot.append(costAxis, costChart);
+        box.append(costPlot);
+        const provGrid = el("div", undefined, "usage-providers");
+        Object.entries(t3.providers)
+          .sort(([, a], [, b]) => (b.usd - a.usd) || ((b.pricedTokens + b.unpricedTokens) - (a.pricedTokens + a.unpricedTokens)))
+          .forEach(([provider, info]) => {
+            const pTotal = info.pricedTokens + info.unpricedTokens;
+            const pUnpriced = pTotal > 0 ? 100 * info.unpricedTokens / pTotal : 0;
+            const share = t3.usd > 0 ? (100 * info.usd / t3.usd).toFixed(1) + "%" : "—";
+            const row = el("div");
+            row.append(
+              providerLabel(provider),
+              el("span", info.pricedTurns > 0 ? formatUsd(info.usd) : tr("Unpriced", "単価不明")),
+              el("span", info.pricedTurns > 0 ? share + (pUnpriced > 0 ? " · Unpriced " + pUnpriced.toFixed(1) + "%" : "") : "Unpriced " + pUnpriced.toFixed(1) + "%")
+            );
+            provGrid.append(row);
+          });
+        if (provGrid.children.length) box.append(provGrid);
+        box.append(el("small",
+          tr("Work-record explicit cost: ", "実作業記録の明示費用: ") + rows.length + "/" + selected.length +
+          " · " + tr("Undated excluded ", "終了時刻なし除外 ") + work.filter(r => !Number.isFinite(Date.parse(r.ended_at))).length));
+      } else {
+        const totals = currencies.map(currency => {
+          const amount = rows.filter(r => r.currency === currency).reduce((s, r) => s + r.cost, 0);
+          return new Intl.NumberFormat(document.documentElement.lang, { maximumFractionDigits: 2 }).format(amount) + " " + currency;
         });
-        box.append(bars);
-      });
-      if (!rows.length) box.append(el("small", tr("No cost and currency published for this period.",
-        "対象期間に費用と通貨を持つ作業記録がありません。")));
-      box.append(el("small", tr("Provider, model and cost-type prices are not published in the usage source.",
-        "使用量の取得元に提供元別・モデル別・種別の価格内訳はありません。")));
+        box.append(el("strong", totals.join(" / ") || tr("Cost unavailable", "費用未取得"), "flow-overview-value"),
+          el("small", tr("Reported work cost · priced records", "記録された作業費用 · 価格あり") + " " + rows.length + "/" + selected.length +
+            " · " + tr("Unpriced records", "価格未取得") + " " + (selected.length - rows.length) +
+            " · " + tr("Undated records excluded", "終了時刻なし・対象外") + " " + work.filter(r => !Number.isFinite(Date.parse(r.ended_at))).length));
+        currencies.forEach(currency => {
+          const byDay = new Map();
+          rows.filter(r => r.currency === currency).forEach(r => {
+            const date = new Date(r.ended_at).toISOString().slice(0, 10);
+            byDay.set(date, (byDay.get(date) ?? 0) + r.cost);
+          });
+          const points = [...byDay.entries()].sort(([a], [b]) => a.localeCompare(b));
+          const max = Math.max(1, ...points.map(([, v]) => v));
+          const bars = el("div", undefined, "usage-cost-bars");
+          points.forEach(([date, value]) => {
+            const row = el("div"), bar = el("progress"); bar.max = max; bar.value = value;
+            row.append(el("span", date), bar, el("strong", new Intl.NumberFormat(document.documentElement.lang,
+              { maximumFractionDigits: 2 }).format(value) + " " + currency)); bars.append(row);
+          });
+          box.append(bars);
+        });
+        if (!rows.length) box.append(el("small", tr("No priced T3 usage or work cost published for this period.",
+          "対象期間に換算可能な T3 蓄積データまたは明示費用がありません。")));
+      }
     } else if (usageTab === "limits") {
       const limits = el("div", undefined, "usage-limit-grid");
       Object.entries(data?.providers ?? {}).forEach(([provider, info]) => {
@@ -1523,23 +1670,24 @@
         "制限枠は直近の観測値です。使用量の期間選択とは独立しています。")));
       if (!limits.children.length) box.append(el("small", tr("No published limit observations.", "制限枠の公開観測なし。")));
     } else if (data) {
-      const total = days.reduce((s,d) => s + d.work, 0);
+      const total = days.reduce((s, d) => s + d.work, 0);
       box.append(el("strong", days.length ? tokenAmount(total) + " " + tokenUnits() : tokenUnavailable(), "flow-overview-value"),
-        el("small", tr("UTC daily buckets; today may be partial", "UTC日次集計・当日分は途中経過")),
+        el("small", (range ? range.start + " – " + range.end + " UTC · " : "") +
+          tr("UTC daily buckets; today may be partial", "UTC日次集計・当日分は途中経過")),
         el("small", tr("Observed days", "観測日") + " " + days.length + "/" + usageDays + " · " +
           tr("Last observed", "最終観測") + " " + (days.at(-1)?.date || "—")));
       const bars = el("div", undefined, "token-daily-bars");
       const max = Math.max(1, ...days.map(d => d.work));
       const composition = core.usageComposition(days, data.providers, usageDays);
-      const first = Date.parse(days[0]?.date), last = Date.parse(days.at(-1)?.date);
-      const count = Number.isFinite(first) && Number.isFinite(last) ? Math.round((last - first) / 86400000) + 1 : 0;
+      const first = range ? range.firstMs : Date.parse(days[0]?.date);
+      const count = range ? usageDays : 0;
       const byDate = new Map(days.map(d => [d.date, d]));
       const partsByDate = new Map(composition.points.map(p => [p.date, p]));
       bars.style.setProperty("--usage-days", String(Math.max(count, 1)));
       for (let i = 0; i < count; i++) {
-        const date = new Date(first + i * 86400000).toISOString().slice(0,10), d = byDate.get(date);
+        const date = new Date(first + i * 86400000).toISOString().slice(0, 10), d = byDate.get(date);
         const bar = el("span", undefined, d ? "token-daily-bar" : "usage-missing-day");
-        if (d) bar.style.height = 100*d.work/max + "%";
+        if (d) bar.style.height = 100 * d.work / max + "%";
         const parts = partsByDate.get(date);
         if (d && parts && d.work > 0) {
           bar.classList.add("usage-stacked-day");
@@ -1553,9 +1701,9 @@
         bar.title = date + " · " + (d ? tokenAmount(d.work) : tr("No observation", "未観測")); bars.append(bar);
       }
       const dates = el("div", undefined, "usage-date-labels");
-      dates.append(el("span", days[0]?.date || "—"));
-      if (days.length > 2) dates.append(el("span", days[Math.floor(days.length / 2)].date));
-      dates.append(el("span", days.at(-1)?.date || "—"));
+      dates.append(el("span", range?.start || days[0]?.date || "—"));
+      if (count > 2) dates.append(el("span", new Date(first + Math.floor(count / 2) * 86400000).toISOString().slice(0, 10)));
+      dates.append(el("span", range?.end || days.at(-1)?.date || "—"));
       const plot = el("div", undefined, "usage-daily-plot");
       const axis = el("div", undefined, "usage-daily-axis");
       const axisNumber = new Intl.NumberFormat(document.documentElement.lang, { notation: "compact", maximumSignificantDigits: 3 });
@@ -1564,9 +1712,9 @@
       chart.append(bars, dates);
       plot.append(axis, chart); box.append(plot);
       const totals = el("div", undefined, "usage-totals");
-      [["Turns", "ターン", days.reduce((s,d) => s+d.turns,0)],
-       ["Measured turns", "計測ターン", days.reduce((s,d) => s+d.measured_turns,0)]].forEach(([en,ja,v]) => {
-        const row = el("div"); row.append(el("span", tr(en,ja)), el("strong", tokenAmount(v))); totals.append(row);
+      [["Turns", "ターン", days.reduce((s, d) => s + d.turns, 0)],
+       ["Measured turns", "計測ターン", days.reduce((s, d) => s + d.measured_turns, 0)]].forEach(([en, ja, v]) => {
+        const row = el("div"); row.append(el("span", tr(en, ja)), el("strong", tokenAmount(v))); totals.append(row);
       });
       box.append(el("h3", tr("Totals", "合計内訳")), totals);
       const providers = el("div", undefined, "usage-providers");
@@ -1576,7 +1724,7 @@
           el("span", total ? (100 * amount / total).toFixed(1) + "%" : "—"));
         providers.append(row);
       });
-      const remainder = composition.points.reduce((s,p) => s+p.remainder, 0);
+      const remainder = composition.points.reduce((s, p) => s + p.remainder, 0);
       if (remainder > 0) {
         const row = el("div");
         row.append(el("strong", tr("Source unknown", "提供元不明"), "usage-key usage-key-unattributed"),
@@ -1606,7 +1754,7 @@
     const bar = reviewToolbar(tr("Token management · controls", "トークン管理・操作"), ["tokens"]);
     const periodLabel = el("label", tr("Daily charts · display period", "日別グラフの表示期間"));
     const periodSelect = el("select");
-    [7, 30, 90, 180].forEach(n => { const opt = el("option", n + tr(" days", "日")); opt.value = n; periodSelect.append(opt); });
+    [7, 30, 90, 180].forEach(n => { const opt = el("option", usagePeriodLabel(n)); opt.value = n; periodSelect.append(opt); });
     periodSelect.value = String(tokenDisplayDays);
     periodSelect.dataset.liveFocus = "token-display-period";
     periodSelect.addEventListener("change", () => { tokenDisplayDays = Number(periodSelect.value); queueRender(true); });
@@ -1627,13 +1775,32 @@
       diagnostics.append(el("summary", tr("Measurement diagnostics", "計測診断 · 割り付けと未帰属")), grid);
       const performance = el("section", undefined, "token-panel usage-performance");
       const work = streams.local?.data?.work_evidence;
-      performance.append(el("h2", tr("Agent performance", "エージェント性能")));
+      const perfHeader = el("div", undefined, "usage-header-row");
+      perfHeader.append(el("h2", tr("Agent performance", "エージェント性能")),
+        sourceFreshness(["local"]));
+      performance.append(perfHeader);
       const period = work?.periods?.[String(usageDays)];
+      const localAnchorMs = Number.isFinite(Date.parse(streams.local?.data?.through))
+        ? Date.parse(streams.local.data.through) : Date.now();
+      const perfRange = core.usageCalendarRange(usageDays, localAnchorMs);
+      const t3Period = core.t3CostSummary(activeT3Usage(data), usageDays, localAnchorMs);
       if (period) {
         const metrics = el("div", undefined, "usage-totals performance-breakdown");
         const fraction = (a, b) => b ? a + "/" + b + " · " + (100 * a / b).toFixed(1) + "%"
           : tr("No eligible observations", "対象なし") + " · " + a + "/" + b;
-        [
+        const explicitTimeCount = Number.isInteger(period.time_records) ? period.time_records : 0;
+        const derivedTimeCount = (work.records ?? []).filter(r => {
+          const created = Date.parse(work.history?.[String(r.pr)]?.created_at);
+          if (!Number.isFinite(created) || !perfRange || created < perfRange.firstMs || created >= perfRange.todayMs + 86400000) return false;
+          return core.valid(r.elapsed_seconds) || (Number.isFinite(Date.parse(r.started_at)) && Number.isFinite(Date.parse(r.ended_at)) && Date.parse(r.ended_at) >= Date.parse(r.started_at));
+        }).length;
+        const timeCount = Math.min(period.recorded, Math.max(explicitTimeCount, derivedTimeCount));
+        const reportedCost = Number.isInteger(period.cost_records) ? period.cost_records : null;
+        const apiEstRecords = Number.isInteger(period.api_estimated_cost_records) ? period.api_estimated_cost_records : 0;
+        const workCostValue = reportedCost !== null
+          ? fraction(reportedCost, period.recorded) + (apiEstRecords ? " (" + tr("API est. ", "API推定 ") + apiEstRecords + ")" : "")
+          : "—";
+        const rows = [
           [tr("Recorded PRs / observed PRs", "記録率 · 記録PR / 観測PR"), fraction(period.recorded, period.observed_prs)],
           [tr("Resolved / recorded", "受入確定率 · 確定 / 記録"), fraction(period.resolved, period.recorded)],
           [tr("Pending acceptance", "受入未確定"), Number.isInteger(period.pending) ? String(period.pending) : "—"],
@@ -1641,16 +1808,23 @@
           [tr("Accepted / resolved", "完遂 / 確定"), fraction(period.accepted, period.resolved)],
           [tr("First attempt accepted / resolved", "初回合格 / 初回確定"), fraction(period.first_attempt_accepted, period.first_attempt_resolved)],
           [tr("Token coverage / records", "トークン取得 / 記録"), fraction(period.token_records, period.recorded)],
-          [tr("Time coverage / records", "時間取得 / 記録"), fraction(period.time_records, period.recorded)],
-          [tr("Cost coverage / records", "費用取得 / 記録"), Number.isInteger(period.cost_records) ? fraction(period.cost_records, period.recorded) : "—"],
-          [tr("Intervention coverage / records", "介入取得 / 記録"), Number.isInteger(period.intervention_records) ? fraction(period.intervention_records, period.recorded) : "—"]
-        ].forEach(([label, value]) => {
+          [tr("Time coverage / records", "時間取得 / 記録"), fraction(timeCount, period.recorded)],
+          [tr("Work cost coverage / records", "作業記録費用取得 / 記録"), workCostValue],
+          [tr("Explicit interventions / records", "明示介入取得 / 記録"), Number.isInteger(period.intervention_records) ? fraction(period.intervention_records, period.recorded) : "—"]
+        ];
+        if (t3Period && t3Period.pricedTurns > 0) {
+          rows.push([
+            tr("T3 API cost estimate (" + usagePeriodLabel(usageDays) + ")", "T3 API換算推定費用（" + usagePeriodLabel(usageDays) + "）"),
+            formatUsd(t3Period.usd) + " · Unpriced " + (t3Period.unpricedRatio * 100).toFixed(1) + "%"
+          ]);
+        }
+        rows.forEach(([label, value]) => {
           const row = el("div"); row.append(el("span", label), el("strong", value));
           if (value === "—" || value.startsWith("0/"))
             row.classList.add("coverage-warning");
           metrics.append(row);
         });
-        const start = Math.floor(Date.now() / 86400000) * 86400000 - (usageDays - 1) * 86400000;
+        const start = perfRange ? perfRange.firstMs : Math.floor(Date.now() / 86400000) * 86400000 - (usageDays - 1) * 86400000;
         const cohort = (work.records ?? []).filter(r => {
           const created = Date.parse(work.history?.[String(r.pr)]?.created_at);
           return Number.isFinite(created) && created >= start && created < start + usageDays * 86400000;
@@ -1663,7 +1837,8 @@
         if (ids.size && !linked.size) linkRow.classList.add("coverage-warning");
         metrics.append(linkRow);
         performance.append(metrics, el("small", tr("PR creation cohorts · observed inventory only · UTC days",
-          "PR作成日別・観測したPRのみ・UTC日単位") + " · " + usageDays + tr(" days", "日")));
+          "PR作成日別・観測したPRのみ・UTC日単位") + " · " + usagePeriodLabel(usageDays) +
+          (perfRange ? " (" + perfRange.start + " – " + perfRange.end + " UTC)" : "")));
         if (period.resolved < 3) performance.append(el("small", tr("Comparison pending · at least 3 resolved observations per comparable stratum",
           "比較保留・比較可能な層ごとに受入確定3件以上が必要") + " (" + period.resolved + "/3)"));
       }
@@ -2064,7 +2239,7 @@
       const scale = el("div", undefined, "flow-overview-scale");
       scale.append(el("span", label(high)), el("span", label(low)));
       const dates = el("div", undefined, "flow-overview-dates");
-      dates.append(el("span", rows[0].date.slice(5)), el("span", rows.at(-1).date.slice(5)));
+      dates.append(el("span", rows[0].date + " UTC"), el("span", rows.at(-1).date + " UTC"));
       chart.setAttribute("viewBox", "70 16 242 50");
       chart.append(svg("path", { d: "M70 16 V66 H312 M70 16 H312", class: "flow-grid-line" }));
       let points = [];
@@ -2888,10 +3063,10 @@
     const judgments = el("div", undefined, "flow-route-judgments");
     judgments.append(
       judgment("heavy", ratio(days.reduce((sum, d) => sum + d.heavy, 0)),
-        tr("Product checks started · 30 days", "製品検証を起動 · 30日"),
+        tr("Product checks started · 30d", "製品検証を起動 · 30日"),
         days.some(d => d.heavy) ? { state: "heavy" } : null),
       judgment("missing", ratio(missingTotal),
-        tr("Required success unconfirmed · 30 days", "必須成功未確認 · 30日"),
+        tr("Required success unconfirmed · 30d", "必須成功未確認 · 30日"),
         missingTotal ? { group: "missing" } : null,
         inventoryComplete && processTotal && missingNames.length ? missingNames.join(", ") : ""));
     if (inventoryComplete && processTotal)
@@ -3149,27 +3324,26 @@
       if (!heading) return;
       const header = el("header", undefined, "flow-area-header");
       heading.before(header);
-      if (heading.tagName === "H1") {
-        header.append(el("h2", heading.textContent)); heading.remove();
-      } else header.append(heading);
-      let freshness = area.querySelector(".flow-overview-freshness, .flow-review-toolbar > small, .flow-overview-toolbar > small");
+      header.append(heading);
       const tokenArea = !!area.closest(".token-page");
       if (tokenArea) {
         area.querySelectorAll(".token-freshness").forEach(n => {
           n.textContent = n.textContent.replace(/\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?Z/g, v => formatStamp(v) || v);
         });
       }
-      if (!freshness && tokenArea) {
+      let stamps = [...area.querySelectorAll(".flow-source-freshness")];
+      if (!stamps.length && tokenArea) {
         const stamp = formatStamp(streams.tokens?.last_complete_success_at || streams.tokens?.last_success_at);
-        freshness = el("small", stamp ? tr("Source updated ", "取得更新 ") + stamp :
-          tr("No successful token snapshot", "成功したトークン取得なし"));
+        const fallback = el("small", stamp ? streamFreshnessNames.tokens() + " " + stamp :
+          tr("No successful token snapshot", "成功したトークン取得なし"), "flow-source-freshness");
+        stamps = [fallback];
       }
-      if (freshness) {
-        freshness.classList.add("flow-area-freshness");
-        freshness.textContent = freshness.textContent.replace(/\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ/g, v => formatStamp(v) || v);
-        header.append(freshness);
-        area.querySelectorAll(".token-generated").forEach(n => n.remove());
-      }
+      stamps.forEach(node => {
+        node.textContent = node.textContent.replace(/\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?Z/g, v => formatStamp(v) || v);
+        node.classList.add("flow-area-freshness");
+        header.append(node);
+      });
+      if (stamps.length) area.querySelectorAll(".token-generated").forEach(n => n.remove());
       area.querySelectorAll(".flow-toolbar-title, .flow-review-toolbar > strong").forEach(n => n.remove());
       area.querySelectorAll("article.flow-live-mini").forEach(card => {
         if (card.querySelector("h3") && !/前期間|前比|判定保留|Previous period|judgment pending|Improved|Worsened/i.test(card.innerText)) {
@@ -3243,18 +3417,18 @@
     top.firstElementChild.replaceWith(el("h1", top.firstElementChild.textContent));
     const periodSwitch = el("div", undefined, "flow-live-period-switch");
     periodSwitch.append(el("span", tr("Display period", "表示期間")));
-    [[7, tr("7 days", "7日")], [30, tr("30 days", "30日")]].forEach(([days, label]) => {
+    [[7, usagePeriodLabel(7)], [30, usagePeriodLabel(30)]].forEach(([days, label]) => {
       const b = button(label, () => { overviewDays = days; queueRender(true); });
       b.dataset.liveFocus = "display-" + days;
       b.setAttribute("aria-pressed", String(overviewDays === days)); periodSwitch.append(b);
     });
+    periodSwitch.append(el("small", tr(
+      "Each point is a 7-day rolling window. Each series axis ends on its latest completed day.",
+      "各点は7日移動集計。横軸は系列ごとの直近完了日で終わる。"), "flow-period-range"));
     const toolbar = el("div", undefined, "flow-live-toolbar flow-overview-toolbar");
     toolbar.setAttribute("role", "region"); toolbar.setAttribute("aria-label", tr("Overview controls", "概要の操作"));
     toolbar.append(el("strong", tr("Overview controls", "概要の操作"), "flow-toolbar-title"));
-    const freshness = ["prs", "ci"].map(k => streams[k]?.last_complete_success_at || streams[k]?.last_success_at)
-      .filter(t => t && Number.isFinite(Date.parse(t))).sort();
-    toolbar.append(el("small", tr("Source updated ", "取得更新 ") + (freshness[0] ? freshness[0].slice(0, 16).replace("T", " ") + " UTC" : "—"),
-      "flow-overview-freshness"));
+    toolbar.append(sourceFreshness(["prs", "ci"]));
     const filterPanel = el("details", undefined, "flow-live-filters");
     filterPanel.dataset.liveKey = "filters";
     const filterButton = el("summary", tr("Comparison filters", "比較の絞り込み"));
@@ -3284,9 +3458,12 @@
     if (full.querySelector(".flow-live-marker"))
       key.append(el("span", tr("Change PRs", "施策 PR"), "flow-live-key-marker"));
     expanded.append(candidateToggle, key, full);
-    top.append(toolbar, grid, tokenUsageSummary(core.tokenData(streams.tokens), true), expanded,
+    top.append(toolbar, grid, expanded,
       detail("effects", {}, tr("Effects by improvement issue ↗", "改善 Issue ごとの効果 ↗")));
-    body.append(top);
+    const overviewUsage = el("section", undefined, "flow-dashboard-area overview-usage-area");
+    overviewUsage.id = "overview-usage";
+    overviewUsage.append(tokenUsageSummary(core.tokenData(streams.tokens), true));
+    body.append(top, overviewUsage);
     const filtered = templates.filtered.cloneNode(true); body.append(filtered);
     const root = templates.slices.cloneNode(true); body.append(root);
     window.FlowSlices.mount(root, context, state);
@@ -3407,6 +3584,12 @@
       if (data?.schema === "flow-issue-history-v1" && Array.isArray(data.records)) {
         issueHistory = data;
         if (window.FlowDetails.selected() === "effects") queueRender(true);
+      }
+    }).catch(() => {});
+    if (t3UsageUrl) fetch(t3UsageUrl).then(response => response.ok ? response.json() : null).then(data => {
+      if (data?.schema === "flow-t3-usage-v1" && Array.isArray(data.daily)) {
+        t3UsageSnapshot = data;
+        queueRender(true);
       }
     }).catch(() => {});
     updateStatus(); refresh();
