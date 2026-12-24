@@ -1,0 +1,52 @@
+{% extends "main.html" %}
+
+{% block extrahead %}
+  {{ super() }}
+  <link rel="stylesheet" href="{{ 'assets/stylesheets/flow-dashboard.css' | url }}?v={{ config.extra.flow_asset_version }}">
+  <link rel="stylesheet" href="{{ 'assets/stylesheets/flow-slices.css' | url }}?v={{ config.extra.flow_asset_version }}">
+  <link rel="stylesheet" href="{{ 'assets/stylesheets/flow-improvement-rate.css' | url }}?v={{ config.extra.flow_asset_version }}">
+  <link rel="stylesheet" href="{{ 'assets/stylesheets/flow-effects.css' | url }}?v={{ config.extra.flow_asset_version }}">
+  <script defer src="{{ 'assets/javascripts/development-flow-i18n.js' | url }}?v={{ config.extra.flow_asset_version }}"></script>
+  <script defer src="{{ 'assets/javascripts/flow-notes.js' | url }}?v={{ config.extra.flow_asset_version }}"></script>
+  <script defer src="{{ 'assets/javascripts/development-slices.js' | url }}?v={{ config.extra.flow_asset_version }}"></script>
+  <link rel="stylesheet" href="{{ 'assets/stylesheets/flow-live.css' | url }}?v={{ config.extra.flow_asset_version }}">
+  <script defer src="{{ 'assets/javascripts/flow-live-core.js' | url }}?v={{ config.extra.flow_asset_version }}"></script>
+  <script defer src="{{ 'assets/javascripts/flow-details.js' | url }}?v={{ config.extra.flow_asset_version }}"></script>
+  <script defer src="{{ 'assets/javascripts/flow-live.js' | url }}?v={{ config.extra.flow_asset_version }}"></script>
+{% endblock %}
+
+{% block announce %}{% endblock %}
+{% block header %}
+  {% with features = features | reject("equalto", "navigation.tabs") | reject("equalto", "navigation.tabs.sticky") | list %}
+    {% include "partials/header.html" %}
+  {% endwith %}
+{% endblock %}
+{% block tabs %}{% endblock %}
+{% block site_nav %}{% endblock %}
+
+{% block container %}
+  <div class="flow-dashboard" data-md-component="content">
+    <nav class="flow-dashboard-nav" aria-label="Development flow navigation">
+      <a class="flow-docs-link" href="{{ nav.homepage.url | url }}">Documentation home</a>
+      <div class="flow-section-links">
+        <a href="#process-outcomes">Impact trends</a>
+        <a href="#cohort-comparison">Comparisons</a>
+        <a href="#next-release-work">Review queue</a>
+        <a href="#recent-ci-failures">CI failures</a>
+        <a href="?view=tokens" data-flow-view="tokens">Token management</a>
+      </div>
+      <div class="flow-language" role="group" aria-label="Dashboard language">
+        <button type="button" data-flow-language="en" lang="en" aria-pressed="true">English</button>
+        <button type="button" data-flow-language="ja" lang="ja" aria-pressed="false">日本語</button>
+      </div>
+    </nav>
+    <article class="flow-dashboard-content md-typeset">
+      <div id="flow-live" hidden></div>
+      <div id="flow-static" hidden>{{ page.content }}</div>
+      <noscript>
+        <p><span lang="en">JavaScript is required to display the live dashboard.</span>
+          <span lang="ja">最新データの表示には JavaScript が必要です。</span></p>
+      </noscript>
+    </article>
+  </div>
+{% endblock %}
