@@ -2056,11 +2056,6 @@
     if (improvement === null && last.value !== null) state = tr("Comparison pending", "前比判定保留");
     card.append(el("div", state + " · " + change, "flow-outcome-change flow-outcome-" + tone),
       el("small", tr("Previous", "前期間") + " " + fmt(prior.value, units[kind])));
-    if (improvement === null) {
-      const reason = !last.complete || !prior.complete ? tr("Incomplete window", "期間未完了・欠測") :
-        last.value === null || prior.value === null ? tr("No samples", "標本なし") : tr("Zero baseline", "比較基準ゼロ");
-      card.append(el("small", reason));
-    }
     const values = rows.map(r => r.value).filter(v => v !== null);
     if (values.length) {
       const high = Math.max(1, ...values), low = 0;
