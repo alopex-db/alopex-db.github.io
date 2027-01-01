@@ -1,35 +1,8 @@
-/* Page-specific layout for the development dashboard. */
-.md-main__inner.md-grid {
-    display: block;
-    max-width: none;
-    margin: 0;
-}
-.md-header__inner.md-grid {
-    max-width: none;
-    padding-inline: clamp(1rem, 3vw, 3rem);
-}
-.md-header__inner label[for="__drawer"] { display: none; }
+/* Page-specific layout for the development dashboard (a standalone screen, see flow-app.css). */
 .flow-dashboard {
     width: 100%;
-    max-width: 1600px;
-    margin-inline: auto;
-    padding: 0 clamp(1rem, 3vw, 3rem) 2rem;
     color: var(--flow-text);
 }
-.flow-dashboard-nav, .flow-section-links {
-    display: flex;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: 0.4rem 1rem;
-}
-.flow-dashboard-nav {
-    justify-content: space-between;
-    padding: 0.65rem 0;
-    border-bottom: 1px solid var(--flow-border);
-    font-size: 0.85rem;
-}
-.flow-dashboard-nav a { text-decoration: none; }
-.flow-dashboard-nav a:hover { text-decoration: underline; }
 .flow-language { display: none; align-items: center; gap: 0.2rem; }
 .flow-localized .flow-language { display: flex; }
 .flow-language button {
@@ -85,7 +58,7 @@
     container-type: inline-size;
 }
 .flow-status-panel > h2 { margin: 0 0 0.5rem; }
-.flow-status-panel .md-typeset__table { max-width: 100%; overflow-x: auto; }
+.flow-status-panel .flow-table-scroll { max-width: 100%; overflow-x: auto; }
 .flow-status-panel table { width: 100%; }
 .flow-dashboard .flow-history {
     border: 0;
@@ -200,7 +173,6 @@
 }
 @media (max-width: 600px) {
     .flow-delta-grid { grid-template-columns: 1fr; }
-    .flow-dashboard-nav { align-items: flex-start; }
     .flow-status-panel { padding: 0.7rem; }
     .flow-dashboard .flow-comparisons { grid-template-columns: 1fr; }
 }

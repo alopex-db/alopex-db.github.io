@@ -216,6 +216,10 @@ async function verify(browser, origin, viewport) {
       "freshness and period dates do not precede the current usage value");
     assert.equal(await live.locator(".flow-overview-toolbar .flow-source-freshness").count(), 0,
       "overview does not list source timestamps beside the title");
+    assert.equal(await live.locator(".flow-source-freshness, .flow-source-freshness-group, .flow-area-freshness").count(), 0,
+      "no section repeats an acquisition time; exact times live in the data-sources view");
+    assert.doesNotMatch(await live.locator(".flow-live-body").innerText(), /Source updated|last attempt \d{4}-|\d{4}-\d\d-\d\d \d\d:\d\d UTC/,
+      "overview sections carry no acquisition timestamps");
     await overviewUsage.getByRole("button", { name: "Limits", exact: true }).click();
     await overviewUsage.locator("[aria-label='Usage period']").waitFor({ state: "detached" });
     assert.equal(await overviewUsage.locator("[aria-label='Usage period']").count(), 0,
@@ -490,8 +494,30 @@ async function verify(browser, origin, viewport) {
     const workTable = live.locator(".work-burden-table");
     await workTable.locator("tbody tr").first().waitFor();
     assert.equal(await workTable.locator("tbody tr").count(), 3);
-    assert.equal(await live.locator(".work-global-controls [aria-label='Page period']").count(), 1);
-    assert.equal(await live.locator(".token-usage-summary [aria-label='Usage period']").count(), 0);
+    // The dashboard is a standalone screen: the current value is first, tabs and period sit right under it,
+    // and none of the documentation theme (header, sidebar, article frame, announcement, consent) exists.
+    const screen = await page.evaluate(() => {
+      const value = document.querySelector(".work-resource-section .usage-current-value .flow-overview-value");
+      const controls = document.querySelector(".work-resource-section .usage-controls");
+      const valueBox = value.getBoundingClientRect(), controlsBox = controls.getBoundingClientRect();
+      return { valueTop: valueBox.top + scrollY, gap: controlsBox.top - valueBox.bottom,
+        chrome: document.querySelectorAll("header, aside, .md-header, .md-sidebar, .md-content, .md-footer, .md-typeset, [data-asopi-consent]").length,
+        mdClasses: document.querySelectorAll("[class*='md-']").length,
+        before: (() => { const out = []; for (const n of document.querySelectorAll("main *")) { if (n === value) break; if (n.closest(".flow-visually-hidden") || !n.checkVisibility()) continue; if (n.children.length === 0 && n.textContent.trim()) out.push(n.textContent.trim()); } return out; })() };
+    });
+    assert.ok(screen.valueTop <= 48, "the current value is at the top of the screen: " + screen.valueTop);
+    assert.ok(screen.gap <= 40,"tabs and period sit directly under the value: " + screen.gap);
+    assert.equal(screen.chrome, 0, "no documentation header, sidebar, article frame, footer or consent banner");
+    assert.equal(screen.mdClasses, 0, "no documentation theme classes");
+    assert.deepEqual(screen.before, [], "no heading, date or scope text precedes the value");
+    assert.equal(await live.locator(".token-usage-summary [aria-label='Usage period']").count(), 1);
+    assert.equal(await live.locator(".work-global-controls, .work-page-header").count(), 0,
+      "no separate page header or second period control above the value");
+    assert.equal(await live.locator(".usage-provider-row").first().evaluate(row => {
+      const [a, b] = [row.querySelector(".usage-provider-identity"), row.querySelector(".usage-provider-measures")]
+        .map(n => n.getBoundingClientRect());
+      return Math.round(b.left - a.right) <= row.getBoundingClientRect().width * 0.6;
+    }), true, "provider rows are narrow enough that the middle is not left empty");
     assert.doesNotMatch(await live.innerText(), /Codex · Implementation|Claude · Coordination|Agent performance/);
     assert.match(await workTable.innerText(), /Sample implementation[\s\S]*codex-explicit[\s\S]*Accepted/);
     assert.match(await workTable.locator("tbody tr").first().innerText(), /1.23M[\s\S]*<0.01 USD/);
@@ -529,7 +555,7 @@ async function verify(browser, origin, viewport) {
     assert.match(await live.innerText(), /1,234,567[\s\S]*0.004 USD/);
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),"detail fits viewport");
     await live.getByRole("link",{name:"← 開発成果と使用量"}).click();
-    await live.getByRole("link", { name: "← ダッシュボード" }).click();
+    await page.locator(".flow-section-links a[href*='process-outcomes']").click();
     await live.getByRole("heading", { name: "開発プロセスの改善度" }).waitFor();
     assert.match(await live.locator("#routing-impact .flow-area-header h2").innerText(), /工程の main 更新/);
     assert.match(await judgments.nth(0).innerText(), /1\/2[\s\S]*製品検証を起動 · 30日/);

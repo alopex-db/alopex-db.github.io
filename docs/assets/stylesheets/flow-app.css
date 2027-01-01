@@ -1,0 +1,115 @@
+/* Foundation for the standalone development dashboard screen.
+   The dashboard is an application screen, not a documentation page: it owns its document, type,
+   colours and navigation, and loads nothing from the documentation theme. */
+:root,
+[data-md-color-scheme="default"] {
+  color-scheme: light;
+  --flow-bg: #ffffff;
+  --flow-panel: #f1f3f6;
+  --flow-page: #f6f7f9;
+  --flow-border: #d0d7de;
+  --flow-grid: #e2e8f0;
+  --flow-axis: #64748b;
+  --flow-text: #1e293b;
+  --flow-muted: #475569;
+  --flow-event: #475569;
+  --flow-event-tick: #94a3b8;
+  --flow-stroke-width: 2;
+  --flow-series-1: #004488;
+  --flow-series-2: #b85e00;
+  --flow-series-3: #7d1b4d;
+  --md-default-bg-color: var(--flow-page);
+  --md-default-bg-color--light: #ffffff;
+  --md-default-fg-color: var(--flow-text);
+  --md-default-fg-color--light: var(--flow-muted);
+  --md-default-fg-color--lightest: rgba(30, 41, 59, .1);
+  --md-accent-fg-color: #0b6b85;
+  --md-typeset-a-color: #004488;
+}
+[data-md-color-scheme="slate"] {
+  color-scheme: dark;
+  --flow-bg: #0f2137;
+  --flow-panel: #132a45;
+  --flow-page: #0b1929;
+  --flow-border: #2e5077;
+  --flow-grid: rgba(148, 163, 184, .18);
+  --flow-axis: #94a3b8;
+  --flow-text: #e8eef2;
+  --flow-muted: #a0b4c4;
+  --flow-event: #cbd5e1;
+  --flow-event-tick: #64748b;
+  --flow-stroke-width: 2.2;
+  --flow-series-1: #56b4e9;
+  --flow-series-2: #f0e442;
+  --flow-series-3: #ee7788;
+  --md-default-bg-color: var(--flow-page);
+  --md-default-bg-color--light: #0f2137;
+  --md-default-fg-color: var(--flow-text);
+  --md-default-fg-color--light: var(--flow-muted);
+  --md-default-fg-color--lightest: rgba(232, 238, 242, .12);
+  --md-accent-fg-color: #5fb4c9;
+  --md-typeset-a-color: #7cc4f0;
+}
+:root { --md-text-font-family: Inter, system-ui, -apple-system, "Segoe UI", "Hiragino Sans", "Yu Gothic UI", "Noto Sans JP", sans-serif; }
+
+*, *::before, *::after { box-sizing: border-box; }
+html { font-size: 125%; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+body {
+  margin: 0; background: var(--flow-page); color: var(--flow-text);
+  font: 400 .8rem/1.6 var(--md-text-font-family);
+  -webkit-font-smoothing: antialiased;
+}
+a { color: var(--md-typeset-a-color); }
+h1, h2, h3, h4 { margin: 1.1em 0 .5em; font-weight: 600; line-height: 1.3; color: var(--flow-text); }
+h1 { font-size: 1.6em; }
+h2 { font-size: 1.25em; }
+h3 { font-size: 1.05em; }
+h4 { font-size: 1em; }
+p, ul, ol, dl { margin: .8em 0; }
+ul, ol { padding-inline-start: 1.5em; }
+li { margin-bottom: .35em; }
+button, select, input { font: inherit; color: inherit; }
+button { cursor: pointer; }
+table { border-collapse: collapse; }
+th, td { text-align: left; }
+details > summary { cursor: pointer; }
+code { font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: .9em; }
+svg { max-width: 100%; }
+[hidden] { display: none !important; }
+
+.flow-visually-hidden {
+  position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden;
+  clip: rect(0 0 0 0); white-space: nowrap; border: 0;
+}
+:focus-visible { outline: 2px solid var(--flow-series-1); outline-offset: 2px; }
+
+/* Screen shell: one column, the reading comes first, navigation is a bottom bar. */
+.flow-app {
+  max-width: 1240px; margin: 0 auto;
+  padding: max(.5rem, env(safe-area-inset-top)) clamp(.7rem, 2.4vw, 1.5rem) calc(3.4rem + env(safe-area-inset-bottom));
+}
+.flow-app .flow-dashboard-content { min-width: 0; }
+.flow-app-footer {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .4rem 1rem;
+  margin-top: 1.6rem; padding-top: .7rem; border-top: 1px solid var(--flow-border); font-size: .7rem;
+}
+.flow-app-footer a { color: var(--flow-muted); text-decoration: none; }
+.flow-app-footer a:hover { text-decoration: underline; }
+.flow-app-nav {
+  position: fixed; inset: auto 0 0 0; z-index: 30;
+  background: var(--flow-page); border-top: 1px solid var(--flow-border);
+  padding-bottom: env(safe-area-inset-bottom);
+}
+@supports (background: color-mix(in srgb, red, blue)) {
+  .flow-app-nav { background: color-mix(in srgb, var(--flow-page) 94%, transparent); backdrop-filter: blur(8px); }
+}
+.flow-section-links { display: flex; max-width: 44rem; margin: 0 auto; }
+.flow-section-links a {
+  flex: 1 1 0; min-width: 0; padding: .6rem .15rem .55rem; text-align: center;
+  color: var(--flow-muted); font-size: .62rem; line-height: 1.25; text-decoration: none;
+  border-top: 2px solid transparent; margin-top: -1px;
+}
+.flow-section-links a:hover { color: var(--flow-text); }
+.flow-section-links a { overflow-wrap: anywhere; }
+.flow-section-links a[aria-current="page"] { color: var(--flow-text); border-top-color: var(--flow-series-1); text-decoration: none; }
+@media (max-width: 420px) { .flow-section-links a { font-size: .56rem; } }

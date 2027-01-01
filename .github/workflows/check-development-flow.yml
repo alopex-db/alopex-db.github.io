@@ -76,6 +76,8 @@ on:
       - docs/assets/javascripts/development-slices.js
       - docs/assets/stylesheets/extra.css
       - docs/assets/stylesheets/flow-dashboard.css
+      - docs/assets/stylesheets/flow-app.css
+      - docs/assets/stylesheets/flow-screen.css
       - docs/assets/stylesheets/flow-slices.css
       - docs/assets/stylesheets/flow-improvement-rate.css
       - docs/overrides/flow-dashboard.html

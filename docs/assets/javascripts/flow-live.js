@@ -402,43 +402,17 @@
   }
 
   function tokenCount(value) { return Array.isArray(value) ? value.length : Number.isInteger(value) ? value : null; }
-  const streamFreshnessNames = {
-    prs: () => "PR", ci: () => "CI", reviews: () => tr("Reviews", "レビュー"),
-    routing: () => tr("Routing", "経路"), interventions: () => tr("Interventions", "施策"),
-    dependencies: () => tr("Dependencies", "依存"), resources: () => tr("Resources", "資源"),
-    local: () => tr("Work & local", "実作業・ローカル"), owners: () => tr("Owners", "owner"),
-    lifecycle: () => tr("Lifecycle", "履歴"), tokens: () => tr("Tokens", "トークン")
-  };
   function formatUtcMinute(iso) {
     const ms = iso ? Date.parse(iso) : NaN;
     return Number.isFinite(ms) ? new Date(ms).toISOString().slice(0, 16).replace("T", " ") + " UTC" : null;
   }
-  function sourceFreshness(sources = []) {
-    const group = el("span", undefined, "flow-source-freshness-group");
-    const keys = sources.length ? sources : [];
-    if (!keys.length) {
-      group.append(el("small", tr("No timestamp published", "時刻の公開なし"), "flow-source-freshness"));
-      return group;
-    }
-    keys.forEach(key => {
-      const entry = streams[key];
-      const name = streamFreshnessNames[key]?.() || key;
-      const complete = formatUtcMinute(entry?.last_complete_success_at || entry?.last_success_at || entry?.data?.generated_at);
-      const attempt = formatUtcMinute(entry?.attempted_at);
-      const partial = entry?.status === "partial" ? tr(" · partial", " · 一部取得") : "";
-      const text = complete ? name + " " + complete + partial
-        : attempt ? name + " " + tr("last attempt ", "最終取得試行 ") + attempt
-        : name + " " + tr("unavailable", "未取得");
-      group.append(el("small", text, "flow-source-freshness"));
-    });
-    return group;
-  }
-  function reviewToolbar(label, sources = []) {
+  // Acquisition times are not repeated per section. Exact per-source times live in the
+  // "Data sources" view, reached once from the data-status control.
+  function reviewToolbar(label) {
     const bar = el("div", undefined, "flow-live-toolbar flow-review-toolbar");
     bar.setAttribute("role", "region");
     bar.setAttribute("aria-label", label);
     bar.append(el("strong", label));
-    bar.append(sourceFreshness(sources));
     return bar;
   }
   function reviewMetric(label, value, previous = null, verdict = null, unit = "") {
@@ -1501,13 +1475,23 @@
     if (info.pricedTurns > 0) return core.compactNumber(info.usd, document.documentElement.lang, "USD");
     return info.unpricedTurns > 0 ? tr("Rate not set", "単価未設定") : "—";
   }
+  // A thin share bar gives the row's wide middle a meaning: the provider's part of the selected period.
+  function providerShareBar(provider, part, whole) {
+    const bar = el("span", undefined, "usage-provider-share usage-segment-" + provider);
+    bar.setAttribute("aria-hidden", "true");
+    bar.style.setProperty("--share", (whole > 0 ? Math.max(0, Math.min(100, 100 * part / whole)) : 0).toFixed(2) + "%");
+    return bar;
+  }
   function tokenUsageSummary(data, compact = false, sharedPeriod = false) {
     const box = el("section", undefined, "token-usage-summary" + (compact ? " usage-compact" : ""));
     const t3Source = activeT3Usage(data);
     const t3 = core.t3CostSummary(t3Source, usageDays);
-    const headerRow = el("div", undefined, "usage-header-row");
-    headerRow.append(el("h2", tr("Usage", "使用量")));
-    box.append(headerRow);
+    // The dedicated usage page leads with the current value; only the compact overview card keeps a title.
+    if (compact) {
+      const headerRow = el("div", undefined, "usage-header-row");
+      headerRow.append(el("h2", tr("Usage", "使用量")));
+      box.append(headerRow);
+    } else box.setAttribute("aria-label", tr("Usage", "使用量"));
     const controls = el("div", undefined, "usage-controls");
     const tabs = el("div", undefined, "flow-live-period-switch");
     tabs.setAttribute("aria-label", tr("Usage view", "使用量の表示"));
@@ -1521,12 +1505,24 @@
     periods.setAttribute("aria-label", tr("Usage period", "使用量の表示期間"));
     periods.setAttribute("title", tr("Usage period", "使用量の表示期間"));
     [1, 7, 30, 90].forEach(days => {
-      const b = button(usagePeriodLabel(days), () => { usageDays = days; queueRender(true); });
+      const b = button(usagePeriodLabel(days), () => {
+        usageDays = days;
+        if (!compact) {
+          tokenDisplayDays = days;
+          const url = new URL(location.href); url.searchParams.set("days", days); history.replaceState(null, "", url);
+        }
+        queueRender(true);
+      });
       b.setAttribute("aria-pressed", String(usageDays === days)); periods.append(b);
     });
     controls.append(tabs);
     if (!sharedPeriod && usageTab !== "limits") controls.append(periods);
     box.append(controls);
+    // Tabs and period sit directly under the current value, not above it.
+    const placeControls = () => {
+      const lead = box.querySelector(":scope > .usage-headline-row, :scope > .usage-current-value");
+      if (!compact && lead) lead.after(controls);
+    };
     const range = core.usageCalendarRange(usageDays);
     const days = core.usageCalendarDays(data?.daily, usageDays);
     if (usageTab === "cost") {
@@ -1536,6 +1532,7 @@
           el("strong", t3.pricedTurns > 0 ? core.compactNumber(t3.usd, document.documentElement.lang, "USD") : tr("No priced turns", "単価判明分なし"), "flow-overview-value flow-card-number"),
           el("span", tr("API estimate", "API換算推定"), "usage-estimate-badge")
         );
+        if (!compact) headline.append(el("small", tr("Local T3 estimate", "ローカルT3推定"), "usage-scope-label"));
         box.append(headline);
         const unpricedPct = (t3.unpricedRatio * 100).toFixed(1) + "%";
         const unpricedLine = el("small", tr("Unpriced share", "単価未設定分") + " " + unpricedPct,
@@ -1599,7 +1596,7 @@
               : tr("sessions —", "セッション未観測")), "usage-provider-meta"));
             const measures = el("div", undefined, "usage-provider-measures");
             measures.append(compactValue(info.workTokens), el("small", providerCostText(info)));
-            row.append(identity, measures);
+            row.append(identity, measures, providerShareBar(provider, info.workTokens, t3.workTokens));
             provGrid.append(row);
           });
         if (provGrid.children.length) box.append(provGrid);
@@ -1667,6 +1664,7 @@
         el("strong", t3.observedDays ? core.compactNumber(total, document.documentElement.lang) : tokenUnavailable(), "flow-overview-value"),
         el("small", tokenUnits(), "usage-value-unit")
       );
+      if (!compact) headline.append(el("small", tr("Organization total", "組織全体"), "usage-scope-label"));
       box.append(headline);
       const bars = el("div", undefined, "token-daily-bars");
       const max = Math.max(1, ...t3.daily.map(d => d.work_tokens || 0));
@@ -1726,7 +1724,7 @@
           : tr("sessions —", "セッション未観測")), "usage-provider-meta"));
         const measures = el("div", undefined, "usage-provider-measures");
         measures.append(compactValue(info.workTokens), el("small", providerCostText(info)));
-        row.append(identity, measures); providers.append(row);
+        row.append(identity, measures, providerShareBar(provider, info.workTokens, total)); providers.append(row);
       });
       if (providers.children.length) {
         box.append(providers);
@@ -1734,6 +1732,7 @@
     } else {
       box.append(el("strong", tr("T3 token data unavailable", "T3トークンデータ未取得"), "flow-overview-value"));
     }
+    placeControls();
     return box;
   }
   let workKind = "all", workDifficulty = "all";
@@ -1813,18 +1812,9 @@
       const root=el("section",undefined,"flow-details-view"); root.append(el("h1",tr("Assignment detail", "割り付け詳細")),tokenDetail(data,params.get("token_issue"))); return root;
     }
     const root=el("section",undefined,"flow-details-view work-outcomes-page");
-    root.append(detail(null,{},tr("← Dashboard","← ダッシュボード")));
-    const header=el("header",undefined,"work-page-header");
-    if (document.querySelector('meta[name="flow-preview"]')) header.append(el("small",tr("PR preview","PRプレビュー"),"usage-estimate-badge"));
-    header.append(el("div",tr("DEVELOPMENT / WORK & RESOURCES","DEVELOPMENT / 成果と負担"),"work-eyebrow"),el("h1",tr("Development outcomes and usage","開発成果と使用量")));
-    const controls=el("div",undefined,"work-global-controls");
-    controls.append(el("span", "alopex-db/alopex", "work-scope"));
-    const periods=el("div",undefined,"flow-live-period-switch"); periods.setAttribute("aria-label",tr("Page period","ページ全体の期間"));
-    [1,7,30,90].forEach(days=>{const b=button(usagePeriodLabel(days),()=>{
-      usageDays=days; tokenDisplayDays=days; const url=new URL(location.href); url.searchParams.set("days",days); history.replaceState(null,"",url); queueRender(true);
-    }); b.setAttribute("aria-pressed",String(days===usageDays)); periods.append(b);});
-    controls.append(periods); header.append(controls);
-    root.append(header);
+    // Dedicated dashboard screen: no back link, eyebrow or page header above the current value.
+    // The title stays in the document outline for assistive technology only.
+    root.append(el("h1",tr("Development outcomes and usage","開発成果と使用量"),"flow-visually-hidden"));
     const summary=el("section",undefined,"work-outcome-summary"); summary.append(el("h2",tr("Outcomes in recorded work","記録された仕事の成果")));
     const tiles=el("div",undefined,"work-summary-grid");
     const rejected=scope.rejected;
@@ -1859,11 +1849,8 @@
     });table.append(tbody); tableArea.append(table);
     if(!rows.length) tableArea.append(el("p",tr("No work evidence in this selection.","選択した範囲に作業記録はありません。"),"work-empty"));
     tableArea.append(el("p",tr("One row per attempt. — = not measured. Details contain exact values, units and evidence. Elapsed time is not active execution time.","1行は1試行。— は未計測。詳細で正確な値・単位・根拠を確認できます。経過時間は実稼働時間とは異なります。"),"work-scope-note"));root.append(tableArea);
-    const usageArea=el("section",undefined,"work-resource-section"); usageArea.append(el("h2",tr("Usage","使用量")),el("small",usageTab === "cost"
-      ? tr("Local T3 estimate","ローカルT3推定")
-      : usageTab === "limits" ? tr("Current limits","現在の利用枠")
-      : tr("Organization total","組織全体"),"usage-scope-label"));
-    usageArea.append(tokenUsageSummary(data,false,true));
+    const usageArea=el("section",undefined,"work-resource-section");
+    usageArea.append(tokenUsageSummary(data,false,false));
     const exactUsage=el("details",undefined,"work-usage-exact"); exactUsage.dataset.liveKey="work-usage-exact";
     exactUsage.append(el("summary",tr("Exact usage and daily values","使用量の正確な値・日別の詳細")));
     const tokenDays=core.usageCalendarDays(data?.daily,usageDays), costs=core.t3CostSummary(activeT3Usage(data),usageDays);
@@ -2406,7 +2393,7 @@
   }
   function workQueue() {
     const sec = section("next-release-work", tr("Review queue and release gates", "レビュー待ちと公開条件"));
-    sec.append(reviewToolbar(tr("Review queue", "レビュー待ち・操作"), ["prs", "issues"]));
+    sec.append(reviewToolbar(tr("Review queue", "レビュー待ち・操作")));
     const prs = Object.values(context.prs).filter(p => p.state === "open");
     sec.append(reviewMetric(tr("Open PRs", "未完了 PR 合計"), prs.length, null, null, tr("PRs", "件")));
     const states = { requested_first: tr("First review", "初回依頼"), requested_again: tr("Re-review", "再依頼"),
@@ -2458,7 +2445,7 @@
   }
   function ciFailures(today) {
     const sec = section("recent-ci-failures", tr("CI failure breakdown", "CI 失敗率の内訳"));
-    sec.append(reviewToolbar(tr("CI failures · fixed weekly comparison", "CI 失敗・固定週比較"), ["runs"]));
+    sec.append(reviewToolbar(tr("CI failures · fixed weekly comparison", "CI 失敗・固定週比較")));
     const weeks = [-14, -7].map(offset => core.failureBreakdown(context, core.day(today, offset), core.day(today, offset + 6)));
     const [prior, current] = weeks;
     const named = key => !["unidentified", "legacyGroup", "missingName", "unmappedJob", "Other"].includes(key);
@@ -2577,7 +2564,7 @@
   }
   function quality(today) {
     const sec = section("ci-quality", tr("CI verification and resources", "CI 検証と資源"));
-    sec.append(reviewToolbar(tr("CI verification", "CI 検証・操作"), ["runs", "local"]));
+    sec.append(reviewToolbar(tr("CI verification", "CI 検証・操作")));
     const target = core.ciTarget(context.runs, core.day(today, -1), !context.sourceFailed.runs && context.complete.runs &&
       !!context.through.runs && dateLabel(context.through.runs) >= today);
     const card = el("article", undefined, "flow-live-mini");
@@ -2981,7 +2968,7 @@
   }
   function routingPanel(today) {
     const sec = section("routing-impact", tr("Process-only main pushes", "工程の main 更新"));
-    sec.append(reviewToolbar(tr("Main updates", "main 更新・操作"), ["routing"]));
+    sec.append(reviewToolbar(tr("Main updates", "main 更新・操作")));
     sec.classList.add("flow-live-routing");
     const data = streams.routing?.data;
     if (!data?.runs || !data.through) return sec;
@@ -2997,7 +2984,7 @@
   }
   function additional(today) {
     const sec = section("measurement-context", tr("Measurement context", "計測の内訳"));
-    sec.append(reviewToolbar(tr("Measurement context", "計測の内訳・操作"), ["lifecycle", "dependencies", "local"]));
+    sec.append(reviewToolbar(tr("Measurement context", "計測の内訳・操作")));
     const lifecycle = streams.lifecycle?.data?.prs || {};
     const stageRows = [];
     Object.values(context.prs).filter(p => p.merged && dateLabel(p.merged) < today && dateLabel(p.merged) >= core.day(today, -30)).forEach(p => {
@@ -3163,10 +3150,6 @@
     const selectors = ["#process-outcomes", "#cohort-comparison", "#next-release-work",
       "#recent-ci-failures", "#routing-impact", "#ci-quality", "#measurement-context",
       ".token-area-summary", ".token-page .token-step", ".token-page .token-details-area"];
-    const formatStamp = value => {
-      const date = new Date(value);
-      return value && Number.isFinite(date.getTime()) ? date.toISOString().slice(0, 16).replace("T", " ") + " UTC" : null;
-    };
     root.querySelectorAll(selectors.join(",")).forEach(area => {
       if (area.classList.contains("flow-dashboard-area")) return;
       area.classList.add("flow-dashboard-area");
@@ -3179,25 +3162,8 @@
       const header = el("header", undefined, "flow-area-header");
       heading.before(header);
       header.append(heading);
-      const tokenArea = !!area.closest(".token-page");
-      if (tokenArea) {
-        area.querySelectorAll(".token-freshness").forEach(n => {
-          n.textContent = n.textContent.replace(/\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?Z/g, v => formatStamp(v) || v);
-        });
-      }
-      let stamps = [...area.querySelectorAll(".flow-source-freshness")];
-      if (!stamps.length && tokenArea) {
-        const stamp = formatStamp(streams.tokens?.last_complete_success_at || streams.tokens?.last_success_at);
-        const fallback = el("small", stamp ? streamFreshnessNames.tokens() + " " + stamp :
-          tr("No successful token snapshot", "成功したトークン取得なし"), "flow-source-freshness");
-        stamps = [fallback];
-      }
-      stamps.forEach(node => {
-        node.textContent = node.textContent.replace(/\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?Z/g, v => formatStamp(v) || v);
-        node.classList.add("flow-area-freshness");
-        header.append(node);
-      });
-      if (stamps.length) area.querySelectorAll(".token-generated").forEach(n => n.remove());
+      // Acquisition times are not repeated in each area header; see the single data-sources link.
+      area.querySelectorAll(".flow-source-freshness, .token-generated").forEach(n => n.remove());
       area.querySelectorAll(".flow-toolbar-title, .flow-review-toolbar > strong").forEach(n => n.remove());
       area.querySelectorAll("article.flow-live-mini").forEach(card => {
         if (card.querySelector("h3") && !/前期間|前比|判定保留|Previous period|judgment pending|Improved|Worsened/i.test(card.innerText)) {
