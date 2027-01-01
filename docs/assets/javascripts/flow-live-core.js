@@ -917,9 +917,7 @@
   // Models without known unit rates are excluded from USD totals and reported as unpricedRatio.
   function t3CostSummary(snapshot, days, now = Date.now()) {
     if (!snapshot || snapshot.schema !== "flow-t3-usage-v1" || !Array.isArray(snapshot.daily)) return null;
-    const anchorMs = Number.isFinite(Date.parse(snapshot.source_updated_at))
-      ? Math.max(now, Date.parse(snapshot.source_updated_at)) : now;
-    const range = usageCalendarRange(days, anchorMs);
+    const range = usageCalendarRange(days, now);
     if (!range) return null;
     const rows = snapshot.daily.filter(row => {
       const at = Date.parse(row?.date + "T00:00:00Z");
@@ -986,13 +984,13 @@
   // Explicit attempt measurements take precedence. A commit total cannot be
   // assigned to multiple attempts without an attempt-level allocation.
   function workAttemptUsage(records, commits) {
-    const links = workTokenLinks(records, commits).linked;
+    const {linked: links, conflicted} = workTokenLinks(records, commits);
     return records.map(record => {
       if (valid(record.tokens)) return { record, tokens: record.tokens, source: "attempt" };
       const attempts = records.filter(r => r.work_id === record.work_id);
-      const matches = links.filter(l => l.work_id === record.work_id);
-      if (attempts.length === 1 && matches.length === 1)
-        return { record, tokens: matches[0].work, source: "commit" };
+      const matches = links.filter(l => l.record === record);
+      if (attempts.length === 1 && matches.length && !conflicted.includes(record))
+        return { record, tokens: matches.reduce((sum, m) => sum + m.work, 0), source: "commit" };
       return { record, tokens: null, source: "missing" };
     });
   }
@@ -1004,16 +1002,61 @@
     return Number.isInteger(commit.pr) && record.pr === commit.pr;
   }
   function workTokenLinks(records, commits) {
-    const linked = [], unmatched = [];
+    const linked = [], unmatched = [], conflicted = [];
+    const repository = value => value === "alopex" || !value ? "alopex-db/alopex" : value;
+    const seen = new Map();
     for (const commit of commits || []) {
-      if ((commit.repo && commit.repo !== "alopex") || commit.tier !== "confirmed" || !valid(commit.work)) {
+      if (commit.tier !== "confirmed" || !valid(commit.work) || !commit.sha) {
         unmatched.push("repository_or_tier"); continue;
       }
-      const candidates = records.filter(r => workRecordMatchesCommit(r, commit));
+      const identity = repository(commit.repo) + ":" + commit.sha;
+      const previous = seen.get(identity);
+      if (previous) {
+        if (previous.work !== commit.work || previous.pr !== commit.pr) {
+          records.filter(r => repository(r.repository) === repository(commit.repo) &&
+            (workRecordMatchesCommit(r, previous) || workRecordMatchesCommit(r, commit)))
+            .forEach(r => { if (!conflicted.includes(r)) conflicted.push(r); });
+          const index = linked.findIndex(l => l.identity === identity);
+          if (index >= 0) linked.splice(index, 1);
+          unmatched.push("conflicting_observation");
+        }
+        continue;
+      }
+      seen.set(identity, { ...commit });
+      const candidates = records.filter(r => repository(r.repository) === repository(commit.repo) && workRecordMatchesCommit(r, commit));
       if (candidates.length !== 1) { unmatched.push(candidates.length ? "ambiguous" : "no_work_record"); continue; }
-      linked.push({ work_id: candidates[0].work_id, sha: commit.sha, work: commit.work });
+      linked.push({ work_id: candidates[0].work_id, record: candidates[0], identity, sha: commit.sha, work: commit.work });
     }
-    return { linked, unmatched };
+    return { linked, unmatched, conflicted };
   }
-  return { usageCalendarRange, usageCalendarDays, t3CostSummary, usageComposition, workTokenLinks, workAttemptUsage, stratified, issueComparison, issueRange, issueValueScale, issueTimeScale, issueFlags, issueSeries, restoreEvidence, finalFailureBucket, failureBreakdown, definitions, filename, legacyEnvelope, routingDays, versionReason, outcomeCounts, artifactBytes, failureGroups, routeCategory, day, valid, median, p90, envelope, tokenData, tokenChart, tokenEvidence, tokenOutputDays, tokenOutputEvidence, tokenInterventionComparison, tokenWindowPace, tokenAssignedWork, tokenRepository, tokenIssueRows, tokenCommits, join, windowValue, series, mergeObservation, mergeReduction, ciTarget, effortMix, interventionGroups };
+  // Presentation precision never changes the underlying observation.
+  function compactNumber(value, locale = "en", unit = "") {
+    if (!valid(value)) return "—";
+    if (value > 0 && value < .01) return "<0.01" + (unit ? " " + unit : "");
+    const options = value >= 1000 ? { notation: "compact", maximumSignificantDigits: 3 }
+      : { maximumFractionDigits: value < 1 ? 2 : 1 };
+    const text = new Intl.NumberFormat("en-US", options).format(value);
+    return text + (unit ? " " + unit : "");
+  }
+  function workPeriod(evidence, days, now = Date.now()) {
+    const range = usageCalendarRange(days, now);
+    const inRange = value => {
+      const at = Date.parse(value);
+      return range && Number.isFinite(at) && at >= range.firstMs && at < range.todayMs + 86400000;
+    };
+    const records = (evidence?.records || []).filter(r => inRange(evidence?.history?.[String(r.pr)]?.created_at || r.started_at));
+    const history = Object.values(evidence?.history || {}).filter(r => inRange(r.created_at));
+    const latest = new Map();
+    for (const record of records) {
+      const key = [record.repository || "alopex-db/alopex", record.work_id].join("|");
+      const previous = latest.get(key);
+      if (!previous || Date.parse(record.started_at) > Date.parse(previous.started_at)) latest.set(key, record);
+    }
+    const outcomes = [...latest.values()];
+    return { range, records, observed: history.length, recorded: new Set(records.map(r => r.pr)).size,
+      accepted: outcomes.filter(r => r.acceptance_result === "accepted").length,
+      pending: outcomes.filter(r => r.acceptance_result === "pending").length,
+      rejected: outcomes.filter(r => r.acceptance_result === "rejected").length };
+  }
+  return { compactNumber, workPeriod, usageCalendarRange, usageCalendarDays, t3CostSummary, usageComposition, workTokenLinks, workAttemptUsage, stratified, issueComparison, issueRange, issueValueScale, issueTimeScale, issueFlags, issueSeries, restoreEvidence, finalFailureBucket, failureBreakdown, definitions, filename, legacyEnvelope, routingDays, versionReason, outcomeCounts, artifactBytes, failureGroups, routeCategory, day, valid, median, p90, envelope, tokenData, tokenChart, tokenEvidence, tokenOutputDays, tokenOutputEvidence, tokenInterventionComparison, tokenWindowPace, tokenAssignedWork, tokenRepository, tokenIssueRows, tokenCommits, join, windowValue, series, mergeObservation, mergeReduction, ciTarget, effortMix, interventionGroups };
 });

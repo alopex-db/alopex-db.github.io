@@ -1,0 +1,25 @@
+{
+  "work_id": "flow-outcomes-compact-20270101",
+  "attempt_id": "site-1",
+  "agent_id": "codex-site-outcomes",
+  "repository": "alopex-db/alopex-db.github.io",
+  "kind": "implementation",
+  "difficulty": "high",
+  "risk": "medium",
+  "started_at": "2027-01-01T05:59:26Z",
+  "ended_at": "2027-01-01T06:22:39Z",
+  "elapsed_seconds": 1393,
+  "tokens": null,
+  "cost": null,
+  "interventions": [
+    {"kind": "correction", "weight": "minor"},
+    {"kind": "correction", "weight": "minor"}
+  ],
+  "acceptance_conditions": [
+    "Keep usage at the top; show work outcomes and burden below, with collection details secondary",
+    "Use standard K/M/B numbers and accessible exact details, one UTC calendar and explicit attribution",
+    "Preserve valid observations on failed imports; reject duplicate, ambiguous or conflicting measurements",
+    "Verify responsive preview and latest PR CI without merging or changing the protected checkout"
+  ],
+  "acceptance_result": "pending"
+}

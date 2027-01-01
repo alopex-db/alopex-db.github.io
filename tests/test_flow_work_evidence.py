@@ -26,3 +26,16 @@ class WorkEvidenceTest(unittest.TestCase):
         self.assertEqual(out["cost_basis"], "api_estimate")
         self.assertAlmostEqual(out["unpriced_ratio"], 0.12)
         self.assertEqual(out["commit_shas"], ["abcdef1234567"])
+
+    def test_preserves_explicit_repository_and_usage_source_without_private_binding(self):
+        row = dict(work_id="w", attempt_id="a", agent_id="agent", kind="fix",
+                   difficulty="medium", risk="low", started_at="2026-12-22T00:00:00Z",
+                   acceptance_conditions=["test"], acceptance_result="pending",
+                   repository="alopex-db/alopex", usage_source="t3_session", session_id="private")
+        out = validate_work_record(row)
+        self.assertEqual(out["repository"], "alopex-db/alopex")
+        self.assertEqual(out["usage_source"], "t3_session")
+        self.assertNotIn("session_id", out)
+        for field, invalid in (("repository", "../../private"), ("usage_source", "provider_guess")):
+            with self.assertRaises(ValueError):
+                validate_work_record({**row, field: invalid})

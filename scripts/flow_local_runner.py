@@ -19,10 +19,12 @@ import tempfile
 
 try:
     from . import flow_live_collect as collect, flow_live_plan as plan, flow_stream_contracts as contracts
+    from .flow_usage_enrichment import refresh_local_data
 except ImportError:
     import flow_live_collect as collect
     import flow_live_plan as plan
     import flow_stream_contracts as contracts
+    from flow_usage_enrichment import refresh_local_data
 
 SITE = "alopex-db/alopex-db.github.io"
 BRANCH = "development-flow-data"
@@ -214,7 +216,8 @@ def lock_file(handle):
         fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
 
 
-def run(client, directory, streams, publish=False, force=False, clock=lambda: datetime.now(timezone.utc)):
+def run(client, directory, streams, publish=False, force=False, clock=lambda: datetime.now(timezone.utc),
+        t3_userdata_dir=None, work_usage=None):
     directory = Path(directory)
     directory.mkdir(mode=0o700, parents=True, exist_ok=True)
     fd = os.open(directory / "runner.lock", os.O_CREAT | os.O_RDWR, 0o600)
@@ -240,6 +243,9 @@ def run(client, directory, streams, publish=False, force=False, clock=lambda: da
                     _, envelope = client.document("prs")
                     prs = envelope.get("data") or {}
                 doc = collect.update(stream, previous, client, now, client.download_artifact, ci, prs)
+                if stream == "local" and doc["status"] != "error":
+                    doc["data"] = refresh_local_data(doc.get("data") or {}, previous.get("data") or {}, now,
+                                                     t3_userdata_dir, work_usage)
                 doc["collector"] = "local"
                 status = doc["status"]
                 if publish:
@@ -249,6 +255,8 @@ def run(client, directory, streams, publish=False, force=False, clock=lambda: da
                 else:
                     outcome = "dry-run"
                 results[stream] = {"status": status, "outcome": outcome}
+                if stream == "local":
+                    results[stream]["usage_ingestion"] = doc.get("data", {}).get("usage_ingestion", {})
                 success &= status != "error"
             except (ApiError, OSError, ValueError, KeyError, TypeError):
                 results[stream] = {"status": "error", "outcome": "retained"}
@@ -300,6 +308,10 @@ def main():
     parser.add_argument("--publish", action="store_true")
     parser.add_argument("--force", action="store_true")
     parser.add_argument("--check-auth", action="store_true")
+    parser.add_argument("--t3-userdata-dir", type=Path,
+                        help="T3 userdata directory; otherwise discover the existing local cache")
+    parser.add_argument("--work-usage", type=Path,
+                        help="Explicit flow-work-usage-v1 export; no provider-based assignment")
     args = parser.parse_args()
     client = Gh(args.gh, args.gh_cwd)
     if args.check_auth:
@@ -314,7 +326,8 @@ def main():
             if blocked:
                 print(json.dumps(blocked, sort_keys=True))
                 return 1
-        results, ok = run(client, args.state_dir, streams, args.publish, args.force)
+        results, ok = run(client, args.state_dir, streams, args.publish, args.force,
+                          t3_userdata_dir=args.t3_userdata_dir, work_usage=args.work_usage)
     except (OSError, ValueError):
         print('{"runner":"state-error"}')
         return 1

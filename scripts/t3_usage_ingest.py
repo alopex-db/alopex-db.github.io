@@ -16,6 +16,7 @@ import math
 import os
 from pathlib import Path
 import re
+import tempfile
 
 
 CACHE_PATTERN = re.compile(r"^usage-scan-cache-v(\d+)\.json$")
@@ -122,6 +123,7 @@ def _parse_iso_ms(value: str | None) -> int | None:
 def _scan_codex_jsonl_tail(file_path: Path, after_ts_ms: int, seen_keys: set[str]) -> list[dict]:
     turns: list[dict] = []
     current_model: str | None = None
+    cumulative_seen: set[str] = set()
     try:
         with file_path.open(encoding="utf-8", errors="replace") as handle:
             for line in handle:
@@ -137,9 +139,19 @@ def _scan_codex_jsonl_tail(file_path: Path, after_ts_ms: int, seen_keys: set[str
                     current_model = payload["model"]
                 elif kind == "event_msg" and payload.get("type") == "token_count":
                     ts_ms = _parse_iso_ms(obj.get("timestamp"))
-                    if ts_ms is None or ts_ms <= after_ts_ms:
+                    if ts_ms is None:
                         continue
                     info = payload.get("info") or {}
+                    cumulative = info.get("total_token_usage")
+                    if isinstance(cumulative, dict):
+                        counter = json.dumps(cumulative, sort_keys=True)
+                        if counter in cumulative_seen:
+                            continue
+                        cumulative_seen.add(counter)
+                    # Observe counters before the watermark too: a later repeated
+                    # event must not duplicate a turn already present in the cache.
+                    if ts_ms <= after_ts_ms:
+                        continue
                     last = info.get("last_token_usage")
                     if not isinstance(last, dict):
                         continue
@@ -196,7 +208,8 @@ def collect_turns(userdata_dir: Path, include_live_logs: bool = True) -> list[di
             cr = max(0, int(rec[4] or 0))
             cw = max(0, int(rec[5] or 0))
             out = max(0, int(rec[6] or 0))
-            dedup = str(rec[8]) if len(rec) > 8 and rec[8] else f"{provider}:{ts_int}:{inp}:{cr}:{out}"
+            # Equal usage at the same time in different sessions is not a duplicate.
+            dedup = f"{provider}:{rec[8]}" if len(rec) > 8 and rec[8] else f"{provider}:{fpath}:{ts_int}:{inp}:{cr}:{cw}:{out}"
             if dedup in seen_keys:
                 continue
             seen_keys.add(dedup)
@@ -287,11 +300,15 @@ def build_public_snapshot(
         m_entry["turns"] += 1
 
         rate = lookup_rate(rates, model)
+        # A missing cache price is unknown, not the regular input price.
+        if rate and ((cr and not _valid_rate(rate.get("cache_read_input_token_cost"))) or
+                     (cw and not _valid_rate(rate.get("cache_creation_input_token_cost")))):
+            rate = None
         if rate is not None:
             in_r = float(rate["input_cost_per_token"])
             out_r = float(rate["output_cost_per_token"])
-            cr_r = float(rate["cache_read_input_token_cost"]) if _valid_rate(rate.get("cache_read_input_token_cost")) else in_r
-            cw_r = float(rate["cache_creation_input_token_cost"]) if _valid_rate(rate.get("cache_creation_input_token_cost")) else in_r
+            cr_r = float(rate.get("cache_read_input_token_cost") or 0)
+            cw_r = float(rate.get("cache_creation_input_token_cost") or 0)
             in_usd = inp * in_r
             out_usd = out * out_r
             cr_usd = cr * cr_r
@@ -370,6 +387,7 @@ def build_public_snapshot(
     return {
         "schema": "flow-t3-usage-v1",
         "source": "t3_userdata_cache",
+        "scope": "local_t3_all_sessions",
         "cost_basis": "api_estimate",
         "currency": "USD",
         "source_updated_at": source_updated_at,
@@ -380,6 +398,40 @@ def build_public_snapshot(
     }
 
 
+def refresh_snapshot(output: Path, userdata_dir: Path, *, now=None, **options) -> dict:
+    """Atomically publish a valid observation; a failed/empty scan leaves old bytes.
+
+    ingested_at is the refresh time; source_updated_at remains the last observed
+    usage event and must never advance simply because a timer ran.
+    """
+    snapshot = build_public_snapshot(userdata_dir, **options)
+    if not snapshot.get("daily") or not snapshot.get("source_updated_at"):
+        raise ValueError("No usage observations; previous snapshot retained")
+    previous = None
+    if output.exists():
+        previous = json.loads(output.read_text(encoding="utf-8"))
+        if (previous.get("schema") == "flow-t3-usage-v1" and
+                (previous.get("source_updated_at") or "") > snapshot["source_updated_at"]):
+            raise ValueError("Older usage observations; previous snapshot retained")
+    snapshot["ingested_at"] = (now or datetime.now(timezone.utc)).astimezone(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z")
+    # Repeating an identical collection does not fabricate a new source version.
+    if previous and {k: v for k, v in previous.items() if k != "ingested_at"} == {k: v for k, v in snapshot.items() if k != "ingested_at"}:
+        return previous
+    output.parent.mkdir(parents=True, exist_ok=True)
+    fd, temporary = tempfile.mkstemp(prefix=".t3-usage-", dir=output.parent)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            json.dump(snapshot, handle, indent=2, ensure_ascii=False, allow_nan=False)
+            handle.write("\n")
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(temporary, output)
+    finally:
+        if os.path.exists(temporary):
+            os.unlink(temporary)
+    return snapshot
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Export sanitized public API-estimate usage snapshot from T3 userdata.")
     parser.add_argument("--t3-userdata-dir", type=Path, default=None)
@@ -388,14 +440,15 @@ def main() -> int:
     parser.add_argument("--no-live-logs", action="store_true")
     parser.add_argument("--max-days", type=int, default=92)
     args = parser.parse_args()
-    snapshot = build_public_snapshot(
+    snapshot = refresh_snapshot(
+        args.output,
         userdata_dir=locate_t3_userdata(args.t3_userdata_dir),
         custom_rates_path=args.custom_rates,
         include_live_logs=not args.no_live_logs,
         max_days=args.max_days,
     )
-    args.output.parent.mkdir(parents=True, exist_ok=True)
-    args.output.write_text(json.dumps(snapshot, indent=2, ensure_ascii=False, allow_nan=False) + "\n", encoding="utf-8")
+    print(json.dumps({"status": "ok", "source_updated_at": snapshot["source_updated_at"],
+                      "days": len(snapshot["daily"])}))
     return 0
 
 

@@ -166,6 +166,23 @@ class LocalRunnerTests(unittest.TestCase):
             self.assertFalse((Path(directory) / "state.json").exists())
             client.publish.assert_not_called()
 
+    def test_local_runner_refreshes_usage_before_publication(self):
+        client = Mock()
+        old = envelope("local")
+        client.document.return_value = ("a" * 40, old)
+        client.publish.return_value = "published"
+        enriched = {"work_evidence": {"records": []}, "cost_estimate": {"schema": "flow-t3-usage-v1"},
+                    "usage_ingestion": {"cost": {"status": "ok"}}}
+        with tempfile.TemporaryDirectory() as directory, \
+                patch.object(local.collect, "update", return_value=envelope("local")), \
+                patch.object(local, "refresh_local_data", return_value=enriched) as enrich:
+            result, ok = local.run(client, directory, ("local",), publish=True, clock=lambda: NOW,
+                                   t3_userdata_dir=Path("configured"), work_usage=Path("public-usage.json"))
+        self.assertTrue(ok)
+        self.assertEqual(client.publish.call_args.args[1]["data"], enriched)
+        self.assertEqual(enrich.call_args.args[-2:], (Path("configured"), Path("public-usage.json")))
+        self.assertEqual(result["local"]["usage_ingestion"]["cost"]["status"], "ok")
+
 
 if __name__ == "__main__":
     unittest.main()
