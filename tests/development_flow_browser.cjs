@@ -98,9 +98,9 @@ async function verify(browser, origin, viewport) {
         limit_events: [{ kind: "window_change", observed_at: day(-3) + "T13:00:00Z", before: { duration_mins: 300 },
           after: { duration_mins: 240 }, cause: "private-thread" }] },
       { provider: "Gemini", limit_windows: [
-        { kind: "five_hour", unit: "percent", used: 0, limit: 100, observed_at: hour(0), resets_at: hour(5) },
+        { kind: "five_hour", unit: "percent", used: 0, limit: 100, shared: false, observed_at: hour(0), resets_at: hour(5) },
         { kind: "five_hour", unit: "percent", used: 0, limit: 100, shared: true, observed_at: hour(0), resets_at: hour(5) },
-        { kind: "weekly", unit: "percent", used: 100, limit: 100, observed_at: hour(0), resets_at: hour(100) },
+        { kind: "weekly", unit: "percent", used: 100, limit: 100, shared: false, observed_at: hour(0), resets_at: hour(100) },
         { kind: "weekly", unit: "percent", used: 0, limit: 100, shared: true, observed_at: hour(0), resets_at: hour(100) }
       ] },
       { provider: "Grok", work: 0,
