@@ -1476,6 +1476,31 @@
       minimumFractionDigits: 2, maximumFractionDigits: 2
     }).format(amount);
   }
+  // Keep only usable windows, folding exact duplicates so one observation is never drawn twice.
+  function limitCardWindows(windows) {
+    const seen = new Set();
+    return windows.filter(w => {
+      if (!core.valid(w.used) || !core.valid(w.limit) || !w.limit) return false;
+      const key = JSON.stringify([w.kind, w.unit, w.id, w.shared, w.used, w.limit, w.resetsAt, w.startedAt]);
+      return seen.has(key) ? false : (seen.add(key), true);
+    });
+  }
+  // Name the scope (individual / shared) the source reports, and flag same-name cards the source cannot tell apart.
+  function limitScopeLabel(w, windows) {
+    const same = windows.filter(other => other.kind === w.kind);
+    const mixed = same.some(other => other.shared === true) && same.some(other => other.shared === false);
+    const label = w.shared === true ? tr("Shared", "共有") :
+      w.shared === false && mixed ? tr("Individual", "個別") : null;
+    const twins = same.filter(other => other.shared === w.shared).length;
+    const note = twins > 1
+      ? tr("Same-name window; the source reports nothing that tells them apart.", "同名の枠。元データに区別できる情報がありません。") : null;
+    return { label, note };
+  }
+  // A provider whose turns all lack a rate has no cost; say so instead of a bare dash or $0.
+  function providerCostText(info) {
+    if (info.pricedTurns > 0) return core.compactNumber(info.usd, document.documentElement.lang, "USD");
+    return info.unpricedTurns > 0 ? tr("Rate not set", "単価未設定") : "—";
+  }
   function tokenUsageSummary(data, compact = false, sharedPeriod = false) {
     const box = el("section", undefined, "token-usage-summary" + (compact ? " usage-compact" : ""));
     const t3Source = activeT3Usage(data);
@@ -1573,8 +1598,7 @@
               ? new Intl.NumberFormat(document.documentElement.lang).format(sessions) + tr(" sessions", " セッション")
               : tr("sessions —", "セッション未観測")), "usage-provider-meta"));
             const measures = el("div", undefined, "usage-provider-measures");
-            measures.append(compactValue(info.workTokens), el("small",
-              info.pricedTurns > 0 ? core.compactNumber(info.usd, document.documentElement.lang, "USD") : "—"));
+            measures.append(compactValue(info.workTokens), el("small", providerCostText(info)));
             row.append(identity, measures);
             provGrid.append(row);
           });
@@ -1587,14 +1611,16 @@
     } else if (usageTab === "limits") {
       const limits = el("div", undefined, "usage-limit-grid");
       Object.entries(data?.providers ?? {}).forEach(([provider, info]) => {
-        (info.windows ?? []).forEach(w => {
-          if (!core.valid(w.used) || !core.valid(w.limit) || !w.limit) return;
+        const windows = limitCardWindows(info.windows ?? []);
+        windows.forEach(w => {
+          const scope = limitScopeLabel(w, windows);
           const card = el("div", undefined, "usage-limit-card");
           const remaining = Math.max(0, 100 * (1 - w.used / w.limit));
           const bar = el("progress"); bar.max = w.limit; bar.value = Math.max(0, w.limit - w.used);
           bar.setAttribute("aria-label", tr("Remaining capacity at observation", "観測時の残り枠"));
           const title = el("span", undefined, "usage-limit-name");
           title.append(providerLabel(provider), " · ", tokenWindowKinds[w.kind]?.() ?? tr("Unknown window", "枠不明"));
+          if (scope.label) title.append(" · ", scope.label);
           const value = el("strong", undefined, "usage-limit-value");
           value.append(el("span", new Intl.NumberFormat(document.documentElement.lang, { maximumFractionDigits: 1 }).format(remaining) + "%"),
             el("small", tr("remaining", "残り")));
@@ -1604,14 +1630,22 @@
           const reset = Number.isFinite(until) && until > 0
             ? tr("Reset in ", "リセットまで ") + Math.ceil(until / 3600000) + tr(" h", "時間")
             : w.resetsAt ? tr("Resets now", "まもなくリセット") : tr("Reset unavailable", "リセット未取得");
-          const status = pace.expired ? ["×", tr("Expired", "期限切れ"), "expired"] :
-            pace.projectedAtReset === null ? ["?", tr("Unknown", "判定なし"), "unknown"] :
-              pace.projectedAtReset > w.limit ? ["↑", tr("Ahead", "超過"), "ahead"] :
-                pace.projectedAtReset < w.limit ? ["✓", tr("On pace", "順調"), "under"] : ["＝", tr("At limit", "上限通り"), "on"];
+          const status = pace.expired ? ["×", tr("Expired", "期限切れ"), "expired",
+            tr("The reset time has passed; this observation is no longer current.", "リセット時刻を過ぎており、この観測は現在の値ではありません。")] :
+            pace.reached ? ["!", tr("Limit reached", "上限到達"), "ahead",
+              tr("Usage had already reached the limit at the last observation.", "直近の観測で使用量が上限に達していました。")] :
+              pace.projectedAtReset === null ? ["?", tr("Unknown", "判定なし"), "unknown",
+                tr("Not enough pace or reset data to project.", "ペースまたはリセット時刻の観測が足りず、見込みを出せません。")] :
+                pace.projectedAtReset > w.limit ? ["↑", tr("Projected over limit", "上限超え見込み"), "ahead",
+                  tr("At the observed pace, usage is projected to pass the limit before reset.", "観測したペースのままだと、リセット前に上限を超える見込みです。")] :
+                  pace.projectedAtReset < w.limit ? ["✓", tr("On pace", "順調"), "under",
+                    tr("At the observed pace, usage is projected to stay within the limit.", "観測したペースのままなら、上限内に収まる見込みです。")] :
+                    ["＝", tr("At limit", "上限通り"), "on",
+                      tr("At the observed pace, usage is projected to end exactly at the limit.", "観測したペースのままだと、ちょうど上限で終わる見込みです。")];
           const readings = el("div", undefined, "usage-limit-readings");
           const state = el("span", undefined, "usage-limit-state usage-limit-state-" + status[2]);
-          state.setAttribute("aria-label", status[1]);
-          state.title = status[1];
+          state.setAttribute("aria-label", status[1] + " · " + status[3]);
+          state.title = status[3];
           state.append(el("span", status[0], "usage-limit-state-icon"), el("span", status[1], "usage-limit-state-label"));
           readings.append(el("small", reset), state);
           if (w.observedAt) {
@@ -1619,6 +1653,7 @@
             card.setAttribute("aria-label", title.textContent + " · " + status[1] + " · " + tokenTime(w.observedAt));
           }
           card.append(readings);
+          if (scope.note) card.append(el("small", scope.note, "usage-limit-scope-note"));
           limits.append(card);
         });
       });
@@ -1690,8 +1725,7 @@
           ? new Intl.NumberFormat(document.documentElement.lang).format(sessions) + tr(" sessions", " セッション")
           : tr("sessions —", "セッション未観測")), "usage-provider-meta"));
         const measures = el("div", undefined, "usage-provider-measures");
-        measures.append(compactValue(info.workTokens), el("small",
-          info.pricedTurns > 0 ? core.compactNumber(info.usd, document.documentElement.lang, "USD") : "—"));
+        measures.append(compactValue(info.workTokens), el("small", providerCostText(info)));
         row.append(identity, measures); providers.append(row);
       });
       if (providers.children.length) {

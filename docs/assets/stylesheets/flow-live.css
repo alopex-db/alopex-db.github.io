@@ -1132,6 +1132,7 @@
 .usage-limit-state { display: inline-flex; align-items: center; gap: .2rem; font-size: .65rem; font-weight: 550; }
 .usage-limit-state-icon { display: inline-grid; place-items: center; width: .9rem; height: .9rem; border: 1px solid currentColor; border-radius: 50%; font-size: .62rem; line-height: 1; }
 .usage-limit-state-label { font-size: .62rem; line-height: 1.15; }
+.usage-limit-scope-note { grid-column: 1 / -1; color: var(--flow-muted); font-size: .62rem; line-height: 1.25; }
 .usage-limit-state-ahead { color: var(--md-accent-fg-color); }
 .usage-limit-state-under, .usage-limit-state-on { color: var(--flow-series-1); }
 .usage-limit-state-unknown, .usage-limit-state-expired { color: var(--flow-muted); }

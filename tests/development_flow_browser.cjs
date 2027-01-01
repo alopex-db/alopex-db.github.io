@@ -95,6 +95,10 @@ async function verify(browser, origin, viewport) {
         sessions: { context_used: 12000, context_capacity: 32000, handovers: 2, dead: 1, name: "private-thread",
           active_24h: 0, active_7d: 4, ready: 3, stopped: 2, archived: 1, threads: 8, observed_at: hour(0) } },
       { provider: "Claude", work: 500, issues: [{ number: 43, work: 250 }], categories: [], sessions: { handovers: 0 },
+        // Two same-kind windows that differ only by scope, one of them exhausted.
+        limit_windows: [{ kind: "weekly", unit: "percent", used: 100, limit: 100, shared: false,
+          started_at: hour(-20), observed_at: hour(-1), resets_at: hour(100), observations: 3, pace_percent_per_hour: 2 },
+        { kind: "weekly", unit: "percent", used: 0, limit: 100, shared: true, observed_at: hour(-1) }],
         limit_events: [{ kind: "window_change", observed_at: day(-3) + "T13:00:00Z", before: { duration_mins: 300 },
           after: { duration_mins: 240 }, cause: "private-thread" }] },
       { provider: "Grok", work: 0,
@@ -216,6 +220,21 @@ async function verify(browser, origin, viewport) {
     await overviewUsage.locator("[aria-label='Usage period']").waitFor({ state: "detached" });
     assert.equal(await overviewUsage.locator("[aria-label='Usage period']").count(), 0,
       "limit observations have no ineffective usage-period selector");
+    await overviewUsage.locator(".usage-limit-card").first().waitFor();
+    const limitNames = await overviewUsage.locator(".usage-limit-name").allInnerTexts();
+    const claudeWeekly = limitNames.filter(name => /Claude/.test(name) && /Weekly window/.test(name));
+    assert.equal(claudeWeekly.length, 2, "same-kind windows both stay visible");
+    assert.equal(new Set(claudeWeekly).size, 2, "same-provider, same-kind cards are named apart");
+    assert.ok(claudeWeekly.some(name => /Individual/.test(name)) && claudeWeekly.some(name => /Shared/.test(name)),
+      "cards name their individual or shared scope");
+    const claudeExhausted = overviewUsage.locator(".usage-limit-card", { hasText: "Individual" })
+      .filter({ hasText: "Claude" });
+    assert.match(await claudeExhausted.locator(".usage-limit-state-label").innerText(), /Limit reached/,
+      "an exhausted window says the limit was reached");
+    assert.equal(await overviewUsage.locator(".usage-limit-state-label", { hasText: /^Ahead$/ }).count(), 0,
+      "the old unexplained Ahead label is gone");
+    for (const label of await overviewUsage.locator(".usage-limit-state").all())
+      assert.ok(((await label.getAttribute("title")) || "").length > 20, "every limit state explains its meaning");
     await overviewUsage.getByRole("button", { name: "Tokens", exact: true }).click();
     const toolbar = live.locator(".flow-overview-toolbar");
     assert.equal(await toolbar.getByText("Display period", { exact: true }).count(), 1);
