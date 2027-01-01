@@ -173,3 +173,4 @@ def refresh_local_data(data, previous, now, userdata_dir=None, usage_file=None, 
         data["work_evidence"] = work
     data["usage_ingestion"] = states or previous.get("usage_ingestion", {})
     return data
+
