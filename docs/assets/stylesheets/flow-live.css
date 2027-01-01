@@ -1102,13 +1102,17 @@
 .usage-total-card > span:first-child { color: var(--flow-muted); font-size: .68rem; }
 .md-typeset #flow-live .usage-total-card > .work-number { color: var(--flow-text); font-size: clamp(1.05rem, 1.8vw, 1.35rem); font-weight: 600; line-height: 1.15; }
 .usage-total-card > small { color: var(--flow-muted); font-size: .62rem; line-height: 1.25; }
-.token-usage-summary .usage-providers { grid-template-columns: minmax(0, 1fr); gap: .15rem; }
-.token-usage-summary .usage-providers > div {
-  display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: baseline;
-  gap: .15rem .55rem; padding-top: .2rem; font-size: .73rem; white-space: normal;
+.token-usage-summary .usage-providers > .usage-provider-row {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: .2rem .75rem;
+  padding: .3rem .15rem; border-top: 1px solid var(--flow-border); white-space: normal;
 }
-.token-usage-summary .usage-providers > div > span { text-align: right; }
-.token-usage-summary .usage-providers > div > span:last-child { grid-column: auto; text-align: right; color: var(--flow-muted); font-size: .65rem; }
+.usage-provider-identity { display: grid; gap: .08rem; min-width: 0; }
+.usage-provider-identity .provider-label { width: fit-content; font-size: .8rem; font-weight: 600; }
+.usage-provider-meta { color: var(--flow-muted); font-size: .64rem; line-height: 1.2; }
+.usage-provider-measures { display: grid; justify-items: end; gap: .05rem; text-align: right; font-variant-numeric: tabular-nums; }
+.usage-provider-measures > .work-number { font-size: .92rem; font-weight: 650; line-height: 1.1; }
+.usage-provider-measures > small { color: var(--flow-muted); font-size: .65rem; line-height: 1.2; }
+.token-usage-summary .usage-providers { grid-template-columns: minmax(0, 1fr); gap: .15rem; }
 .usage-limit-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); gap: .35rem .55rem; }
 .usage-limit-card {
   display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center;
@@ -1137,8 +1141,9 @@
 .token-usage-summary .token-daily-bars > .token-daily-bar { align-self: end; }
 @media (max-width: 500px) {
   .token-usage-summary .usage-totals { gap: .35rem; }
-  .token-usage-summary .usage-providers > div { grid-template-columns: minmax(0, 1fr) auto auto; gap: .1rem .3rem; font-size: .67rem; }
-  .token-usage-summary .usage-providers > div > span:last-child { grid-column: auto; text-align: right; font-size: .6rem; }
+  .token-usage-summary .usage-providers > .usage-provider-row { gap: .1rem .4rem; }
+  .usage-provider-meta { font-size: .63rem; }
+  .usage-provider-measures > .work-number { font-size: .84rem; }
 }
 
 /* Keep the measured value first and use the width for short, related readings. */
@@ -1181,4 +1186,5 @@
 .md-typeset #flow-live .work-page-header h1 { margin-block: .1rem .25rem; font-size: 1.12rem; }
 .work-global-controls { min-height: 0; }
 .work-scope { font-size: .68rem; }
+
 
