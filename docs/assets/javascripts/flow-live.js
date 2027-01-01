@@ -657,7 +657,7 @@
       "左右の矢印キーで日付を選択できます。"));
     const grid = el("div", undefined, "token-chart-grid");
     grid.setAttribute("aria-hidden", "true");
-    const axisNumber = new Intl.NumberFormat(document.documentElement.lang, { notation: "compact", maximumSignificantDigits: 2 });
+    const axisNumber = new Intl.NumberFormat("en-US", { notation: "compact", maximumSignificantDigits: 2 });
     for (let i = 0; i <= Math.round(ceiling / step); i++) {
       const work = i * step, tick = el("span", axisNumber.format(work));
       tick.title = tokenAmount(work) + " " + tokenUnits();
@@ -754,7 +754,7 @@
     }
 
     const { high, ticks } = core.issueValueScale(values, isRate ? 1 : null);
-    const compact = new Intl.NumberFormat(document.documentElement.lang, { notation: "compact", maximumSignificantDigits: 3 });
+    const compact = new Intl.NumberFormat("en-US", { notation: "compact", maximumSignificantDigits: 3 });
     const amount = value => value === null ? tokenUnavailable() : isRate ? fmt(value * 100, "%") : valueText(value);
     const left = 76, right = 350, bottom = 108;
     const top = markers || limitMarkers ? 36 : 12;
@@ -1666,7 +1666,7 @@
       dates.append(el("span", range?.end || days.at(-1)?.date || "—"));
       const plot = el("div", undefined, "usage-daily-plot");
       const axis = el("div", undefined, "usage-daily-axis");
-      const axisNumber = new Intl.NumberFormat(document.documentElement.lang, { notation: "compact", maximumSignificantDigits: 3 });
+      const axisNumber = new Intl.NumberFormat("en-US", { notation: "compact", maximumSignificantDigits: 3 });
       axis.append(el("span", axisNumber.format(max)), el("span", "0"));
       const chart = el("div", undefined, "usage-daily-chart");
       chart.append(bars, dates);
