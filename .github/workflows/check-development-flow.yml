@@ -18,6 +18,8 @@ on:
       - scripts/flow_work_evidence.py
       - scripts/flow_work_history.py
       - scripts/t3_usage_ingest.py
+      - scripts/flow_usage_enrichment.py
+      - tests/test_flow_usage_enrichment.py
       - docs/assets/data/t3-usage-snapshot.json
       - tests/test_t3_usage_ingest.py
       - tests/test_flow_work_evidence.py

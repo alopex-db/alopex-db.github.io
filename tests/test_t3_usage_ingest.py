@@ -3,12 +3,79 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from datetime import datetime, timezone
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
-from t3_usage_ingest import build_public_snapshot, find_usage_scan_cache
+from t3_usage_ingest import build_public_snapshot, find_usage_scan_cache, refresh_snapshot, collect_turns, _scan_codex_jsonl_tail, _parse_iso_ms
 
 
 class T3UsageIngestTests(unittest.TestCase):
+    def test_repeated_cumulative_usage_is_counted_once_across_cache_watermark(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            source = Path(tmp) / "rollout.jsonl"
+            events = [{"type": "turn_context", "payload": {"model": "model"}}]
+            for stamp in ("2027-01-01T00:00:10Z", "2027-01-01T00:00:11Z"):
+                events.append({"type": "event_msg", "timestamp": stamp, "payload": {
+                    "type": "token_count", "info": {
+                        "last_token_usage": {"input_tokens": 1000, "cached_input_tokens": 800, "output_tokens": 10},
+                        "total_token_usage": {"input_tokens": 1000, "output_tokens": 10}}}})
+            source.write_text("\n".join(json.dumps(row) for row in events), encoding="utf-8")
+            with self.subTest(scope="whole file"):
+                turns = _scan_codex_jsonl_tail(source, 0, set())
+                self.assertEqual(len(turns), 1)
+                self.assertEqual(sum(row["input"] + row["output"] for row in turns), 210)
+            with self.subTest(scope="cached first event"):
+                self.assertEqual(_scan_codex_jsonl_tail(source, _parse_iso_ms("2027-01-01T00:00:10Z"), set()), [])
+            # An equal-sized later turn is real usage when the cumulative counter advances.
+            events.append({"type": "event_msg", "timestamp": "2027-01-01T00:00:12Z", "payload": {
+                "type": "token_count", "info": {
+                    "last_token_usage": {"input_tokens": 1000, "cached_input_tokens": 800, "output_tokens": 10},
+                    "total_token_usage": {"input_tokens": 2000, "output_tokens": 20}}}})
+            source.write_text("\n".join(json.dumps(row) for row in events), encoding="utf-8")
+            with self.subTest(scope="equal usage with advanced counter"):
+                self.assertEqual(len(_scan_codex_jsonl_tail(source, 0, set())), 2)
+                self.assertEqual(len(_scan_codex_jsonl_tail(source, _parse_iso_ms("2027-01-01T00:00:10Z"), set())), 1)
+
+    def test_failed_empty_and_older_refresh_preserve_last_good_bytes(self):
+        old = {"schema": "flow-t3-usage-v1", "source_updated_at": "2026-12-31T00:00:00Z", "daily": [{"date": "2026-12-31"}]}
+        with tempfile.TemporaryDirectory() as tmp:
+            output = Path(tmp) / "snapshot.json"
+            output.write_text(json.dumps(old), encoding="utf-8")
+            before = output.read_bytes()
+            for new in ({"daily": []}, {**old, "source_updated_at": "2026-12-30T00:00:00Z"}):
+                with patch("t3_usage_ingest.build_public_snapshot", return_value=new), self.assertRaises(ValueError):
+                    refresh_snapshot(output, Path(tmp))
+                self.assertEqual(output.read_bytes(), before)
+            with patch("t3_usage_ingest.build_public_snapshot", side_effect=ValueError), self.assertRaises(ValueError):
+                refresh_snapshot(output, Path(tmp))
+            self.assertEqual(output.read_bytes(), before)
+
+    def test_refresh_is_atomic_and_idempotent(self):
+        new = {"schema": "flow-t3-usage-v1", "source_updated_at": "2026-12-31T00:00:00Z", "daily": [{"date": "2026-12-31"}]}
+        with tempfile.TemporaryDirectory() as tmp, patch("t3_usage_ingest.build_public_snapshot", side_effect=lambda *a, **k: dict(new)):
+            output = Path(tmp) / "snapshot.json"
+            first = refresh_snapshot(output, Path(tmp), now=datetime(2027, 1, 1, tzinfo=timezone.utc))
+            before = output.read_bytes()
+            second = refresh_snapshot(output, Path(tmp), now=datetime(2027, 1, 2, tzinfo=timezone.utc))
+            self.assertEqual(first, second)
+            self.assertEqual(output.read_bytes(), before)
+            self.assertEqual(list(Path(tmp).glob(".t3-usage-*")), [])
+
+    def test_missing_cache_rate_is_unpriced_and_distinct_sessions_remain_distinct(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "usage-model-rates.json").write_text(json.dumps({"document": {"model": {
+                "input_cost_per_token": 1e-6, "output_cost_per_token": 2e-6}}}), encoding="utf-8")
+            row = [1797818720000, 0, 0, 100, 200, 0, 10, 0]
+            cache = {"models": ["model"], "files": {name: {"p": "codex", "r": [row]} for name in ("one.jsonl", "two.jsonl")}}
+            (root / "usage-scan-cache-v17.json").write_text(json.dumps(cache), encoding="utf-8")
+            self.assertEqual(len(collect_turns(root, False)), 2)
+            day = build_public_snapshot(root, include_live_logs=False)["daily"][0]
+            self.assertEqual(day["unpriced_turns"], 2)
+            self.assertEqual(day["unpriced_tokens"], 620)
+            self.assertEqual(day["api_estimate_usd"], 0)
+
     def test_ingests_cache_computes_api_estimate_and_excludes_unpriced(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

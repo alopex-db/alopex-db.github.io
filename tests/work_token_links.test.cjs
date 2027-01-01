@@ -1,6 +1,53 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const { workTokenLinks, workAttemptUsage, t3CostSummary } = require("../docs/assets/javascripts/flow-live-core.js");
+const { compactNumber, workPeriod } = require("../docs/assets/javascripts/flow-live-core.js");
+
+test("sums distinct confirmed commits and ignores identical duplicates", () => {
+  const rows=[{work_id:"w",attempt_id:"one",pr:7,commit_shas:["a","b"]}];
+  const a={sha:"a",repo:"alopex",tier:"confirmed",work:10};
+  assert.equal(workAttemptUsage(rows,[a,a,{sha:"b",repo:"alopex",tier:"confirmed",work:25}])[0].tokens,35);
+});
+test("rejects conflicting repeated SHA observations", () => {
+  const rows=[{work_id:"w",pr:7}];
+  assert.equal(workAttemptUsage(rows,[{sha:"a",pr:7,tier:"confirmed",work:10},{sha:"a",pr:7,tier:"confirmed",work:20}])[0].source,"missing");
+});
+test("a conflicted commit does not leave a partial attempt total", () => {
+  const rows=[{work_id:"w",pr:7}];
+  const commits=[{sha:"a",pr:7,tier:"confirmed",work:10},{sha:"a",pr:7,tier:"confirmed",work:20},{sha:"b",pr:7,tier:"confirmed",work:30}];
+  assert.equal(workAttemptUsage(rows,commits)[0].source,"missing");
+});
+test("outcomes count latest attempt per work while burden retains all attempts", () => {
+  const records=[{work_id:"w",pr:7,started_at:"2027-01-01T00:00:00Z",acceptance_result:"pending"},{work_id:"w",pr:7,started_at:"2027-01-01T01:00:00Z",acceptance_result:"accepted"}];
+  const scope=workPeriod({records},1,Date.parse("2027-01-01T06:00:00Z"));
+  assert.equal(scope.accepted,1);
+  assert.equal(scope.pending,0);
+  assert.equal(scope.records.length,2);
+});
+test("future source metadata cannot move the shared calendar", () => {
+  const summary=t3CostSummary({schema:"flow-t3-usage-v1",source_updated_at:"2027-01-03T00:00:00Z",daily:[]},1,Date.parse("2027-01-01T06:00:00Z"));
+  assert.equal(summary.rangeStart,"2027-01-01");
+  assert.equal(summary.rangeEnd,"2027-01-01");
+});
+test("same PR number in another repository cannot identify a work", () => {
+  assert.equal(workAttemptUsage([{work_id:"w",pr:7}],[{repo:"other/repo",sha:"a",pr:7,tier:"confirmed",work:10}])[0].source,"missing");
+});
+test("compact presentation distinguishes missing, zero and small positive values", () => {
+  assert.equal(compactNumber(null,"ja"),"—");
+  assert.equal(compactNumber(0,"ja"),"0");
+  assert.equal(compactNumber(.004,"en","USD"),"<0.01 USD");
+  assert.equal(compactNumber(1234567,"ja"),"1.23M");
+  assert.equal(compactNumber(1234567,"en"),"1.23M");
+  assert.equal(compactNumber(63642254,"ja"),"63.6M");
+  assert.equal(compactNumber(41653,"ja"),"41.7K");
+});
+test("work and observed inventory share the same UTC calendar boundaries", () => {
+  const evidence={records:[{work_id:"a",pr:1,started_at:"2026-12-20T00:00:00Z",acceptance_result:"accepted"},{work_id:"b",pr:2,started_at:"2027-01-01T02:00:00Z",acceptance_result:"pending"}],history:{1:{created_at:"2026-12-31T23:59:59Z"},2:{created_at:"2027-01-01T02:00:00Z"}}};
+  const actual=workPeriod(evidence,1,Date.parse("2027-01-01T06:00:00Z"));
+  assert.deepEqual(actual.records.map(r=>r.work_id),["b"]);
+  assert.equal(actual.observed,1);
+  assert.equal(actual.range.start,"2027-01-01");
+});
 test("links confirmed tokens only to a unique work record", () => {
   const result = workTokenLinks([{work_id:"w",pr:7}], [
     {pr:7,sha:"abc",tier:"confirmed",work:10},

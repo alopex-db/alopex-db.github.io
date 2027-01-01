@@ -139,6 +139,45 @@ ready to update the fixed data branch. The `--gh` and `--gh-cwd` options select
 the executable and its working directory. The collector never fetches or runs
 new source code automatically.
 
+## T3 usage and explicit work measurements
+
+The local collector refreshes the existing T3 userdata cache when the `local`
+stream is due. The public `local.data.cost_estimate` contains only daily/provider
+aggregates and model prices. Its `scope: local_t3_all_sessions` covers all
+sessions in that local cache, not only Alopex work. Never divide this total by
+accepted Alopex work or treat it as the product's billed cost.
+`source_updated_at` is the latest usage event;
+`ingested_at` is the time the collector read it, and `pricing_updated_at` belongs
+to the price table. A timer invocation cannot make an old observation current.
+Missing cache prices are unpriced; input-token prices are never substituted for
+missing cache-token prices.
+
+To ingest a product `flow-work-usage-v1` export, run the reviewed runner with:
+
+```sh
+python3 scripts/flow_local_runner.py --stream local --force --work-usage /absolute/path/work-usage-public.json
+```
+
+This is a dry run. Add `--publish` only for the authorized data-branch update.
+`--t3-userdata-dir` selects an existing cache when the runner's home differs
+from T3's home. No timer or host configuration is installed by these options.
+
+Work usage requires a unique match on explicit `work_id`, `attempt_id`,
+`agent_id`, repository, PR, at least one complete SHA, and the exact start/end
+scope. Provider names and concurrent time windows cannot establish that match.
+Conflicts remain unjoined. Missing observations remain missing. The merged
+record retains the API-estimate label and its unpriced fraction; review status
+and interventions are not inferred from token data.
+
+`usage_ingestion` reports each source's attempt and result without private
+paths or session IDs. A failed, empty, or older T3 refresh retains the previous
+valid estimate. An Actions fallback refresh retains previously matched work
+usage only while the same identity, PR/SHA, and scope still agree. Re-ingestion
+replaces a measurement for the same attempt rather than adding it again.
+
+For a standalone sanitized snapshot, `scripts/t3_usage_ingest.py --output`
+writes atomically; a failed/empty/older collection leaves existing bytes intact.
+
 ## Acceptance and recovery
 
 The installer probe verifies the scheduled execution context. After the first

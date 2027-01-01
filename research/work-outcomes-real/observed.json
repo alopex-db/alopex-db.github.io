@@ -1,0 +1,88 @@
+{
+  "observed_at": "2027-01-01T06:09:02Z",
+  "period_start": "2026-12-03",
+  "period_end": "2027-01-01",
+  "preview_only": true,
+  "baseline_source_through": "2026-12-31T20:16:06Z",
+  "work": {
+    "observed_prs": 210,
+    "recorded": 8,
+    "resolved": 6,
+    "accepted": 6,
+    "pending": 2,
+    "acceptance_basis_counts": {
+      "merged_ci": 6,
+      "closed_unmerged": 0,
+      "pending_evidence": 2,
+      "unknown": 0
+    },
+    "review_observed": 8,
+    "first_attempt_resolved": 2,
+    "first_attempt_accepted": 2,
+    "token_records": 1,
+    "time_records": 7,
+    "cost_records": 1,
+    "api_estimated_cost_records": 1,
+    "reported_cost_records": 0,
+    "intervention_records": 3
+  },
+  "usage_ingestion": {
+    "work": {
+      "status": "ok",
+      "attempted_at": "2027-01-01T06:09:02Z",
+      "source_updated_at": "2027-01-01T06:05:48.031834Z",
+      "counts": {
+        "linked": 1
+      }
+    },
+    "cost": {
+      "status": "ok",
+      "attempted_at": "2027-01-01T06:19:36Z",
+      "source_updated_at": "2027-01-01T06:19:20Z"
+    }
+  },
+  "cost": {
+    "api_estimate_usd": 96.5452,
+    "priced_tokens": 1187453403,
+    "unpriced_tokens": 148216611,
+    "total_tokens": 1335670014,
+    "work_tokens": 27299906,
+    "priced_turns": 8046,
+    "unpriced_turns": 835,
+    "observed_days": 12,
+    "source_updated_at": "2027-01-01T06:19:20Z",
+    "scope": "local_t3_all_sessions",
+    "cost_basis": "api_estimate",
+    "currency": "USD",
+    "pricing_updated_at": "2026-12-29T02:47:29Z",
+    "ingested_at": "2027-01-01T06:19:36Z"
+  },
+  "cost_dedup_verification": {
+    "method": "before and after on identical read-frozen source files",
+    "before": {
+      "api_estimate_usd": 96.5452,
+      "priced_tokens": 1187453403,
+      "unpriced_tokens": 148216611,
+      "total_tokens": 1335670014,
+      "work_tokens": 27299906,
+      "priced_turns": 8047,
+      "unpriced_turns": 835,
+      "observed_days": 12,
+      "source_updated_at": "2027-01-01T06:19:20Z"
+    },
+    "after": {
+      "api_estimate_usd": 96.5452,
+      "priced_tokens": 1187453403,
+      "unpriced_tokens": 148216611,
+      "total_tokens": 1335670014,
+      "work_tokens": 27299906,
+      "priced_turns": 8046,
+      "unpriced_turns": 835,
+      "observed_days": 12,
+      "source_updated_at": "2027-01-01T06:19:20Z"
+    },
+    "removed_priced_turns": 1,
+    "removed_work_tokens": 0,
+    "removed_api_estimate_usd": 0.0
+  }
+}

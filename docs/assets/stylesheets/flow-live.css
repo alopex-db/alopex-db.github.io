@@ -1014,3 +1014,137 @@
   font-size: .84rem;
   font-weight: 550;
 }
+
+/* Outcome, burden, resource context, then measurement detail. */
+.md-typeset #flow-live .work-outcomes-page { max-width: 1320px; margin: 0 auto; }
+.work-page-header { padding: .25rem 0 .45rem; border-bottom: 1px solid var(--flow-border); }
+.work-eyebrow { color: var(--flow-muted); font-size: .65rem; letter-spacing: .08em; }
+.md-typeset #flow-live .work-page-header h1,
+.md-typeset #flow-live .work-exact-detail > h1 { font-size: 1.35rem; font-weight: 700; margin: .35rem 0 .75rem; }
+.work-global-controls { display:flex; justify-content:flex-end; align-items:center; gap:.45rem; flex-wrap:wrap; }
+.work-scope, .work-period-label { font-size:.75rem; color:var(--flow-muted); }
+.work-period-label { margin:.5rem 0 0; }
+.work-usage-scope { margin: 0; }
+.work-usage-scope > summary { padding: .1rem 0; color: var(--flow-muted); font-size: .68rem; cursor: pointer; }
+.work-usage-scope > p { margin: .2rem 0; }
+.md-typeset .work-usage-scope { margin: 0; padding: 0; border: 0; border-radius: 0; background: transparent; box-shadow: none; }
+.md-typeset .work-usage-scope > summary { padding: .1rem 0; background: transparent; }
+.md-typeset .work-resource-section { padding: .25rem 0; }
+.work-outcome-summary, .work-burden-section, .work-resource-section, .work-comparison-section { padding:1rem 0; border-bottom:1px solid var(--flow-border); }
+.md-typeset #flow-live .work-outcomes-page h2 { font-size:1rem; font-weight:650; margin:0 0 .65rem; }
+.md-typeset #flow-live .work-outcomes-page h3 { font-size:.85rem; }
+.work-summary-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:.8rem; }
+.work-summary-tile { display:flex; flex-direction:column; gap:.15rem; padding:.6rem .75rem; border-left:3px solid var(--md-accent-fg-color); background:var(--flow-panel); }
+.work-summary-tile > span { font-size:.75rem; }
+.md-typeset #flow-live .work-summary-tile strong { font-size:1.8rem; line-height:1.2; font-weight:700; font-variant-numeric:tabular-nums; }
+.work-summary-tile small, .work-scope-note { color:var(--flow-muted); font-size:.7rem; line-height:1.5; }
+.work-scope-note { margin:.5rem 0; }
+.work-filters { display:flex; gap:1rem; flex-wrap:wrap; margin:.5rem 0 .65rem; }
+.work-filters label { display:flex; gap:.4rem; align-items:center; font-size:.75rem; }
+.work-filters select { color:var(--flow-text); background:var(--flow-panel); border:1px solid var(--flow-border); padding:.3rem .5rem; border-radius:4px; }
+.md-typeset #flow-live .work-burden-table { display:table; width:100%; table-layout:fixed; font-size:.75rem; border-collapse:collapse; }
+.work-burden-table th, .work-burden-table td { padding:.55rem .4rem; border-bottom:1px solid var(--flow-border); text-align:left; vertical-align:top; overflow-wrap:anywhere; }
+.work-burden-table th { color:var(--flow-muted); font-weight:500; font-size:.7rem; }
+.work-burden-table th:first-child { width:32%; }
+.work-burden-table th:last-child { width:7%; }
+.work-burden-table td small { display:block; color:var(--flow-muted); font-size:.65rem; margin-top:.18rem; }
+.work-burden-table a { white-space:nowrap; }
+.work-number { font-variant-numeric:tabular-nums; white-space:nowrap; }
+.work-status { display:inline-block; font-size:.7rem; padding:.1rem .3rem; border:1px solid var(--flow-border); border-radius:3px; }
+.work-status-accepted { border-color:var(--md-accent-fg-color); }
+.work-status-pending { border-style:dashed; }
+.work-resource-section .token-usage-summary { border:0; padding:0; background:transparent; }
+.work-resource-section .token-usage-summary > .usage-header-row > h2 { display:none; }
+.work-resource-section .flow-source-freshness-group { display:block; }
+.work-resource-section .flow-source-freshness { display:block; }
+.work-usage-exact, .work-data-details { margin:.8rem 0; font-size:.75rem; }
+.work-usage-exact summary, .work-data-details summary { cursor:pointer; padding:.4rem 0; color:var(--md-typeset-a-color); }
+.work-exact-values { display:grid; grid-template-columns:minmax(9rem,1fr) minmax(0,2fr); gap:.35rem 1rem; font-size:.8rem; }
+.work-exact-values dt { color:var(--flow-muted); }
+.work-exact-values dd { margin:0; overflow-wrap:anywhere; font-variant-numeric:tabular-nums; }
+.work-comparison-list { font-size:.75rem; }
+.work-outcomes-page :is(a,button,summary,select):focus-visible { outline:2px solid var(--md-accent-fg-color); outline-offset:3px; }
+@media(max-width:700px) {
+  .work-summary-grid { gap:.35rem; }
+  .work-summary-tile { padding:.4rem; }
+  .md-typeset #flow-live .work-summary-tile strong { font-size:1.35rem; }
+  .work-summary-tile > span { font-size:.65rem; }
+  .work-summary-tile small { font-size:.6rem; }
+  .work-burden-table thead { display:none; }
+  .md-typeset #flow-live .work-burden-table, .work-burden-table tbody { display:block; }
+  .work-burden-table tr { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); padding:.7rem 0; border-bottom:1px solid var(--flow-border); }
+  .work-burden-table td { display:block; padding:.3rem; border:0; }
+  .work-burden-table td:first-child { grid-column:1/-1; }
+  .work-burden-table td:not(:first-child)::before { content:attr(data-label); display:block; font-size:.65rem; color:var(--flow-muted); }
+  .work-exact-values { grid-template-columns:minmax(6rem,1fr) minmax(0,1.5fr); gap:.4rem; }
+  .work-outcomes-page .flow-live-period-switch { flex-wrap:wrap; }
+}
+
+/* T3 Usage: put the measured quantity first and keep context compact. */
+.md-typeset #flow-live .flow-live-body .token-usage-summary {
+  gap: .3rem; padding: .2rem 0; border: 0; border-radius: 0; background: transparent;
+}
+.md-typeset #flow-live .flow-live-body .usage-header-row > h2 {
+  margin: 0; color: var(--flow-muted); font-size: .78rem; font-weight: 500;
+}
+.md-typeset #flow-live .flow-live-body .usage-header-row .flow-source-freshness-group,
+.md-typeset #flow-live .flow-live-body .usage-header-row .flow-source-freshness {
+  color: color-mix(in srgb, var(--flow-muted) 72%, transparent); font-size: .62rem; line-height: 1.2;
+}
+.usage-controls { gap: .25rem .6rem; }
+.usage-current-value { display: flex; align-items: baseline; gap: .4rem; }
+.md-typeset #flow-live .usage-current-value .flow-overview-value { line-height: 1.05; }
+.usage-value-unit { color: var(--flow-muted); font-size: .72rem; font-weight: 450; }
+.usage-period-note { margin: 0; color: var(--flow-muted); font-size: .65rem; line-height: 1.2; }
+.token-usage-summary .usage-totals-block { min-width: 0; }
+.token-usage-summary .usage-totals-block > h3 { margin: .15rem 0 .25rem; color: var(--flow-muted); font-size: .72rem; font-weight: 500; }
+.token-usage-summary .usage-totals {
+  grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .5rem .8rem; margin: 0;
+}
+.token-usage-summary .usage-totals > .usage-total-card {
+  display: grid; grid-template-columns: minmax(0, 1fr); justify-content: start; align-content: start;
+  gap: .05rem; min-width: 0; padding: .35rem .45rem; border-top: 1px solid var(--flow-border); white-space: normal;
+}
+.usage-total-card > span:first-child { color: var(--flow-muted); font-size: .68rem; }
+.md-typeset #flow-live .usage-total-card > .work-number { color: var(--flow-text); font-size: clamp(1.05rem, 1.8vw, 1.35rem); font-weight: 600; line-height: 1.15; }
+.usage-total-card > small { color: var(--flow-muted); font-size: .62rem; line-height: 1.25; }
+.token-usage-summary .usage-providers { grid-template-columns: minmax(0, 1fr); gap: .15rem; }
+.token-usage-summary .usage-providers > div {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: baseline;
+  gap: .15rem .55rem; padding-top: .2rem; font-size: .73rem; white-space: normal;
+}
+.token-usage-summary .usage-providers > div > span { text-align: right; }
+.token-usage-summary .usage-providers > div > span:last-child { grid-column: auto; text-align: right; color: var(--flow-muted); font-size: .65rem; }
+.usage-limit-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); gap: .35rem .55rem; }
+.usage-limit-card {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center;
+  gap: .2rem .55rem; padding: .35rem .45rem; border-radius: .25rem;
+}
+.usage-limit-card > .usage-limit-name { min-width: 0; font-size: .72rem; }
+.usage-limit-card > .usage-limit-name .provider-label { font-size: inherit; }
+.usage-limit-card > .usage-limit-value {
+  display: inline-flex; align-items: baseline; gap: .2rem; font-size: .64rem; font-weight: 450;
+  color: var(--flow-muted); white-space: nowrap;
+}
+.usage-limit-card > .usage-limit-value > span { color: var(--flow-text); font-size: clamp(1.05rem, 1.8vw, 1.35rem); font-weight: 650; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.usage-limit-card > .usage-limit-value small { font-size: .64rem; }
+.usage-limit-card progress { grid-column: 1 / -1; flex-basis: auto; }
+.usage-limit-readings { grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; gap: .2rem .5rem; }
+.usage-limit-readings > small { color: var(--flow-muted); font-size: .62rem; }
+.usage-limit-state { display: inline-flex; align-items: center; gap: .2rem; font-size: .65rem; font-weight: 550; }
+.usage-limit-state-icon { display: inline-grid; place-items: center; width: .9rem; height: .9rem; border: 1px solid currentColor; border-radius: 50%; font-size: .62rem; line-height: 1; }
+.usage-limit-state-ahead { color: var(--md-accent-fg-color); }
+.usage-limit-state-under, .usage-limit-state-on { color: var(--flow-series-1); }
+.usage-limit-state-unknown, .usage-limit-state-expired { color: var(--flow-muted); }
+.token-usage-summary .token-daily-bars > .usage-missing-day {
+  align-self: stretch; height: 100%; min-height: 0; border-bottom: 1px solid var(--flow-border);
+  background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--flow-muted) 24%, transparent) 0 1px, transparent 1px 5px);
+}
+.token-usage-summary .token-daily-bars > .token-daily-bar { align-self: end; }
+@media (max-width: 500px) {
+  .token-usage-summary .usage-totals { gap: .35rem; }
+  .token-usage-summary .usage-providers > div { grid-template-columns: minmax(0, 1fr) auto; }
+  .token-usage-summary .usage-providers > div > span:last-child { grid-column: 1 / -1; text-align: left; }
+}
+
+

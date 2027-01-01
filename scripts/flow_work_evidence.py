@@ -18,6 +18,11 @@ def validate_work_record(row):
         raise ValueError("Missing work identity or acceptance evidence")
     if row["acceptance_result"] not in ("accepted", "rejected", "pending"):
         raise ValueError("Invalid acceptance result")
+    if row.get("repository") is not None and (not isinstance(row["repository"], str) or
+            not re.fullmatch(r"[\w.-]+/[\w.-]+", row["repository"])):
+        raise ValueError("Invalid repository")
+    if row.get("usage_source") is not None and row["usage_source"] != "t3_session":
+        raise ValueError("Invalid usage_source")
     start_dt = _parse_aware_iso(row["started_at"], "started_at")
     end_dt = _parse_aware_iso(row["ended_at"], "ended_at") if row.get("ended_at") else None
     if end_dt is not None and end_dt < start_dt:
@@ -53,7 +58,8 @@ def validate_work_record(row):
     allowed = required + ("tokens", "cost", "currency", "cost_basis", "unpriced_ratio",
                           "unpriced_tokens", "priced_turns", "unpriced_turns",
                           "elapsed_seconds", "review_rounds", "interventions",
-                          "followup", "ended_at", "attempt_index", "pr", "sha", "commit_shas")
+                          "followup", "ended_at", "attempt_index", "pr", "sha", "commit_shas",
+                          "repository", "usage_source")
     result = {k: row[k] for k in allowed if k in row}
     # Derive elapsed execution time strictly from explicit work boundaries.
     if result.get("elapsed_seconds") is None and end_dt is not None:

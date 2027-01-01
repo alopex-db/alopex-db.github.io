@@ -508,6 +508,8 @@ def collect_local(fetch, old, now, download=None):
         import base64
         payload = json.loads(base64.b64decode(source["content"]))
         records = [validate_work_record(r) for r in payload["records"]]
+        if any(r.get("repository", "alopex-db/alopex") != "alopex-db/alopex" for r in records):
+            raise ValueError("Foreign work repository")
         keys = [(r["work_id"], r["attempt_id"]) for r in records]
         if len(set(keys)) != len(keys):
             raise ValueError("Duplicate work attempts")
@@ -526,6 +528,8 @@ def collect_local(fetch, old, now, download=None):
                         continue
                     try:
                         row = validate_work_record(json.loads(match.group(1)))
+                        if row.get("repository", "alopex-db/alopex") != "alopex-db/alopex":
+                            raise ValueError("Foreign work repository")
                         sha = pr["head"]["sha"]
                         pr = fetch(f"pulls/{pr['number']}")
                         if pr["head"]["sha"] != sha:
@@ -545,6 +549,8 @@ def collect_local(fetch, old, now, download=None):
                             pass
                         outcome = work_outcome(pr, reviews, checks) if complete and checks_complete else "pending"
                         records.append(dict(row, pr=pr["number"], sha=sha,
+                            repository="alopex-db/alopex", title=(pr.get("title") or "")[:160],
+                            url=f"https://github.com/alopex-db/alopex/pull/{pr['number']}",
                             merge_sha=pr.get("merge_commit_sha") if pr.get("merged_at") else None,
                             commit_shas=pr_commit_shas or None,
                             **human_review_evidence(reviews, complete, (pr.get("user") or {}).get("login")),
@@ -592,9 +598,13 @@ def collect_local(fetch, old, now, download=None):
             work["history"], work["periods"] = work_history(previous, inventory_prs, records, now)
         except ERRORS:
             pass
-    return {"work_evidence": work, "records": measure.collect_local(measure.LimitedFetch(fetch, 150), head,
+    result = {"work_evidence": work, "records": measure.collect_local(measure.LimitedFetch(fetch, 150), head,
                                              old.get("records", []), download),
             "head": head, "through": stamp(now)}
+    # Actions may refresh PR evidence without access to private usage sources.
+    # Keep prior usage only where identity, PR/SHA and exact scope still match.
+    from flow_usage_enrichment import refresh_local_data
+    return refresh_local_data(result, old, now, scan_t3=False)
 
 
 def timeline_projection(rows, author=None):
