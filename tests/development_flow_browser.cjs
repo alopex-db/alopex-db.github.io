@@ -506,11 +506,11 @@ async function verify(browser, origin, viewport) {
     await page.getByRole("button", {name:"日本語",exact:true}).click();
     await live.getByRole("button", {name:"利用枠",exact:true}).waitFor();
     await live.getByRole("button", {name:"利用枠",exact:true}).click();
-    assert.equal(await live.locator(".usage-limit-card").filter({hasText:"gemini"}).count(),4);
-    assert.match(await live.locator(".usage-limit-card").filter({hasText:"gemini"}).nth(0).innerText(),/5\s*時間.*個別/);
-    assert.match(await live.locator(".usage-limit-card").filter({hasText:"gemini"}).nth(1).innerText(),/5\s*時間.*共有/);
-    assert.match(await live.locator(".usage-limit-card").filter({hasText:"gemini"}).nth(2).innerText(),/週次.*個別/);
-    assert.match(await live.locator(".usage-limit-card").filter({hasText:"gemini"}).nth(3).innerText(),/週次.*共有/);
+    assert.equal(await live.locator(".usage-limit-card").filter({hasText:/gemini/i}).count(),4);
+    assert.match(await live.locator(".usage-limit-card").filter({hasText:/gemini/i}).nth(0).innerText(),/5\s*時間.*個別/);
+    assert.match(await live.locator(".usage-limit-card").filter({hasText:/gemini/i}).nth(1).innerText(),/5\s*時間.*共有/);
+    assert.match(await live.locator(".usage-limit-card").filter({hasText:/gemini/i}).nth(2).innerText(),/週次.*個別/);
+    assert.match(await live.locator(".usage-limit-card").filter({hasText:/gemini/i}).nth(3).innerText(),/週次.*共有/);
     await live.getByRole("button", {name:"費用",exact:true}).click();
     assert.match(await workTable.innerText(), /1.23M/);
     assert.match(await live.locator(".work-resource-section").textContent(), /ローカルT3全体/);
