@@ -504,7 +504,7 @@ async function verify(browser, origin, viewport) {
     assert.match(await live.locator(".work-data-details").innerText(), /Review status checked \(including zero reviews\)/);
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),"work page fits viewport");
     await page.getByRole("button", {name:"日本語",exact:true}).click();
-    await live.getByRole("heading", {name:"使用量",exact:true}).waitFor();
+    await live.getByRole("button", {name:"利用枠",exact:true}).waitFor();
     await live.getByRole("button", {name:"利用枠",exact:true}).click();
     assert.equal(await live.locator(".usage-limit-card").filter({hasText:"gemini"}).count(),4);
     assert.match(await live.locator(".usage-limit-card").filter({hasText:"gemini"}).nth(0).innerText(),/5\s*時間.*個別/);
