@@ -67,10 +67,10 @@
   }
   function events() { return streams.interventions?.data?.events || []; }
   const metrics = {
-    merge: () => tr("PR creation to merge", "PR 作成からマージまで"),
-    effort: () => tr("CI · mean job-hours per run", "CI・ジョブ合計時間の実行平均"),
-    wait: () => tr("Build job start delay · estimate", "Build ジョブ開始遅延（推計）"),
-    failure: () => tr("CI run failure rate", "CI 実行失敗率")
+    merge: () => tr("PR merge time", "マージ時間"),
+    effort: () => tr("CI job time", "CI 時間"),
+    wait: () => tr("Build start delay", "Build 待ち時間"),
+    failure: () => tr("CI failure rate", "CI 失敗率")
   };
   const units = { merge: "h", effort: "h/run", wait: "min", failure: "%" };
   const changeUnits = { merge: "h", effort: "h/run", wait: "min", failure: "pp" };
@@ -1486,7 +1486,8 @@
     const controls = el("div", undefined, "usage-controls");
     const tabs = el("div", undefined, "flow-live-period-switch");
     tabs.setAttribute("aria-label", tr("Usage view", "使用量の表示"));
-    [["cost", "Cost", "$"], ["tokens", "Tokens", "▥"], ["limits", "Limits", "◷"]].forEach(([key, label, symbol]) => {
+    [["cost", tr("Cost", "費用"), "$"], ["tokens", tr("Tokens", "トークン"), "▥"],
+      ["limits", tr("Limits", "利用枠"), "◷"]].forEach(([key, label, symbol]) => {
       const b = button(null, () => { usageTab = key; queueRender(true); });
       b.append(compactMark(symbol), el("span", label));
       b.setAttribute("aria-pressed", String(usageTab === key)); tabs.append(b);
@@ -1512,9 +1513,7 @@
         );
         box.append(headline);
         const unpricedPct = (t3.unpricedRatio * 100).toFixed(1) + "%";
-        const unpricedNames = Object.keys(t3.unpricedModels || {}).sort();
-        const unpricedLine = el("small",
-          tr("Unpriced", "単価不明") + " " + unpricedPct + (unpricedNames.length ? " · " + unpricedNames.join(", ") : ""),
+        const unpricedLine = el("small", tr("Unpriced share", "単価未設定分") + " " + unpricedPct,
           t3.unpricedTokens > 0 ? "usage-unpriced-note" : "usage-period-note");
         box.append(unpricedLine);
         const typeRow = el("div", undefined, "usage-cost-types");
@@ -1563,17 +1562,20 @@
         if (t3.daily.length < usageDays) box.append(el("small", tr("Hatched = unobserved", "斜線 = 未観測"), "usage-missing-key"));
         const provGrid = el("div", undefined, "usage-providers");
         Object.entries(t3.providers)
-          .sort(([, a], [, b]) => (b.usd - a.usd) || ((b.pricedTokens + b.unpricedTokens) - (a.pricedTokens + a.unpricedTokens)))
+          .sort(([, a], [, b]) => (b.workTokens - a.workTokens) || (b.usd - a.usd))
           .forEach(([provider, info]) => {
-            const pTotal = info.pricedTokens + info.unpricedTokens;
-            const pUnpriced = pTotal > 0 ? 100 * info.unpricedTokens / pTotal : 0;
-            const share = t3.usd > 0 ? (100 * info.usd / t3.usd).toFixed(1) + "%" : "—";
-            const row = el("div");
-            row.append(
-              providerLabel(provider),
-              el("span", info.pricedTurns > 0 ? core.compactNumber(info.usd, document.documentElement.lang, "USD") : tr("Unpriced", "単価不明")),
-              el("span", info.pricedTurns > 0 ? share + (pUnpriced > 0 ? " · Unpriced " + pUnpriced.toFixed(1) + "%" : "") : "Unpriced " + pUnpriced.toFixed(1) + "%")
-            );
+            const row = el("div", undefined, "usage-provider-row");
+            const identity = el("div", undefined, "usage-provider-identity");
+            identity.append(providerLabel(provider));
+            const share = t3.workTokens > 0 ? (100 * info.workTokens / t3.workTokens).toFixed(1) + "%" : "—";
+            const sessions = t3.providerSessionCounts?.[provider];
+            identity.append(el("small", share + " · " + (Number.isInteger(sessions)
+              ? new Intl.NumberFormat(document.documentElement.lang).format(sessions) + tr(" sessions", " セッション")
+              : tr("sessions —", "セッション未観測")), "usage-provider-meta"));
+            const measures = el("div", undefined, "usage-provider-measures");
+            measures.append(compactValue(info.workTokens), el("small",
+              info.pricedTurns > 0 ? core.compactNumber(info.usd, document.documentElement.lang, "USD") : "—"));
+            row.append(identity, measures);
             provGrid.append(row);
           });
         if (provGrid.children.length) box.append(provGrid);
@@ -1622,38 +1624,39 @@
       });
       box.append(limits);
       if (!limits.children.length) box.append(el("small", tr("No published limit observations.", "制限枠の公開観測なし。")));
-    } else if (data) {
-      const total = days.reduce((s, d) => s + d.work, 0);
+    } else if (t3) {
+      const total = t3.workTokens;
       const headline = el("div", undefined, "usage-current-value");
       headline.setAttribute("aria-label", tr("Work tokens", "作業トークン"));
       headline.append(
-        el("strong", days.length ? core.compactNumber(total, document.documentElement.lang) : tokenUnavailable(), "flow-overview-value"),
+        el("strong", t3.observedDays ? core.compactNumber(total, document.documentElement.lang) : tokenUnavailable(), "flow-overview-value"),
         el("small", tokenUnits(), "usage-value-unit")
       );
       box.append(headline);
       const bars = el("div", undefined, "token-daily-bars");
-      const max = Math.max(1, ...days.map(d => d.work));
-      const composition = core.usageComposition(days, data.providers, usageDays);
-      const first = range ? range.firstMs : Date.parse(days[0]?.date);
+      const max = Math.max(1, ...t3.daily.map(d => d.work_tokens || 0));
+      const first = range ? range.firstMs : Date.parse(t3.daily[0]?.date);
       const count = range ? usageDays : 0;
-      const byDate = new Map(days.map(d => [d.date, d]));
-      const partsByDate = new Map(composition.points.map(p => [p.date, p]));
+      const byDate = new Map(t3.daily.map(d => [d.date, d]));
       bars.style.setProperty("--usage-days", String(Math.max(count, 1)));
       for (let i = 0; i < count; i++) {
         const date = new Date(first + i * 86400000).toISOString().slice(0, 10), d = byDate.get(date);
+        const dayWork = d?.work_tokens || 0;
         const bar = el("span", undefined, d ? "token-daily-bar" : "usage-missing-day");
-        if (d) bar.style.height = 100 * d.work / max + "%";
-        const parts = partsByDate.get(date);
-        if (d && parts && d.work > 0) {
+        if (d) bar.style.height = 100 * dayWork / max + "%";
+        if (d && dayWork > 0) {
           bar.classList.add("usage-stacked-day");
-          for (const [key, amount] of [...Object.entries(parts.parts), ["unattributed", parts.remainder]]) {
+          const parts = Object.entries(d.providers || {}).map(([provider, info]) => [provider, info.work_tokens || 0]);
+          const providerTotal = parts.reduce((sum, [, amount]) => sum + amount, 0);
+          parts.push(["other", Math.max(0, dayWork - providerTotal)]);
+          for (const [key, amount] of parts) {
             if (!amount) continue;
             const segment = el("span", undefined, "usage-segment usage-segment-" + key);
-            segment.style.height = 100 * amount / d.work + "%";
+            segment.style.height = 100 * amount / dayWork + "%";
             bar.append(segment);
           }
         }
-        bar.title = date + " · " + (d ? tokenAmount(d.work) : tr("No observation", "未観測")); bars.append(bar);
+        bar.title = date + " · " + (d ? tokenAmount(dayWork) : tr("No observation", "未観測")); bars.append(bar);
       }
       const dates = el("div", undefined, "usage-date-labels");
       dates.append(el("span", range?.start || days[0]?.date || "—"));
@@ -1665,10 +1668,10 @@
       const chart = el("div", undefined, "usage-daily-chart");
       chart.append(bars, dates);
       plot.append(axis, chart); box.append(plot);
-      if (days.length < count) box.append(el("small", tr("Hatched = unobserved", "斜線 = 未観測"), "usage-missing-key"));
+      if (t3.observedDays < count) box.append(el("small", tr("Hatched = unobserved", "斜線 = 未観測"), "usage-missing-key"));
       const totals = el("div", undefined, "usage-totals");
-      [["Turns", "ターン", days.reduce((s, d) => s + d.turns, 0), tr("In selected period", "選択期間")],
-       ["Measured turns", "計測ターン", days.reduce((s, d) => s + d.measured_turns, 0), tr("With measured token usage", "使用量を計測")]].forEach(([en, ja, v, note]) => {
+      [["Total tokens", "総トークン", t3.totalTokens, tr("Including cached tokens", "キャッシュ分を含む")],
+       ["Turns", "ターン", t3.pricedTurns + t3.unpricedTurns, tr("In selected period", "選択期間")]].forEach(([en, ja, v, note]) => {
         const row = el("div", undefined, "usage-total-card");
         row.append(el("span", tr(en, ja)), compactValue(v), el("small", note));
         totals.append(row);
@@ -1677,24 +1680,25 @@
       totalsBlock.append(el("h3", tr("Totals", "合計")), totals);
       box.append(totalsBlock);
       const providers = el("div", undefined, "usage-providers");
-      Object.entries(composition.totals).forEach(([provider, amount]) => {
-        const row = el("div");
-        row.append(providerLabel(provider), compactValue(amount),
-          el("span", total ? (100 * amount / total).toFixed(1) + "%" : "—"));
-        providers.append(row);
+      Object.entries(t3.providers).sort(([, a], [, b]) => b.workTokens - a.workTokens).forEach(([provider, info]) => {
+        const row = el("div", undefined, "usage-provider-row");
+        const identity = el("div", undefined, "usage-provider-identity");
+        identity.append(providerLabel(provider));
+        const share = total > 0 ? (100 * info.workTokens / total).toFixed(1) + "%" : "—";
+        const sessions = t3.providerSessionCounts?.[provider];
+        identity.append(el("small", share + " · " + (Number.isInteger(sessions)
+          ? new Intl.NumberFormat(document.documentElement.lang).format(sessions) + tr(" sessions", " セッション")
+          : tr("sessions —", "セッション未観測")), "usage-provider-meta"));
+        const measures = el("div", undefined, "usage-provider-measures");
+        measures.append(compactValue(info.workTokens), el("small",
+          info.pricedTurns > 0 ? core.compactNumber(info.usd, document.documentElement.lang, "USD") : "—"));
+        row.append(identity, measures); providers.append(row);
       });
-      const remainder = composition.points.reduce((s, p) => s + p.remainder, 0);
-      if (remainder > 0) {
-        const row = el("div");
-        row.append(el("strong", tr("Source unknown", "提供元不明"), "usage-key usage-key-unattributed"),
-          compactValue(remainder), el("span", (100 * remainder / total).toFixed(1) + "%"));
-        providers.append(row);
-      }
       if (providers.children.length) {
         box.append(providers);
       }
-      if (!composition.reconciled) box.append(el("small", tr("Source totals exceed the published daily total; breakdown withheld.",
-        "提供元別合計が日次総量を超えるため、内訳は表示しません。")));
+    } else {
+      box.append(el("strong", tr("T3 token data unavailable", "T3トークンデータ未取得"), "flow-overview-value"));
     }
     return box;
   }
@@ -2039,8 +2043,7 @@
     const anchor = through && through < today ? through : today;
     const { rows, last, prior, improvement } = core.series(kind, ctx, anchor, overviewDays, "rolling");
     const card = el("article", undefined, "flow-overview-tile");
-    card.append(el("h3", metrics[kind]() + " · " + units[kind] + " · " +
-      tr("7-day rolling value", "7日移動集計")));
+    card.append(el("h3", metrics[kind]() + " · " + units[kind]));
     card.append(el("strong", fmt(last.value, units[kind]), "flow-overview-value"));
     let state = tr("Pending", "判定保留"), tone = "neutral";
     if (improvement !== null) {
@@ -2058,56 +2061,6 @@
         last.value === null || prior.value === null ? tr("No samples", "標本なし") : tr("Zero baseline", "比較基準ゼロ");
       card.append(el("small", reason));
     }
-    const adjusted = core.stratified(kind, ctx, anchor);
-    const study = el("details", undefined, "flow-index-study");
-    study.append(el("summary", tr("Composition-adjusted comparison", "構成調整済み比較")));
-    if (adjusted.reason) {
-      study.append(el("small", tr("Comparison pending: missing inventory or common strata",
-        "比較保留・収集範囲または共通層の不足")));
-    } else {
-      const unit = units[kind];
-      study.append(el("p", tr("Fixed previous mix", "前期間の構成に固定") + " · " +
-        fmt(adjusted.before, unit) + " → " + fmt(adjusted.standardized, unit)),
-        el("small", tr("Within / composition", "層内変化 / 構成変化") + " · " +
-          signed(adjusted.within, unit) + " / " + signed(adjusted.composition, unit)));
-      if (kind === "merge") {
-        const layers = el("div", undefined, "flow-index-layers");
-        adjusted.layers.forEach(l => {
-          const row = el("p");
-          row.append(el("strong", l.key + tr(" lines", " 行")),
-            el("small", "n " + l.nBefore + " → " + l.nAfter + " · P50 " +
-              fmt(l.p50Before,"h") + " → " + fmt(l.p50,"h") + " · P90 " +
-              fmt(l.p90Before,"h") + " → " + fmt(l.p90,"h")));
-          if (Math.min(l.nBefore, l.nAfter) < 5)
-            row.append(el("small", tr("Small sample · uncertain", "少数標本・不確実")));
-          layers.append(row);
-        });
-        study.append(layers);
-      }
-      study.append(el("small", "n=" + adjusted.n0 + " / " + adjusted.n1 +
-        " · " + tr("Excluded", "共通層外") + " " + adjusted.excluded.join("/") +
-        " · " + tr("Missing", "欠測") + " " + adjusted.missing));
-    }
-    if (anchor !== today) card.append(el("small", tr("Latest completed window ending", "直近完了窓の終了日") + " " + core.day(anchor, -1) + " UTC"));
-    card.append(study);
-    if (kind === "effort") {
-      const counts = { product_jobs: 0, process_jobs: 0, unknown: 0 };
-      Object.values(ctx.runs).forEach(r => {
-        if (!r.created || r.created.slice(0, 10) < core.day(anchor, -7) ||
-            r.created.slice(0, 10) >= anchor || r.status !== "completed") return;
-        const k = r.facts?.execution_scope?.kind;
-        counts[Object.hasOwn(counts, k) ? k : "unknown"]++;
-      });
-      const evidence = el("details", undefined, "flow-overview-evidence");
-      evidence.append(el("summary", tr("Observed job scope", "実行ジョブの範囲")),
-        el("p", tr("Previous 7 completed days", "直近完了7日間") + " · " +
-          tr("Product jobs", "製品ジョブ") + " " + counts.product_jobs + " / " +
-          tr("Process jobs", "工程ジョブ") + " " + counts.process_jobs + " / " +
-          tr("Unknown", "不明") + " " + counts.unknown),
-        el("small", tr("Based on started jobs; missing inventories remain unknown.",
-          "開始したジョブに基づく分類。未収集・識別不能は不明。変更ファイルの範囲とは別の分類です。")));
-      card.append(evidence);
-    }
     const values = rows.map(r => r.value).filter(v => v !== null);
     if (values.length) {
       const high = Math.max(1, ...values), low = 0;
@@ -2117,7 +2070,7 @@
       const scale = el("div", undefined, "flow-overview-scale");
       scale.append(el("span", label(high)), el("span", label(low)));
       const dates = el("div", undefined, "flow-overview-dates");
-      dates.append(el("span", rows[0].date + " UTC"), el("span", rows.at(-1).date + " UTC"));
+      dates.append(el("span", rows[0].date), el("span", rows.at(-1).date));
       chart.setAttribute("viewBox", "70 16 242 50");
       chart.append(svg("path", { d: "M70 16 V66 H312 M70 16 H312", class: "flow-grid-line" }));
       let points = [];
@@ -2130,13 +2083,7 @@
       }); flush();
       plot.append(scale, chart, dates); card.append(plot);
     }
-    const detail = el("details", undefined, "flow-overview-evidence");
-    detail.dataset.liveKey = "overview-" + kind;
-    detail.append(el("summary", tr("Details", "詳細")), el("p", rows.at(-1).date + " · n=" + (last.n ?? "—") +
-      " · " + tr("Previous n=", "前期間 n=") + (prior.n ?? "—")),
-      el("p", tr("Rolling 7 days; adjacent completed windows. Missing or incomplete data defer judgment.", "7日移動集計・隣接期間比較。欠測・未完了は判定保留。")));
-    if (improvement === null) detail.append(el("p", tr("Comparison unavailable: incomplete data, missing samples or zero baseline.", "比較不可 · 未完了・標本不足・比較基準ゼロを確認してください。")));
-    card.append(detail); return card;
+    return card;
   }
   function drawMetric(kind, today) {
     const metricContext = kind === "wait" ? { ...context, runner: waitOS } :
@@ -3475,4 +3422,5 @@
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start);
   else start();
 })();
+
 
