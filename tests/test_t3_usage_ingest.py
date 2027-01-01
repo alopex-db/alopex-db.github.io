@@ -76,6 +76,35 @@ class T3UsageIngestTests(unittest.TestCase):
             self.assertEqual(day["unpriced_tokens"], 620)
             self.assertEqual(day["api_estimate_usd"], 0)
 
+    def test_provider_session_counts_are_distinct_and_private_ids_stay_local(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "usage-model-rates.json").write_text(json.dumps({"document": {}}), encoding="utf-8")
+            cache = {
+                "models": ["gpt-6-luna", "grok-4.7-build", "muse-wonder-1.0"],
+                "sessions": ["private-codex-s1", "private-codex-s2", "private-grok-s1", "private-muse-s1"],
+                "files": {
+                    "codex.jsonl": {"p": "codex", "r": [
+                        [1796256000000, 0, 0, 10, 0, 0, 1, 0, "codex-a"],
+                        [1796342400000, 0, 0, 20, 0, 0, 2, 0, "codex-b"],
+                        [1798761600000, 0, 1, 30, 0, 0, 3, 0, "codex-c"],
+                    ]},
+                    "grok.jsonl": {"p": "grok", "r": [
+                        [1798761600000, 1, 2, 40, 0, 0, 4, 0, "grok-a"],
+                    ]},
+                    "muse.jsonl": {"p": "muse", "r": [
+                        [1798761600000, 2, 3, 50, 0, 0, 5, 0, "muse-a"],
+                    ]},
+                },
+            }
+            (root / "usage-scan-cache-v17.json").write_text(json.dumps(cache), encoding="utf-8")
+            snapshot = build_public_snapshot(root, include_live_logs=False)
+            self.assertEqual(snapshot["provider_session_counts"]["1"], {"codex": 1, "grok": 1, "muse": 1})
+            self.assertEqual(snapshot["provider_session_counts"]["30"], {"codex": 2, "grok": 1, "muse": 1})
+            raw = json.dumps(snapshot)
+            for private_id in cache["sessions"]:
+                self.assertNotIn(private_id, raw)
+
     def test_ingests_cache_computes_api_estimate_and_excludes_unpriced(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -155,4 +184,5 @@ class T3UsageIngestTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
 
