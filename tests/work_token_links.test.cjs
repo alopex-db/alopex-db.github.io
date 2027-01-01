@@ -114,3 +114,4 @@ test("does not distribute a commit total across multiple attempts", () => {
   assert.deepEqual(workAttemptUsage(rows, [{pr:7, sha:"a", tier:"confirmed", work:10}])
     .map(r => r.source), ["missing","missing"]);
 });
+
