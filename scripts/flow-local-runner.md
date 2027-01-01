@@ -185,3 +185,4 @@ run, verify the task result, `last-run.log`, and the stream's public
 `collector` and `attempted_at` fields. Compare the browser's freshness panel.
 A successful CLI permission probe alone does not prove that a write succeeded.
 Inspect the actual published envelope before relying on local ownership.
+

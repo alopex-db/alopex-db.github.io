@@ -120,7 +120,7 @@ def _parse_iso_ms(value: str | None) -> int | None:
         return None
 
 
-def _scan_codex_jsonl_tail(file_path: Path, after_ts_ms: int, seen_keys: set[str]) -> list[dict]:
+def _scan_codex_jsonl_tail(file_path: Path, after_ts_ms: int, seen_keys: set[str], session_id: str | None = None) -> list[dict]:
     turns: list[dict] = []
     current_model: str | None = None
     cumulative_seen: set[str] = set()
@@ -168,6 +168,7 @@ def _scan_codex_jsonl_tail(file_path: Path, after_ts_ms: int, seen_keys: set[str
                         "ts_ms": ts_ms,
                         "provider": "codex",
                         "model": current_model,
+                        "session_id": session_id,
                         "input": non_cached_input,
                         "cache_read": cache_read,
                         "cache_write": cache_write,
@@ -184,6 +185,7 @@ def collect_turns(userdata_dir: Path, include_live_logs: bool = True) -> list[di
         return []
     cache = json.loads(cache_path.read_text(encoding="utf-8"))
     models = cache.get("models") if isinstance(cache.get("models"), list) else []
+    sessions = cache.get("sessions") if isinstance(cache.get("sessions"), list) else []
     files = cache.get("files") if isinstance(cache.get("files"), dict) else {}
     turns: list[dict] = []
     seen_keys: set[str] = set()
@@ -193,6 +195,7 @@ def collect_turns(userdata_dir: Path, include_live_logs: bool = True) -> list[di
             continue
         provider = str(fdata.get("p") or "unknown").lower()
         max_ts = 0
+        file_session: str | None = None
         for rec in fdata.get("r") or []:
             if not isinstance(rec, list) or len(rec) < 8:
                 continue
@@ -203,7 +206,11 @@ def collect_turns(userdata_dir: Path, include_live_logs: bool = True) -> list[di
             if ts_int > max_ts:
                 max_ts = ts_int
             midx = rec[1]
+            sidx = rec[2] if len(rec) > 2 else None
             model = models[midx] if isinstance(midx, int) and 0 <= midx < len(models) else None
+            session_id = sessions[sidx] if isinstance(sidx, int) and 0 <= sidx < len(sessions) else None
+            if session_id:
+                file_session = session_id
             inp = max(0, int(rec[3] or 0))
             cr = max(0, int(rec[4] or 0))
             cw = max(0, int(rec[5] or 0))
@@ -217,6 +224,7 @@ def collect_turns(userdata_dir: Path, include_live_logs: bool = True) -> list[di
                 "ts_ms": ts_int,
                 "provider": provider,
                 "model": model,
+                "session_id": session_id,
                 "input": inp,
                 "cache_read": cr,
                 "cache_write": cw,
@@ -227,7 +235,7 @@ def collect_turns(userdata_dir: Path, include_live_logs: bool = True) -> list[di
             cached_size = fdata.get("s")
             try:
                 if path_obj.is_file() and (not isinstance(cached_size, int) or path_obj.stat().st_size > cached_size):
-                    turns.extend(_scan_codex_jsonl_tail(path_obj, max_ts, seen_keys))
+                    turns.extend(_scan_codex_jsonl_tail(path_obj, max_ts, seen_keys, file_session))
             except OSError:
                 pass
     return turns
@@ -245,6 +253,7 @@ def build_public_snapshot(
 
     daily_map: dict[str, dict] = {}
     model_map: dict[tuple[str, str], dict] = {}
+    session_turns: dict[str, list[dict]] = defaultdict(list)
     newest_ts = 0
 
     for turn in turns:
@@ -257,6 +266,7 @@ def build_public_snapshot(
         inp, cr, cw, out = turn["input"], turn["cache_read"], turn["cache_write"], turn["output"]
         total_tok = inp + cr + cw + out
         work_tok = inp + out
+        session_turns[provider].append({"date": date, "session_id": turn.get("session_id")})
 
         bucket = daily_map.setdefault(date, {
             "date": date,
@@ -384,6 +394,20 @@ def build_public_snapshot(
         datetime.fromtimestamp(newest_ts / 1000, tz=timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z")
         if newest_ts > 0 else None
     )
+    session_counts: dict[str, dict[str, int | None]] = {}
+    session_counts_as_of = datetime.fromtimestamp(newest_ts / 1000, tz=timezone.utc).strftime("%Y-%m-%d") if newest_ts else None
+    if session_counts_as_of:
+        end_day = datetime.fromisoformat(session_counts_as_of).date()
+        for window_days in (1, 7, 30, 90):
+            start_day = end_day.fromordinal(end_day.toordinal() - window_days + 1).isoformat()
+            counts: dict[str, int | None] = {}
+            for provider, rows in session_turns.items():
+                in_window = [row for row in rows if start_day <= row["date"] <= session_counts_as_of]
+                if not in_window:
+                    continue
+                ids = {row["session_id"] for row in in_window if row["session_id"]}
+                counts[provider] = None if any(not row["session_id"] for row in in_window) else len(ids)
+            session_counts[str(window_days)] = counts
     return {
         "schema": "flow-t3-usage-v1",
         "source": "t3_userdata_cache",
@@ -391,6 +415,8 @@ def build_public_snapshot(
         "cost_basis": "api_estimate",
         "currency": "USD",
         "source_updated_at": source_updated_at,
+        "session_counts_as_of": session_counts_as_of,
+        "provider_session_counts": session_counts,
         "pricing_updated_at": pricing_updated_at,
         "custom_rates_applied": bool(custom_rates_path),
         "daily": daily_out,
@@ -454,3 +480,5 @@ def main() -> int:
 
 if __name__ == "__main__":
     raise SystemExit(main())
+
+

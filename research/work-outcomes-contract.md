@@ -21,3 +21,4 @@ Acceptance: meaningful unit tests for joins, duplicate/ambiguity handling, perio
 User refinement during implementation: retain tokens/cost at the top, including Cost / Tokens / Limits. The order is usage, recorded outcomes, work-level burden, comparison eligibility, then collection details. Compact numbers use standard K/M/B notation in both languages (63.6M, 41.7K), without an approximate prefix; exact values remain available through detail navigation. This overrides the earlier outcomes-first ordering above.
 
 Retired presentation: coverage-first performance grid, fixed provider roles and independent lower-page calendar selection are removed from the tokens route. Existing other dashboard routes remain within their original scope.
+

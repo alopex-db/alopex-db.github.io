@@ -39,3 +39,4 @@ class WorkEvidenceTest(unittest.TestCase):
         for field, invalid in (("repository", "../../private"), ("usage_source", "provider_guess")):
             with self.assertRaises(ValueError):
                 validate_work_record({**row, field: invalid})
+
