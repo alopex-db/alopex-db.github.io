@@ -136,7 +136,7 @@
         (tokenWindowKinds.includes(window.kind) || tokenTimestamp(window.resets_at) || valid(window.used) || valid(window.limit))).map(window => ({
         kind: tokenWindowKinds.includes(window.kind) ? window.kind : null, id: tokenWindowId(window.window_id),
         unit: tokenWindowUnits.includes(window.unit) ? window.unit : null,
-        ...tokenLimitState(window), shared: window.shared === true,
+        ...tokenLimitState(window), shared: typeof window.shared === "boolean" ? window.shared : null,
         startedAt: tokenTimestamp(window.started_at), paceStartedAt: tokenTimestamp(window.pace_started_at),
         observedAt: tokenTimestamp(window.observed_at), observations: landedCount(window.observations),
         pace: optionalWork(window.unit === "percent" ? window.pace_percent_per_hour : window.pace_per_hour)
