@@ -506,6 +506,7 @@ async function verify(browser, origin, viewport) {
     await page.getByRole("button", {name:"日本語",exact:true}).click();
     await live.getByRole("button", {name:"利用枠",exact:true}).waitFor();
     await live.getByRole("button", {name:"利用枠",exact:true}).click();
+    await live.locator(".usage-limit-card").filter({hasText:/gemini/i}).first().waitFor();
     assert.equal(await live.locator(".usage-limit-card").filter({hasText:/gemini/i}).count(),4);
     assert.match(await live.locator(".usage-limit-card").filter({hasText:/gemini/i}).nth(0).innerText(),/5\s*時間.*個別/);
     assert.match(await live.locator(".usage-limit-card").filter({hasText:/gemini/i}).nth(1).innerText(),/5\s*時間.*共有/);
