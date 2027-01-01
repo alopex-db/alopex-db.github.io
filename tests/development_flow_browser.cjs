@@ -513,6 +513,7 @@ async function verify(browser, origin, viewport) {
     assert.match(await live.locator(".usage-limit-card").filter({hasText:/gemini/i}).nth(2).innerText(),/週次.*個別/);
     assert.match(await live.locator(".usage-limit-card").filter({hasText:/gemini/i}).nth(3).innerText(),/週次.*共有/);
     await live.getByRole("button", {name:"費用",exact:true}).click();
+    await page.waitForFunction(() => document.querySelector(".work-usage-scope")?.textContent.includes("Local T3 usage across all projects"));
     assert.match(await workTable.innerText(), /1.23M/);
     assert.match(await live.locator(".work-resource-section").textContent(), /ローカルT3全体/);
     await workTable.getByRole("link", {name:"詳細: Sample implementation",exact:true}).click();
