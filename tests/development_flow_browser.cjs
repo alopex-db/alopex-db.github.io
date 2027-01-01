@@ -202,6 +202,16 @@ async function verify(browser, origin, viewport) {
     const live = page.locator("#flow-live");
     await live.locator(".flow-live-card").nth(3).waitFor();
     console.log("Dashboard loaded");
+    const overviewUsage = live.locator("#overview-usage .token-usage-summary");
+    await overviewUsage.waitFor();
+    assert.equal(await overviewUsage.locator(".usage-current-value > .usage-value-unit").count(), 1,
+      "the work-token unit is separate from the primary number");
+    assert.equal(await overviewUsage.locator(".usage-totals .usage-total-card").count(), 2,
+      "Totals keeps two stacked-label metric cards");
+    await overviewUsage.getByRole("button", { name: "Limits", exact: true }).click();
+    assert.equal(await overviewUsage.locator("[aria-label='Usage period']").count(), 0,
+      "limit observations have no ineffective usage-period selector");
+    await overviewUsage.getByRole("button", { name: "Tokens", exact: true }).click();
     const toolbar = live.locator(".flow-overview-toolbar");
     assert.equal(await toolbar.getByText("Display period", { exact: true }).count(), 1);
     await toolbar.getByText("Comparison filters", { exact: true }).click();
@@ -658,3 +668,4 @@ async function run() {
   } finally { await browser.close(); server.close(); }
 }
 run().catch(e => { console.error(e); server.close(); process.exitCode = 1; });
+

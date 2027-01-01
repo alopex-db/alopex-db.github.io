@@ -1508,7 +1508,9 @@
       const b = button(usagePeriodLabel(days), () => { usageDays = days; queueRender(true); });
       b.setAttribute("aria-pressed", String(usageDays === days)); periods.append(b);
     });
-    controls.append(tabs); if (!sharedPeriod) controls.append(periods); box.append(controls);
+    controls.append(tabs);
+    if (!sharedPeriod && usageTab !== "limits") controls.append(periods);
+    box.append(controls);
     const range = core.usageCalendarRange(usageDays);
     const days = core.usageCalendarDays(data?.daily, usageDays);
     if (usageTab === "cost") {
@@ -1519,17 +1521,12 @@
           el("span", tr("API estimate", "API換算推定 · API estimate"), "usage-estimate-badge")
         );
         box.append(headline);
-        box.append(el("small",
-          tr("API-equivalent estimate from T3 accumulated usage (not billed spend) · ", "請求額ではなく T3 蓄積データの API 単価換算推定 · ") +
-          t3.rangeStart + " – " + t3.rangeEnd + " UTC · " +
-          tr("Observed days ", "観測日 ") + t3.observedDays + "/" + usageDays + " · " +
-          tr("Last observed ", "最終観測 ") + (t3.daily.at(-1)?.date || "—")));
+        box.append(el("small", t3.rangeStart + " – " + t3.rangeEnd + " UTC", "usage-period-note"));
         const unpricedPct = (t3.unpricedRatio * 100).toFixed(1) + "%";
         const unpricedNames = Object.keys(t3.unpricedModels || {}).sort();
         const unpricedLine = el("small",
-          "Unpriced " + unpricedPct + " " + tr("excluded from estimate", "を費用から除外") +
-          (unpricedNames.length ? " (" + tr("unknown rate: ", "単価不明: ") + unpricedNames.join(", ") + ")" : ""),
-          t3.unpricedTokens > 0 ? "usage-unpriced-note" : undefined);
+          tr("Unpriced", "単価不明") + " " + unpricedPct + (unpricedNames.length ? " · " + unpricedNames.join(", ") : ""),
+          t3.unpricedTokens > 0 ? "usage-unpriced-note" : "usage-period-note");
         box.append(unpricedLine);
         const typeRow = el("div", undefined, "usage-cost-types");
         [
@@ -1605,37 +1602,46 @@
           const remaining = Math.max(0, 100 * (1 - w.used / w.limit));
           const bar = el("progress"); bar.max = w.limit; bar.value = Math.max(0, w.limit - w.used);
           bar.setAttribute("aria-label", tr("Remaining capacity at observation", "観測時の残り枠"));
-          card.append(el("span", tokenWorkerNames[provider] + " · " + (tokenWindowKinds[w.kind]?.() ?? tr("Unknown window", "枠不明")) + " · " + tokenTime(w.observedAt), "usage-limit-name"),
-            el("strong", new Intl.NumberFormat(document.documentElement.lang, { maximumFractionDigits: 1 }).format(remaining) + "% " +
-              tr("remaining at observation", "観測時の残り")), bar);
+          const title = el("span", undefined, "usage-limit-name");
+          title.append(providerLabel(provider), " · ", tokenWindowKinds[w.kind]?.() ?? tr("Unknown window", "枠不明"));
+          const value = el("strong", undefined, "usage-limit-value");
+          value.append(el("span", new Intl.NumberFormat(document.documentElement.lang, { maximumFractionDigits: 1 }).format(remaining) + "%"),
+            el("small", tr("remaining", "残り")));
+          card.append(title, value, bar);
           const pace = core.tokenWindowPace(w, Date.now(), info.limitEvents ?? []);
           const reset = w.resetsAt ? tokenTime(w.resetsAt) : tr("Reset time unavailable", "リセット時刻不明");
           const until = Date.parse(w.resetsAt) - Date.now();
           const resetIn = Number.isFinite(until) && until > 0 ? " · " + tr("Reset in", "リセットまで") + " " +
             Math.ceil(until / 3600000) + tr(" h", " 時間") : "";
-          const status = pace.expired ? tr("Observation expired", "観測した枠は期限経過") :
-            pace.projectedAtReset === null ? tr("Pace unavailable", "ペース判定保留") :
-              pace.projectedAtReset > w.limit ? tr("Ahead of pace", "消費超過ペース") :
-                pace.projectedAtReset < w.limit ? tr("Under pace", "上限内ペース") : tr("On pace", "上限ペース");
+          const status = pace.expired ? ["×", tr("Expired", "期限切れ"), "expired"] :
+            pace.projectedAtReset === null ? ["?", tr("Unknown", "判定なし"), "unknown"] :
+              pace.projectedAtReset > w.limit ? ["↑", tr("Ahead", "超過"), "ahead"] :
+                pace.projectedAtReset < w.limit ? ["✓", tr("On pace", "順調"), "under"] : ["＝", tr("At limit", "上限通り"), "on"];
           const readings = el("div", undefined, "usage-limit-readings");
-          readings.append(el("small", reset + resetIn), el("small", status + (pace.projectedAtReset === null ? "" :
-            " · " + tr("Projected use at reset", "リセット時の使用見込み") + " " +
-              new Intl.NumberFormat(document.documentElement.lang, { maximumSignificantDigits: 3 }).format(pace.projectedAtReset) +
-              " " + (tokenLimitUnits[w.unit]?.() ?? ""))));
+          const state = el("span", undefined, "usage-limit-state usage-limit-state-" + status[2]);
+          state.setAttribute("aria-label", status[1]);
+          state.append(el("span", status[0], "usage-limit-state-icon"), el("span", status[1]));
+          readings.append(el("small", reset + resetIn), state);
+          if (w.observedAt) {
+            card.dataset.observedAt = w.observedAt;
+            card.setAttribute("aria-label", title.textContent + " · " + status[1] + " · " + tokenTime(w.observedAt));
+          }
           card.append(readings);
           limits.append(card);
         });
       });
-      box.append(limits, el("small", tr("Latest limit observations, independent of the usage period.",
-        "制限枠は直近の観測値です。使用量の期間選択とは独立しています。")));
+      box.append(limits);
       if (!limits.children.length) box.append(el("small", tr("No published limit observations.", "制限枠の公開観測なし。")));
     } else if (data) {
       const total = days.reduce((s, d) => s + d.work, 0);
-      box.append(el("strong", days.length ? core.compactNumber(total, document.documentElement.lang, tokenUnits()) : tokenUnavailable(), "flow-overview-value"),
-        el("small", (range ? range.start + " – " + range.end + " UTC · " : "") +
-          tr("UTC daily buckets; today may be partial", "UTC日次集計・当日分は途中経過")),
-        el("small", tr("Observed days", "観測日") + " " + days.length + "/" + usageDays + " · " +
-          tr("Last observed", "最終観測") + " " + (days.at(-1)?.date || "—")));
+      const headline = el("div", undefined, "usage-current-value");
+      headline.setAttribute("aria-label", tr("Work tokens", "作業トークン"));
+      headline.append(
+        el("strong", days.length ? core.compactNumber(total, document.documentElement.lang) : tokenUnavailable(), "flow-overview-value"),
+        el("small", tokenUnits(), "usage-value-unit")
+      );
+      box.append(headline,
+        el("small", range ? range.start + " – " + range.end + " UTC" : tr("No observed days", "観測日なし"), "usage-period-note"));
       const bars = el("div", undefined, "token-daily-bars");
       const max = Math.max(1, ...days.map(d => d.work));
       const composition = core.usageComposition(days, data.providers, usageDays);
@@ -1672,11 +1678,15 @@
       chart.append(bars, dates);
       plot.append(axis, chart); box.append(plot);
       const totals = el("div", undefined, "usage-totals");
-      [["Turns", "ターン", days.reduce((s, d) => s + d.turns, 0)],
-       ["Measured turns", "計測ターン", days.reduce((s, d) => s + d.measured_turns, 0)]].forEach(([en, ja, v]) => {
-        const row = el("div"); row.append(el("span", tr(en, ja)), compactValue(v)); totals.append(row);
+      [["Turns", "ターン", days.reduce((s, d) => s + d.turns, 0), tr("In selected period", "選択期間")],
+       ["Measured turns", "計測ターン", days.reduce((s, d) => s + d.measured_turns, 0), tr("With measured token usage", "使用量を計測")]].forEach(([en, ja, v, note]) => {
+        const row = el("div", undefined, "usage-total-card");
+        row.append(el("span", tr(en, ja)), compactValue(v), el("small", note));
+        totals.append(row);
       });
-      box.append(el("h3", tr("Totals", "合計内訳")), totals);
+      const totalsBlock = el("section", undefined, "usage-totals-block");
+      totalsBlock.append(el("h3", tr("Totals", "合計")), totals);
+      box.append(totalsBlock);
       const providers = el("div", undefined, "usage-providers");
       Object.entries(composition.totals).forEach(([provider, amount]) => {
         const row = el("div");
@@ -3476,3 +3486,4 @@
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start);
   else start();
 })();
+
