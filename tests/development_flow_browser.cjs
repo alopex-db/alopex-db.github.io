@@ -478,7 +478,7 @@ async function verify(browser, origin, viewport) {
     await live.getByRole("button", {name:"30d",exact:true}).click();
     await workTable.locator("tbody tr").nth(2).waitFor();
     await live.getByRole("button", {name:"Cost",exact:true}).click();
-    await live.getByText("Local T3 usage across all projects. This scope differs from work-linked costs above.",{exact:true}).waitFor();
+    await live.getByText("Local T3 usage across all projects. This scope differs from work-linked costs.",{exact:true}).waitFor();
     assert.match(await live.locator(".work-resource-section").innerText(), /Local T3 usage across all projects/);
     await live.locator(".work-usage-exact summary").press("Enter");
     assert.equal(await live.locator(".work-usage-exact").getAttribute("open"), "");

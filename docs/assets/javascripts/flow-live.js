@@ -1823,20 +1823,21 @@
     if(!rows.length) tableArea.append(el("p",tr("No work evidence in this selection.","選択した範囲に作業記録はありません。"),"work-empty"));
     tableArea.append(el("p",tr("One row per attempt. — = not measured. Details contain exact values, units and evidence. Elapsed time is not active execution time.","1行は1試行。— は未計測。詳細で正確な値・単位・根拠を確認できます。経過時間は実稼働時間とは異なります。"),"work-scope-note"));root.append(tableArea);
     const usageArea=el("section",undefined,"work-resource-section"); usageArea.append(el("h2",tr("Usage","使用量")),el("p",usageTab === "cost"
-      ? tr("Local T3 usage across all projects. This scope differs from work-linked costs above.","ローカルT3全体のAPI換算推定。上の仕事別費用とは対象が異なります。")
+      ? tr("Local T3 usage across all projects. This scope differs from work-linked costs.","ローカルT3全体のAPI換算推定。仕事別費用とは対象が異なります。")
+      : usageTab === "limits" ? tr("Provider capacity at each observation time, not a total over the selected period.","各提供元の観測時点の利用枠です。選択期間の合計ではありません。")
       : tr("Alopex organization usage, including work without outcome records. Providers are measurement sources.","Alopex組織の使用量。作業記録のない仕事も含む、提供元別の内訳です。"),"work-scope-note"));
     usageArea.append(tokenUsageSummary(data,false,true));
     const exactUsage=el("details",undefined,"work-usage-exact"); exactUsage.dataset.liveKey="work-usage-exact";
     exactUsage.append(el("summary",tr("Exact usage and daily values","使用量の正確な値・日別の詳細")));
     const tokenDays=core.usageCalendarDays(data?.daily,usageDays), costs=core.t3CostSummary(activeT3Usage(data),usageDays);
     const usageDefinition=el("dl",undefined,"work-exact-values");
-    [[tr("Work tokens","作業トークン"),tokenDays.length?exactNumber(tokenDays.reduce((s,d)=>s+d.work,0)):"—"],
-     [tr("API cost estimate","API換算推定"),costs?.pricedTurns?exactNumber(costs.usd,"USD"):"—"],
+    [[tr("Alopex organization work tokens","Alopex組織・作業トークン"),tokenDays.length?exactNumber(tokenDays.reduce((s,d)=>s+d.work,0)):"—"],
+     [tr("Local T3 API cost estimate","ローカルT3・API換算推定"),costs?.pricedTurns?exactNumber(costs.usd,"USD"):"—"],
      [tr("Unpriced share (tokens)","単価不明割合（トークン）"),costs?exactNumber(costs.unpricedRatio*100,"%"):"—"]
     ].forEach(([label,value])=>usageDefinition.append(el("dt",label),el("dd",value)));
     exactUsage.append(usageDefinition);
     const dates=[...new Set([...tokenDays.map(d=>d.date),...(costs?.daily || []).map(d=>d.date)])].sort();
-    exactUsage.append(tokenTable([tr("UTC day","UTC日"),tr("Work tokens","作業トークン"),tr("API estimate (USD)","API換算推定（USD）")],dates.map(date=>[
+    exactUsage.append(tokenTable([tr("UTC day","UTC日"),tr("Alopex tokens","Alopexトークン"),tr("T3 API estimate (USD)","T3 API換算推定（USD）")],dates.map(date=>[
       date,exactNumber(tokenDays.find(d=>d.date===date)?.work),exactNumber(costs?.daily.find(d=>d.date===date)?.api_estimate_usd)
     ])));
     usageArea.append(exactUsage);root.insertBefore(usageArea,summary);
