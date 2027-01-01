@@ -947,6 +947,7 @@
         if (valid(info?.work_tokens)) entry.workTokens += info.work_tokens;
         if (valid(info?.priced_turns)) entry.pricedTurns += info.priced_turns;
         if (valid(info?.unpriced_turns)) entry.unpricedTurns += info.unpriced_turns;
+        entry.turns = entry.pricedTurns + entry.unpricedTurns;
       }
       for (const [model, count] of Object.entries(row.unpriced_models || {})) {
         if (valid(count) && count > 0) unpricedModels[model] = (unpricedModels[model] || 0) + count;
@@ -954,11 +955,15 @@
     }
     const totalTokens = pricedTokens + unpricedTokens;
     const unpricedRatio = totalTokens > 0 ? unpricedTokens / totalTokens : 0;
+    const providerSessionCounts = snapshot.session_counts_as_of === range.end &&
+      snapshot.provider_session_counts?.[String(days)] && typeof snapshot.provider_session_counts[String(days)] === "object"
+      ? snapshot.provider_session_counts[String(days)] : null;
     return {
       usd, currency: snapshot.currency || "USD", costBasis: snapshot.cost_basis || "api_estimate",
       tokenTypeUsd: { input: inputUsd, output: outputUsd, cacheRead: cacheReadUsd, cacheWrite: cacheWriteUsd },
       pricedTokens, unpricedTokens, totalTokens, workTokens, unpricedRatio, pricedTurns, unpricedTurns,
       providers, unpricedModels, daily: rows, observedDays: rows.length,
+      providerSessionCounts,
       rangeStart: range.start, rangeEnd: range.end,
       sourceUpdatedAt: snapshot.source_updated_at || null,
       pricingUpdatedAt: snapshot.pricing_updated_at || null
@@ -1060,4 +1065,5 @@
   }
   return { compactNumber, workPeriod, usageCalendarRange, usageCalendarDays, t3CostSummary, usageComposition, workTokenLinks, workAttemptUsage, stratified, issueComparison, issueRange, issueValueScale, issueTimeScale, issueFlags, issueSeries, restoreEvidence, finalFailureBucket, failureBreakdown, definitions, filename, legacyEnvelope, routingDays, versionReason, outcomeCounts, artifactBytes, failureGroups, routeCategory, day, valid, median, p90, envelope, tokenData, tokenChart, tokenEvidence, tokenOutputDays, tokenOutputEvidence, tokenInterventionComparison, tokenWindowPace, tokenAssignedWork, tokenRepository, tokenIssueRows, tokenCommits, join, windowValue, series, mergeObservation, mergeReduction, ciTarget, effortMix, interventionGroups };
 });
+
 
