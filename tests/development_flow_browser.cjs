@@ -209,6 +209,7 @@ async function verify(browser, origin, viewport) {
     assert.equal(await overviewUsage.locator(".usage-totals .usage-total-card").count(), 2,
       "Totals keeps two stacked-label metric cards");
     await overviewUsage.getByRole("button", { name: "Limits", exact: true }).click();
+    await overviewUsage.locator("[aria-label='Usage period']").waitFor({ state: "detached" });
     assert.equal(await overviewUsage.locator("[aria-label='Usage period']").count(), 0,
       "limit observations have no ineffective usage-period selector");
     await overviewUsage.getByRole("button", { name: "Tokens", exact: true }).click();
