@@ -468,7 +468,7 @@ async function verify(browser, origin, viewport) {
     assert.equal(await tokenEvidence.locator("table, svg, .token-chart-plot").count(), 0);
     assert.equal(await tokenPanel.count(), 0);
     await tokenEvidence.getByRole("link", { name: "Open token management →" }).click();
-    await live.getByRole("heading", { name: "Development outcomes and usage", exact:true }).waitFor();
+    await live.getByRole("heading", { name: "Usage", exact:true }).waitFor();
     console.log("Outcomes loaded");
     const workTable = live.locator(".work-burden-table");
     await workTable.locator("tbody tr").first().waitFor();
