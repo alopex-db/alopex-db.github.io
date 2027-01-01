@@ -1612,7 +1612,7 @@
           const state = el("span", undefined, "usage-limit-state usage-limit-state-" + status[2]);
           state.setAttribute("aria-label", status[1]);
           state.title = status[1];
-          state.append(el("span", status[0], "usage-limit-state-icon"));
+          state.append(el("span", status[0], "usage-limit-state-icon"), el("span", status[1], "usage-limit-state-label"));
           readings.append(el("small", reset), state);
           if (w.observedAt) {
             card.dataset.observedAt = w.observedAt;
