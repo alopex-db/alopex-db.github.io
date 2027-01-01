@@ -97,6 +97,12 @@ async function verify(browser, origin, viewport) {
       { provider: "Claude", work: 500, issues: [{ number: 43, work: 250 }], categories: [], sessions: { handovers: 0 },
         limit_events: [{ kind: "window_change", observed_at: day(-3) + "T13:00:00Z", before: { duration_mins: 300 },
           after: { duration_mins: 240 }, cause: "private-thread" }] },
+      { provider: "Gemini", limit_windows: [
+        { kind: "five_hour", unit: "percent", used: 0, limit: 100, observed_at: hour(0), resets_at: hour(5) },
+        { kind: "five_hour", unit: "percent", used: 0, limit: 100, shared: true, observed_at: hour(0), resets_at: hour(5) },
+        { kind: "weekly", unit: "percent", used: 100, limit: 100, observed_at: hour(0), resets_at: hour(100) },
+        { kind: "weekly", unit: "percent", used: 0, limit: 100, shared: true, observed_at: hour(0), resets_at: hour(100) }
+      ] },
       { provider: "Grok", work: 0,
         daily: [{ date: day(-2), work: 0, landed_issues: 1, landed_issue_refs: [{ repo: "alopex", number: 43 }] }] },
       { provider: "private-machine", work: 100 }],
@@ -485,21 +491,29 @@ async function verify(browser, origin, viewport) {
     await live.getByRole("button", {name:"Today (UTC)",exact:true}).click();
     await workTable.locator("tbody tr").first().waitFor({state:"detached"});
     assert.equal(await workTable.locator("tbody tr").count(), 0);
-    assert.match(await live.locator(".work-period-label").innerText(), new RegExp(today));
+    assert.equal(await live.locator(".work-period-label").innerText(), "Display period");
+    assert.equal(await live.locator(".usage-period-note").count(), 0, "the selected date range is shown only by the chart axis");
     await live.getByRole("button", {name:"30d",exact:true}).click();
     await workTable.locator("tbody tr").nth(2).waitFor();
     await live.getByRole("button", {name:"Cost",exact:true}).click();
     await live.getByText("Local T3 usage across all projects. This scope differs from work-linked costs.",{exact:true}).waitFor();
-    assert.match(await live.locator(".work-resource-section").innerText(), /Local T3 usage across all projects/);
+    assert.match(await live.locator(".work-resource-section").textContent(), /Local T3 usage across all projects/);
     await live.locator(".work-usage-exact summary").press("Enter");
     assert.equal(await live.locator(".work-usage-exact").getAttribute("open"), "");
     await live.locator(".work-data-details summary").click();
     assert.match(await live.locator(".work-data-details").innerText(), /Review status checked \(including zero reviews\)/);
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),"work page fits viewport");
     await page.getByRole("button", {name:"日本語",exact:true}).click();
-    await live.getByRole("heading", {name:"開発成果と使用量",exact:true}).waitFor();
+    await live.getByRole("heading", {name:"使用量",exact:true}).waitFor();
+    await live.getByRole("button", {name:"利用枠",exact:true}).click();
+    assert.equal(await live.locator(".usage-limit-card").filter({hasText:"gemini"}).count(),4);
+    assert.match(await live.locator(".usage-limit-card").filter({hasText:"gemini"}).nth(0).innerText(),/5\s*時間.*個別/);
+    assert.match(await live.locator(".usage-limit-card").filter({hasText:"gemini"}).nth(1).innerText(),/5\s*時間.*共有/);
+    assert.match(await live.locator(".usage-limit-card").filter({hasText:"gemini"}).nth(2).innerText(),/週次.*個別/);
+    assert.match(await live.locator(".usage-limit-card").filter({hasText:"gemini"}).nth(3).innerText(),/週次.*共有/);
+    await live.getByRole("button", {name:"費用",exact:true}).click();
     assert.match(await workTable.innerText(), /1.23M/);
-    assert.match(await live.innerText(), /ローカルT3全体/);
+    assert.match(await live.locator(".work-resource-section").textContent(), /ローカルT3全体/);
     await workTable.getByRole("link", {name:"詳細: Sample implementation",exact:true}).click();
     await live.locator(".work-exact-detail").waitFor();
     assert.match(await live.innerText(), /1,234,567[\s\S]*0.004 USD/);
@@ -669,4 +683,5 @@ async function run() {
   } finally { await browser.close(); server.close(); }
 }
 run().catch(e => { console.error(e); server.close(); process.exitCode = 1; });
+
 

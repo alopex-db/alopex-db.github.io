@@ -1496,7 +1496,8 @@
     const controls = el("div", undefined, "usage-controls");
     const tabs = el("div", undefined, "flow-live-period-switch");
     tabs.setAttribute("aria-label", tr("Usage view", "使用量の表示"));
-    [["cost", "Cost", "$"], ["tokens", "Tokens", "▥"], ["limits", "Limits", "◷"]].forEach(([key, label, symbol]) => {
+    [["cost", tr("Cost", "費用"), "$"], ["tokens", tr("Tokens", "トークン"), "▥"],
+      ["limits", tr("Limits", "利用枠"), "◷"]].forEach(([key, label, symbol]) => {
       const b = button(null, () => { usageTab = key; queueRender(true); });
       b.append(compactMark(symbol), el("span", label));
       b.setAttribute("aria-pressed", String(usageTab === key)); tabs.append(b);
@@ -1604,6 +1605,7 @@
           bar.setAttribute("aria-label", tr("Remaining capacity at observation", "観測時の残り枠"));
           const title = el("span", undefined, "usage-limit-name");
           title.append(providerLabel(provider), " · ", tokenWindowKinds[w.kind]?.() ?? tr("Unknown window", "枠不明"));
+          if (w.shared !== null) title.append(" · ", w.shared ? tr("Shared", "共有") : tr("Dedicated", "個別"));
           const value = el("strong", undefined, "usage-limit-value");
           value.append(el("span", new Intl.NumberFormat(document.documentElement.lang, { maximumFractionDigits: 1 }).format(remaining) + "%"),
             el("small", tr("remaining", "残り")));
@@ -1640,8 +1642,7 @@
         el("strong", days.length ? core.compactNumber(total, document.documentElement.lang) : tokenUnavailable(), "flow-overview-value"),
         el("small", tokenUnits(), "usage-value-unit")
       );
-      box.append(headline,
-        el("small", range ? range.start + " – " + range.end + " UTC" : tr("No observed days", "観測日なし"), "usage-period-note"));
+      box.append(headline);
       const bars = el("div", undefined, "token-daily-bars");
       const max = Math.max(1, ...days.map(d => d.work));
       const composition = core.usageComposition(days, data.providers, usageDays);
@@ -1788,15 +1789,12 @@
     const root=el("section",undefined,"flow-details-view work-outcomes-page");
     root.append(detail(null,{},tr("← Dashboard","← ダッシュボード")));
     const header=el("header",undefined,"work-page-header");
-    if (document.querySelector('meta[name="flow-preview"]')) header.append(el("small",tr("PR preview","PRプレビュー"),"usage-estimate-badge"));
-    header.append(el("div",tr("DEVELOPMENT / WORK & RESOURCES","DEVELOPMENT / 成果と負担"),"work-eyebrow"),el("h1",tr("Development outcomes and usage","開発成果と使用量")));
     const controls=el("div",undefined,"work-global-controls");
-    controls.append(el("span", "alopex-db/alopex", "work-scope"));
     const periods=el("div",undefined,"flow-live-period-switch"); periods.setAttribute("aria-label",tr("Page period","ページ全体の期間"));
     [1,7,30,90].forEach(days=>{const b=button(usagePeriodLabel(days),()=>{
       usageDays=days; tokenDisplayDays=days; const url=new URL(location.href); url.searchParams.set("days",days); history.replaceState(null,"",url); queueRender(true);
     }); b.setAttribute("aria-pressed",String(days===usageDays)); periods.append(b);});
-    controls.append(periods); header.append(controls,el("p",range.start+" – "+range.end+" UTC", "work-period-label"));
+    controls.append(el("span",tr("Display period","表示期間"),"work-period-label"),periods); header.append(controls);
     root.append(header);
     const summary=el("section",undefined,"work-outcome-summary"); summary.append(el("h2",tr("Outcomes in recorded work","記録された仕事の成果")));
     const tiles=el("div",undefined,"work-summary-grid");
@@ -1832,10 +1830,14 @@
     });table.append(tbody); tableArea.append(table);
     if(!rows.length) tableArea.append(el("p",tr("No work evidence in this selection.","選択した範囲に作業記録はありません。"),"work-empty"));
     tableArea.append(el("p",tr("One row per attempt. — = not measured. Details contain exact values, units and evidence. Elapsed time is not active execution time.","1行は1試行。— は未計測。詳細で正確な値・単位・根拠を確認できます。経過時間は実稼働時間とは異なります。"),"work-scope-note"));root.append(tableArea);
-    const usageArea=el("section",undefined,"work-resource-section"); usageArea.append(el("h2",tr("Usage","使用量")),el("p",usageTab === "cost"
+    const usageArea=el("section",undefined,"work-resource-section");
+    const usageScope=el("details",undefined,"work-usage-scope");
+    usageScope.dataset.liveKey="work-usage-scope";
+    usageScope.append(el("summary",tr("Measurement scope","計測範囲")),el("p",usageTab === "cost"
       ? tr("Local T3 usage across all projects. This scope differs from work-linked costs.","ローカルT3全体のAPI換算推定。仕事別費用とは対象が異なります。")
       : usageTab === "limits" ? tr("Provider capacity at each observation time, not a total over the selected period.","各提供元の観測時点の利用枠です。選択期間の合計ではありません。")
       : tr("Alopex organization usage, including work without outcome records. Providers are measurement sources.","Alopex組織の使用量。作業記録のない仕事も含む、提供元別の内訳です。"),"work-scope-note"));
+    usageArea.append(usageScope);
     usageArea.append(tokenUsageSummary(data,false,true));
     const exactUsage=el("details",undefined,"work-usage-exact"); exactUsage.dataset.liveKey="work-usage-exact";
     exactUsage.append(el("summary",tr("Exact usage and daily values","使用量の正確な値・日別の詳細")));
@@ -3486,4 +3488,5 @@
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start);
   else start();
 })();
+
 

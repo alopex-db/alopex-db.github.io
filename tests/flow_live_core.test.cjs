@@ -308,7 +308,7 @@ test("optional worker measurements expose only approved identities and public ag
     issues: [{ number: 19, work: 20, tiers: { confirmed: 10, allocated: 8, estimated: 2 } }],
     categories: [{ key: "design", work: 30, tiers: null }],
     instructions: [{ at: "2026-12-21T01:30:00.000Z", action: "implement", issue: 19, category: null }],
-    windows: [{ kind: "weekly", id: null, unit: "credits", used: 30, limit: null, shared: false, duration: null,
+    windows: [{ kind: "weekly", id: null, unit: "credits", used: 30, limit: null, shared: null, duration: null,
       startedAt: null, paceStartedAt: null, resetsAt: null, observedAt: null, observations: null, pace: null },
     { kind: "five_hour", unit: "percent", used: 32, limit: 100, shared: true, startedAt: "2026-12-21T00:00:00.000Z",
       observedAt: "2026-12-21T02:00:00.000Z", resetsAt: "2026-12-21T05:00:00.000Z", observations: 3, pace: 0,
@@ -655,3 +655,4 @@ require('node:test')('links a squash merge SHA to the explicit work record', () 
     [{repo:'alopex', tier:'confirmed', sha:'merged', work:10}]);
   require('node:assert/strict').equal(result.linked[0].work_id, 'w');
 });
+
