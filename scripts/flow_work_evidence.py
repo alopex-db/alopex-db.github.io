@@ -65,3 +65,4 @@ def validate_work_record(row):
     if result.get("elapsed_seconds") is None and end_dt is not None:
         result["elapsed_seconds"] = round((end_dt - start_dt).total_seconds(), 3)
     return result
+
