@@ -4,8 +4,29 @@
   "scope": "local_t3_all_sessions",
   "cost_basis": "api_estimate",
   "currency": "USD",
-  "source_updated_at": "2027-01-01T06:19:20Z",
-  "pricing_updated_at": "2026-12-29T02:47:29Z",
+  "source_updated_at": "2027-01-01T14:23:55Z",
+  "session_counts_as_of": "2027-01-01",
+  "provider_session_counts": {
+    "1": {
+      "codex": 17
+    },
+    "7": {
+      "codex": 17
+    },
+    "30": {
+      "claude": 3,
+      "codex": 63,
+      "grok": 4,
+      "muse": 4
+    },
+    "90": {
+      "claude": 3,
+      "codex": 86,
+      "grok": 4,
+      "muse": 4
+    }
+  },
+  "pricing_updated_at": "2027-01-01T13:41:23.326000Z",
   "custom_rates_applied": false,
   "daily": [
     {
@@ -518,31 +539,46 @@
     },
     {
       "date": "2027-01-01",
-      "api_estimate_usd": 20.254,
-      "input_usd": 3.4767,
-      "output_usd": 2.5176,
-      "cache_read_usd": 14.2597,
+      "api_estimate_usd": 66.1693,
+      "input_usd": 7.4625,
+      "output_usd": 8.9815,
+      "cache_read_usd": 49.7253,
       "cache_write_usd": 0,
-      "priced_tokens": 14657705,
-      "unpriced_tokens": 0,
-      "total_tokens": 14657705,
-      "work_tokens": 398020,
-      "priced_turns": 107,
-      "unpriced_turns": 0,
+      "priced_tokens": 157681832,
+      "unpriced_tokens": 1944671,
+      "total_tokens": 159626503,
+      "work_tokens": 2935606,
+      "priced_turns": 1110,
+      "unpriced_turns": 38,
       "providers": {
         "codex": {
-          "api_estimate_usd": 20.254,
-          "priced_tokens": 14657705,
-          "unpriced_tokens": 0,
-          "work_tokens": 398020,
-          "priced_turns": 107,
-          "unpriced_turns": 0
+          "api_estimate_usd": 66.1693,
+          "priced_tokens": 157681832,
+          "unpriced_tokens": 1944671,
+          "work_tokens": 2935606,
+          "priced_turns": 1110,
+          "unpriced_turns": 38
         }
       },
-      "unpriced_models": {}
+      "unpriced_models": {
+        "codex-auto-review": 1944671
+      }
     }
   ],
   "models": [
+    {
+      "provider": "codex",
+      "model": "gpt-6-astra",
+      "priced": true,
+      "api_estimate_usd": 64.8105,
+      "total_tokens": 49570076,
+      "work_tokens": 908753,
+      "turns": 305,
+      "input_per_1m": 10,
+      "output_per_1m": 50,
+      "cache_read_per_1m": 1,
+      "cache_write_per_1m": 12.5
+    },
     {
       "provider": "codex",
       "model": "gpt-6.3-astra",
@@ -553,7 +589,7 @@
       "turns": 547,
       "input_per_1m": 8,
       "output_per_1m": 40,
-      "cache_read_per_1m": 0.4,
+      "cache_read_per_1m": 0.39999999999999997,
       "cache_write_per_1m": 10
     },
     {
@@ -566,31 +602,18 @@
       "turns": 307,
       "input_per_1m": 4,
       "output_per_1m": 20,
-      "cache_read_per_1m": 0.2,
+      "cache_read_per_1m": 0.19999999999999998,
       "cache_write_per_1m": 0
-    },
-    {
-      "provider": "codex",
-      "model": "gpt-6-astra",
-      "priced": true,
-      "api_estimate_usd": 20.254,
-      "total_tokens": 14657705,
-      "work_tokens": 398020,
-      "turns": 107,
-      "input_per_1m": 10,
-      "output_per_1m": 50,
-      "cache_read_per_1m": 1,
-      "cache_write_per_1m": 12.5
     },
     {
       "provider": "codex",
       "model": "gpt-6-luna",
       "priced": true,
-      "api_estimate_usd": 14.138,
-      "total_tokens": 1109526703,
-      "work_tokens": 20401307,
-      "turns": 7531,
-      "input_per_1m": 0.1,
+      "api_estimate_usd": 15.4968,
+      "total_tokens": 1217638459,
+      "work_tokens": 22114337,
+      "turns": 8336,
+      "input_per_1m": 0.09999999999999999,
       "output_per_1m": 0.5,
       "cache_read_per_1m": 0.01,
       "cache_write_per_1m": 0.125
@@ -605,7 +628,7 @@
       "turns": 84,
       "input_per_1m": 2,
       "output_per_1m": 10,
-      "cache_read_per_1m": 0.1,
+      "cache_read_per_1m": 0.09999999999999999,
       "cache_write_per_1m": 2.5
     },
     {
@@ -618,7 +641,7 @@
       "turns": 177,
       "input_per_1m": 1,
       "output_per_1m": 5,
-      "cache_read_per_1m": 0.05,
+      "cache_read_per_1m": 0.049999999999999996,
       "cache_write_per_1m": 1.25
     },
     {
@@ -639,9 +662,9 @@
       "model": "codex-auto-review",
       "priced": false,
       "api_estimate_usd": 0,
-      "total_tokens": 107477571,
-      "work_tokens": 5695495,
-      "turns": 1274
+      "total_tokens": 109422242,
+      "work_tokens": 6009318,
+      "turns": 1312
     },
     {
       "provider": "grok",
@@ -662,6 +685,7 @@
       "turns": 4
     }
   ],
-  "ingested_at": "2027-01-01T06:19:36Z"
+  "ingested_at": "2027-01-01T14:57:21Z"
 }
+
 
