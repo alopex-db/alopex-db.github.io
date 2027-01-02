@@ -165,6 +165,16 @@ async function verify(browser, origin, viewport) {
     {work_id:"work-two",attempt_id:"a1",agent_id:"reviewer-explicit",pr:56,title:"Sample fix",kind:"fix",difficulty:"high",risk:"medium",started_at:hour(-48),acceptance_result:"pending"},
     {work_id:"work-three",attempt_id:"a1",agent_id:"codex-explicit",pr:57,title:"Measured zero",kind:"test",difficulty:"low",risk:"low",started_at:hour(-48),tokens:0,cost:0,currency:"USD",elapsed_seconds:0,interventions:[],acceptance_result:"accepted"}
   ],history:Object.fromEntries([55,56,57].map(pr=>[String(pr),{created_at:hour(-48),recorded:true}]))};
+  data.local.cost_estimate = {schema:"flow-t3-usage-v1",currency:"USD",cost_basis:"api_estimate",
+    source_updated_at:new Date().toISOString(),session_counts_as_of:day(0),
+    provider_session_counts:{"30":{codex:63,grok:4,muse:4,claude:3}},daily:[{
+      date:day(-1),work_tokens:29837492,priced_tokens:1477874666,unpriced_tokens:2764146,
+      priced_turns:9918,unpriced_turns:4,api_estimate_usd:142.4605,
+      input_usd:110,output_usd:25,cache_read_usd:6,cache_write_usd:1.4605,
+      providers:{codex:{work_tokens:24998971,api_estimate_usd:117.9272,priced_turns:9915},
+        grok:{work_tokens:2764146,unpriced_turns:4},muse:{work_tokens:2028926,api_estimate_usd:22.2061,priced_turns:2},
+        claude:{work_tokens:45449,api_estimate_usd:2.3272,priced_turns:1}}
+    }]};
   let unavailable = new Set(), legacyStreams = new Set();
   await context.route("**/*", async route => {
     const u = new URL(route.request().url());
@@ -491,26 +501,36 @@ async function verify(browser, origin, viewport) {
     await tokenEvidence.getByRole("link", { name: "Open token management →" }).click();
     await live.getByRole("heading", { name: "Development outcomes and usage", exact:true }).waitFor();
     console.log("Outcomes loaded");
-    const workTable = live.locator(".work-burden-table");
-    await workTable.locator("tbody tr").first().waitFor();
-    assert.equal(await workTable.locator("tbody tr").count(), 3);
-    // The dashboard is a standalone screen: the current value is first, tabs and period sit right under it,
-    // and none of the documentation theme (header, sidebar, article frame, announcement, consent) exists.
+    const workTable = live.locator(".work-burden-section");
+    const workRows = workTable.locator(".work-burden-table tbody tr");
+    await workRows.first().waitFor();
+    assert.equal(await workRows.count(), 3, "measured work is listed first and the unmeasured row is in a closed disclosure");
+    assert.equal(await workTable.locator(".work-unmeasured[open]").count(), 0);
+    // The dashboard is a standalone screen: the current value leads a full-width priority order.
     const screen = await page.evaluate(() => {
       const value = document.querySelector(".work-resource-section .usage-current-value .flow-overview-value");
+      const summary = document.querySelector(".work-resource-section .work-outcome-summary");
       const controls = document.querySelector(".work-resource-section .usage-controls");
-      const valueBox = value.getBoundingClientRect(), controlsBox = controls.getBoundingClientRect();
-      return { valueTop: valueBox.top + scrollY, gap: controlsBox.top - valueBox.bottom,
+      const valueBox = value.getBoundingClientRect(), summaryBox = summary.getBoundingClientRect(), controlsBox = controls.getBoundingClientRect();
+      return { valueTop: valueBox.top + scrollY, statusGap: summaryBox.top - valueBox.bottom,
+        controlsAfterStatus: controlsBox.top >= summaryBox.bottom,
         chrome: document.querySelectorAll("header, aside, .md-header, .md-sidebar, .md-content, .md-footer, .md-typeset, [data-asopi-consent]").length,
         mdClasses: document.querySelectorAll("[class*='md-']").length,
         before: (() => { const out = []; for (const n of document.querySelectorAll("main *")) { if (n === value) break; if (n.closest(".flow-visually-hidden") || !n.checkVisibility()) continue; if (n.children.length === 0 && n.textContent.trim()) out.push(n.textContent.trim()); } return out; })() };
     });
     assert.ok(screen.valueTop <= 48, "the current value is at the top of the screen: " + screen.valueTop);
-    assert.ok(screen.gap <= 40,"tabs and period sit directly under the value: " + screen.gap);
+    assert.ok(screen.statusGap >= 0 && screen.statusGap < 28,"work status follows the current value: " + screen.statusGap);
+    assert.equal(screen.controlsAfterStatus, true, "period control follows the decision metrics");
     assert.equal(screen.chrome, 0, "no documentation header, sidebar, article frame, footer or consent banner");
     assert.equal(screen.mdClasses, 0, "no documentation theme classes");
     assert.deepEqual(screen.before, [], "no heading, date or scope text precedes the value");
     assert.equal(await live.locator(".token-usage-summary [aria-label='Usage period']").count(), 1);
+    assert.equal(await live.locator(".work-resource-section .work-outcome-summary").evaluate(n =>
+      n.closest(".token-usage-summary") !== null), true, "outcome metrics share the full-width usage order");
+    assert.equal(await live.locator(".work-resource-section .usage-providers").evaluate(n =>
+      n.previousElementSibling.classList.contains("work-outcome-summary")), true, "provider and cost follow work status");
+    assert.doesNotMatch(await live.locator(".work-resource-section").innerText(), /Observed PRs with work evidence|作業記録のあるPR|受入根拠は仕事ごとに確認/);
+    assert.match(await live.locator(".usage-totals-block").innerText(), /Reference|参考[\s\S]*Total tokens \(including cached\)|総トークン（キャッシュ込み）/);
     assert.equal(await live.locator(".work-global-controls, .work-page-header").count(), 0,
       "no separate page header or second period control above the value");
     assert.equal(await live.locator(".usage-provider-row").first().evaluate(row => {
@@ -520,24 +540,22 @@ async function verify(browser, origin, viewport) {
     }), true, "provider rows are narrow enough that the middle is not left empty");
     assert.doesNotMatch(await live.innerText(), /Codex · Implementation|Claude · Coordination|Agent performance/);
     assert.match(await workTable.innerText(), /Sample implementation[\s\S]*codex-explicit[\s\S]*Accepted/);
-    assert.match(await workTable.locator("tbody tr").first().innerText(), /1.23M[\s\S]*<0.01 USD/);
-    assert.equal(await live.locator(".work-resource-section").evaluate(n=>n.nextElementSibling.matches(".work-outcome-summary")),true,"usage remains above outcomes");
+    assert.match(await workRows.first().innerText(), /1.23M[\s\S]*<0.01 USD/);
     await workTable.getByRole("link", { name:"Details: Sample implementation", exact:true }).press("Enter");
     await live.locator(".work-exact-detail").waitFor();
     assert.match(await live.innerText(), /1,234,567[\s\S]*0.004 USD[\s\S]*3,661 seconds/);
     await live.getByRole("link", {name:"← Outcomes and usage"}).click();
     await live.getByLabel("Work type", {exact:true}).selectOption("fix");
-    await workTable.locator("tbody tr").nth(1).waitFor({state:"detached"});
-    assert.equal(await workTable.locator("tbody tr").count(), 1);
+    assert.equal(await workRows.count(), 1);
     await live.getByLabel("Work type", {exact:true}).selectOption("all");
-    await workTable.locator("tbody tr").nth(2).waitFor();
+    assert.equal(await workRows.count(), 3);
     await live.getByRole("button", {name:"Today (UTC)",exact:true}).click();
-    await workTable.locator("tbody tr").first().waitFor({state:"detached"});
-    assert.equal(await workTable.locator("tbody tr").count(), 0);
+    await workRows.first().waitFor({state:"detached"});
+    assert.equal(await workRows.count(), 0);
     assert.equal(await live.locator(".work-period-label").count(), 0,
       "selected date range is not repeated beneath the single period control");
     await live.getByRole("button", {name:"30d",exact:true}).click();
-    await workTable.locator("tbody tr").nth(2).waitFor();
+    assert.equal(await workRows.count(), 3);
     await live.getByRole("button", {name:"Cost",exact:true}).click();
     await live.getByText("Local T3 estimate",{exact:true}).waitFor();
     assert.match(await live.locator(".work-resource-section").innerText(), /Local T3 estimate/);
@@ -642,8 +660,38 @@ async function verify(browser, origin, viewport) {
     await page.goto(url);
     await live.locator(".flow-merge-card").getByText(/Missing PR timestamps/).first().waitFor();
     for (const route of ["", "&view=tokens", "&view=effects"]) {
-      await page.goto(url + route);
+      const tokenRoute = route === "&view=tokens";
+      await page.goto(tokenRoute ? origin + "/development/flow/?lang=ja&view=tokens" : url + route);
       await live.waitFor({ state: "visible" });
+      if (tokenRoute) {
+        assert.match(await live.locator(".usage-current-value").innerText(), /29\.8M/);
+        assert.match(await live.locator(".usage-totals-block").innerText(), /1\.48B/);
+        const order = await page.evaluate(() => {
+          const box = selector => document.querySelector(selector).getBoundingClientRect();
+          const value = box(".work-resource-section .usage-current-value");
+          const status = box(".work-resource-section .work-outcome-summary");
+          const providers = box(".work-resource-section .usage-providers");
+          const chart = box(".work-resource-section .usage-daily-plot");
+          const links = Array.from(document.querySelectorAll(".flow-section-links a"));
+          return { valueTop: value.top, valueLeft: value.left, statusLeft: status.left, statusTop: status.top,
+            providersTop: providers.top, chartTop: chart.top,
+            navLastRight: links.at(-1).getBoundingClientRect().right, width: innerWidth,
+            scrollWidth: document.documentElement.scrollWidth };
+        });
+        assert.ok(order.valueTop <= 48, "29.8M current value begins at the top of the viewport");
+        assert.ok(Math.abs(order.valueLeft - order.statusLeft) < 2, "the current value anchors the left edge of the full-screen priority order");
+        assert.ok(order.statusTop < order.providersTop && order.providersTop < order.chartTop,
+          "work status, provider and cost, then daily trend follow in priority order");
+        assert.ok(order.navLastRight <= order.width + 1, "the final bottom navigation item stays inside the viewport");
+        assert.ok(order.scrollWidth <= order.width + 1, "the token view has no horizontal overflow");
+        assert.doesNotMatch(await live.locator(".work-resource-section").innerText(),
+          /Observed PRs with work evidence|作業記録のあるPR|受入根拠は仕事ごとに確認/);
+        if (viewport.width === 1280 || viewport.width === 375) {
+          const screenshotDir = process.env.FLOW_TOKEN_SCREENSHOT_DIR || "research/flow-token-priority-jan02";
+          fs.mkdirSync(screenshotDir, { recursive: true });
+          await page.screenshot({ path: path.join(screenshotDir, `tokens-${viewport.width}.png`) });
+        }
+      }
       const hierarchy = await live.evaluate(node => Array.from(node.querySelectorAll(
         ".flow-overview-tile, .flow-review-metric, .flow-live-spark, .issue-chart"
       )).map(card => {
@@ -719,4 +767,5 @@ async function run() {
   } finally { await browser.close(); server.close(); }
 }
 run().catch(e => { console.error(e); server.close(); process.exitCode = 1; });
+
 
