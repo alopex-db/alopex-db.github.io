@@ -1,0 +1,59 @@
+{% extends "base.html" %}
+
+{% block extrahead %}
+  {{ super() }}
+  {% set page_title = page.meta.get("title", page.title) if page and page.meta else (page.title if page else config.site_name) %}
+  {% set page_desc = page.meta.get("description", config.site_description) if page and page.meta else config.site_description %}
+  {% set social_image = config.site_url ~ "assets/images/brand/social-preview.png" %}
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="{{ config.site_name }}">
+  <meta property="og:title" content="{{ page_title }} &middot; {{ config.site_name }}">
+  <meta property="og:description" content="{{ page_desc }}">
+  <meta property="og:image" content="{{ social_image }}">
+  <meta property="og:image:width" content="1280">
+  <meta property="og:image:height" content="640">
+  <meta property="og:url" content="{{ page.canonical_url if page else config.site_url }}">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:site" content="@asopitech_iot">
+  <meta name="twitter:title" content="{{ page_title }} &middot; {{ config.site_name }}">
+  <meta name="twitter:description" content="{{ page_desc }}">
+  <meta name="twitter:image" content="{{ social_image }}">
+  <link rel="stylesheet" href="https://assets.asopi.tech/consent/v1/consent.css">
+  <script
+    data-asopi-consent
+    data-measurement-id="G-84QN39HSQX"
+    data-consent-version="1"
+    data-policy-url="https://asopi.tech/privacy"
+    data-policy-url-en="https://asopi.tech/en/privacy/"
+    data-linker-domains="asopi.tech,project-jvlang.github.io,alopex-db.github.io,asopitech.github.io,asopitech-labs.github.io,buymeacoffee.com"
+    src="https://assets.asopi.tech/consent/v1/consent.js"
+    defer></script>
+  <script>
+    document.addEventListener('DOMContentLoaded', function () {
+      var link = document.getElementById('asopi-consent-settings');
+      if (link) link.addEventListener('click', function (event) {
+        event.preventDefault();
+        if (window.AsopiConsentBanner) window.AsopiConsentBanner.showSettings();
+      });
+
+      document.addEventListener('click', function (event) {
+        var cta = event.target.closest('[data-analytics-event]');
+        if (cta && typeof window.gtag === 'function') {
+          window.gtag('event', cta.dataset.analyticsEvent, {
+            link_url: cta.href,
+            link_text: cta.textContent.trim()
+          });
+        }
+      });
+    });
+  </script>
+{% endblock %}
+
+{% block announce %}
+  <strong>Pre-1.0 and shipping:</strong> the engine, CLI, and Python wheels are published on
+  <a href="https://crates.io/crates/alopex-embedded">crates.io</a> and
+  <a href="https://pypi.org/project/alopex/">PyPI</a>.
+  <a href="https://github.com/alopex-db/alopex">&#11088; Star it on GitHub</a> or
+  <a href="https://github.com/sponsors/asopitech?metadata_source=alopex_db_docs&metadata_campaign=sponsor_early_access&metadata_content=docs_announce_bar"
+     data-analytics-event="docs_announce_sponsor_click">&#10084; sponsor the work</a>.
+{% endblock %}

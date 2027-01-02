@@ -1,0 +1,615 @@
+<!doctype html><html lang=en class=no-js> <head><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><meta name=description content="Recent releases across Alopex DB, Skulk, and Chirps"><meta name=author content="Alopex DB Team"><link href=https://alopex-db.github.io/releases/ rel=canonical><link href=../roadmap/ rel=prev><link href=../development/flow/ rel=next><link rel=icon href=../assets/images/brand/favicon.png><meta name=generator content="mkdocs-1.6.1, mkdocs-material-9.8.3"><title>Release History - Alopex DB</title><link rel=stylesheet href=../assets/stylesheets/main.57a0d79d.min.css><link rel=stylesheet href=../assets/stylesheets/palette.fb2fffe2.min.css><link rel=preconnect href=https://fonts.gstatic.com crossorigin><link rel=stylesheet href="https://fonts.googleapis.com/css?family=Inter:300,300i,400,400i,700,700i%7CJetBrains+Mono:400,400i,700,700i&display=fallback"><style>:root{--md-text-font:"Inter";--md-code-font:"JetBrains Mono"}</style><link rel=stylesheet href=../assets/stylesheets/extra.css><script>__md_scope=new URL("..",location),__md_hash=e=>[...e].reduce((e,_)=>(e<<5)-e+_.charCodeAt(0),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script><meta property=og:type content=website><meta property=og:site_name content="Alopex DB"><meta property=og:title content="Release History · Alopex DB"><meta property=og:description content="Recent releases across Alopex DB, Skulk, and Chirps"><meta property=og:image content=https://alopex-db.github.io/assets/images/brand/social-preview.png><meta property=og:image:width content=1280><meta property=og:image:height content=640><meta content=https://alopex-db.github.io/releases/ property=og:url><meta name=twitter:card content=summary_large_image><meta name=twitter:site content=@asopitech_iot><meta name=twitter:title content="Release History · Alopex DB"><meta name=twitter:description content="Recent releases across Alopex DB, Skulk, and Chirps"><meta name=twitter:image content=https://alopex-db.github.io/assets/images/brand/social-preview.png><link rel=stylesheet href=https://assets.asopi.tech/consent/v1/consent.css><script data-asopi-consent data-measurement-id=G-84QN39HSQX data-consent-version=1 data-policy-url=https://asopi.tech/privacy data-policy-url-en=https://asopi.tech/en/privacy/ data-linker-domains=asopi.tech,project-jvlang.github.io,alopex-db.github.io,asopitech.github.io,asopitech-labs.github.io,buymeacoffee.com src=https://assets.asopi.tech/consent/v1/consent.js defer></script><script>
+    document.addEventListener('DOMContentLoaded', function () {
+      var link = document.getElementById('asopi-consent-settings');
+      if (link) link.addEventListener('click', function (event) {
+        event.preventDefault();
+        if (window.AsopiConsentBanner) window.AsopiConsentBanner.showSettings();
+      });
+
+      document.addEventListener('click', function (event) {
+        var cta = event.target.closest('[data-analytics-event]');
+        if (cta && typeof window.gtag === 'function') {
+          window.gtag('event', cta.dataset.analyticsEvent, {
+            link_url: cta.href,
+            link_text: cta.textContent.trim()
+          });
+        }
+      });
+    });
+  </script></head> <body dir=ltr data-md-color-scheme=slate data-md-color-primary=indigo data-md-color-accent=cyan> <input class=md-toggle data-md-toggle=drawer type=checkbox id=__drawer autocomplete=off> <input class=md-toggle data-md-toggle=search type=checkbox id=__search autocomplete=off> <label class=md-overlay for=__drawer></label> <div data-md-component=skip> <a href=#release-history class=md-skip> Skip to content </a> </div> <div data-md-component=announce> <aside class=md-banner> <div class="md-banner__inner md-grid md-typeset"> <button class="md-banner__button md-icon" aria-label="Don't show this again"> <svg xmlns=http://www.w3.org/2000/svg viewbox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg> </button> <strong>Pre-1.0 and shipping:</strong> the engine, CLI, and Python wheels are published on <a href=https://crates.io/crates/alopex-embedded>crates.io</a> and <a href=https://pypi.org/project/alopex/ >PyPI</a>. <a href=https://github.com/alopex-db/alopex>&#11088; Star it on GitHub</a> or <a href="https://github.com/sponsors/asopitech?metadata_source=alopex_db_docs&metadata_campaign=sponsor_early_access&metadata_content=docs_announce_bar" data-analytics-event=docs_announce_sponsor_click>&#10084; sponsor the work</a>. </div> <script>var el=document.querySelector("[data-md-component=announce]");if(el){var content=el.querySelector(".md-typeset");__md_hash(content.innerHTML)===__md_get("__announce")&&(el.hidden=!0)}</script> </aside> </div> <header class="md-header md-header--shadow md-header--lifted" data-md-component=header> <nav class="md-header__inner md-grid" aria-label=Header> <a href=.. title="Alopex DB" class="md-header__button md-logo" aria-label="Alopex DB" data-md-component=logo> <img src=../assets/images/brand/mark-dark-256.png alt=logo> </a> <label class="md-header__button md-icon" for=__drawer> <svg xmlns=http://www.w3.org/2000/svg viewbox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg> </label> <div class=md-header__title data-md-component=header-title> <div class=md-header__ellipsis> <div class=md-header__topic> <span class=md-ellipsis> Alopex DB </span> </div> <div class=md-header__topic data-md-component=header-topic> <span class=md-ellipsis> Release History </span> </div> </div> </div> <form class=md-header__option data-md-component=palette> <input class=md-option data-md-color-media data-md-color-scheme=slate data-md-color-primary=indigo data-md-color-accent=cyan aria-label="Switch to light mode" type=radio name=__palette id=__palette_0> <label class="md-header__button md-icon" title="Switch to light mode" for=__palette_1 hidden> <svg xmlns=http://www.w3.org/2000/svg viewbox="0 0 24 24"><path d="M12 18c-.89 0-1.74-.2-2.5-.55C11.56 16.5 13 14.42 13 12s-1.44-4.5-3.5-5.45C10.26 6.2 11.11 6 12 6a6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg> </label> <input class=md-option data-md-color-media data-md-color-scheme=default data-md-color-primary=indigo data-md-color-accent=cyan aria-label="Switch to dark mode" type=radio name=__palette id=__palette_1> <label class="md-header__button md-icon" title="Switch to dark mode" for=__palette_0 hidden> <svg xmlns=http://www.w3.org/2000/svg viewbox="0 0 24 24"><path d="M12 8a4 4 0 0 0-4 4 4 4 0 0 0 4 4 4 4 0 0 0 4-4 4 4 0 0 0-4-4m0 10a6 6 0 0 1-6-6 6 6 0 0 1 6-6 6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg> </label> </form> <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script> <label class="md-header__button md-icon" for=__search> <svg xmlns=http://www.w3.org/2000/svg viewbox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg> </label> <div class=md-search data-md-component=search role=dialog> <label class=md-search__overlay for=__search></label> <div class=md-search__inner role=search> <form class=md-search__form name=search> <input type=text class=md-search__input name=query aria-label=Search placeholder=Search autocapitalize=off autocorrect=off autocomplete=off spellcheck=false data-md-component=search-query required> <label class="md-search__icon md-icon" for=__search> <svg xmlns=http://www.w3.org/2000/svg viewbox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg> <svg xmlns=http://www.w3.org/2000/svg viewbox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg> </label> <nav class=md-search__options aria-label=Search> <a href=javascript:void(0) class="md-search__icon md-icon" title=Share aria-label=Share data-clipboard data-clipboard-text data-md-component=search-share tabindex=-1> <svg xmlns=http://www.w3.org/2000/svg viewbox="0 0 24 24"><path d="M18 16.08c-.76 0-1.44.3-1.96.77L8.91 12.7c.05-.23.09-.46.09-.7s-.04-.47-.09-.7l7.05-4.11c.54.5 1.25.81 2.04.81a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3c0 .24.04.47.09.7L8.04 9.81C7.5 9.31 6.79 9 6 9a3 3 0 0 0-3 3 3 3 0 0 0 3 3c.79 0 1.5-.31 2.04-.81l7.12 4.15c-.05.21-.08.43-.08.66 0 1.61 1.31 2.91 2.92 2.91s2.92-1.3 2.92-2.91A2.92 2.92 0 0 0 18 16.08"/></svg> </a> <button type=reset class="md-search__icon md-icon" title=Clear aria-label=Clear tabindex=-1> <svg xmlns=http://www.w3.org/2000/svg viewbox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg> </button> </nav> <div class=md-search__suggest data-md-component=search-suggest></div> </form> <div class=md-search__output> <div class=md-search__scrollwrap tabindex=0 data-md-scrollfix> <div class=md-search-result data-md-component=search-result> <div class=md-search-result__meta> Initializing search </div> <ol class=md-search-result__list role=presentation></ol> </div> </div> </div> </div> </div> <div class=md-header__source> <a href=https://github.com/alopex-db/alopex title="Go to repository" class=md-source data-md-component=source> <div class="md-source__icon md-icon"> <svg xmlns=http://www.w3.org/2000/svg viewbox="0 0 512 512"><!-- Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M173.9 397.4c0 2-2.3 3.6-5.2 3.6-3.3.3-5.6-1.3-5.6-3.6 0-2 2.3-3.6 5.2-3.6 3-.3 5.6 1.3 5.6 3.6m-31.1-4.5c-.7 2 1.3 4.3 4.3 4.9 2.6 1 5.6 0 6.2-2s-1.3-4.3-4.3-5.2c-2.6-.7-5.5.3-6.2 2.3m44.2-1.7c-2.9.7-4.9 2.6-4.6 4.9.3 2 2.9 3.3 5.9 2.6 2.9-.7 4.9-2.6 4.6-4.6-.3-1.9-3-3.2-5.9-2.9M252.8 8C114.1 8 8 113.3 8 252c0 110.9 69.8 205.8 169.5 239.2 12.8 2.3 17.3-5.6 17.3-12.1 0-6.2-.3-40.4-.3-61.4 0 0-70 15-84.7-29.8 0 0-11.4-29.1-27.8-36.6 0 0-22.9-15.7 1.6-15.4 0 0 24.9 2 38.6 25.8 21.9 38.6 58.6 27.5 72.9 20.9 2.3-16 8.8-27.1 16-33.7-55.9-6.2-112.3-14.3-112.3-110.5 0-27.5 7.6-41.3 23.6-58.9-2.6-6.5-11.1-33.3 2.6-67.9 20.9-6.5 69 27 69 27 20-5.6 41.5-8.5 62.8-8.5s42.8 2.9 62.8 8.5c0 0 48.1-33.6 69-27 13.7 34.7 5.2 61.4 2.6 67.9 16 17.7 25.8 31.5 25.8 58.9 0 96.5-58.9 104.2-114.8 110.5 9.2 7.9 17 22.9 17 46.4 0 33.7-.3 75.4-.3 83.6 0 6.5 4.6 14.4 17.3 12.1C436.2 457.8 504 362.9 504 252 504 113.3 391.5 8 252.8 8M105.2 352.9c-1.3 1-1 3.3.7 5.2 1.6 1.6 3.9 2.3 5.2 1 1.3-1 1-3.3-.7-5.2-1.6-1.6-3.9-2.3-5.2-1m-10.8-8.1c-.7 1.3.3 2.9 2.3 3.9 1.6 1 3.6.7 4.3-.7.7-1.3-.3-2.9-2.3-3.9-2-.6-3.6-.3-4.3.7m32.4 35.6c-1.6 1.3-1 4.3 1.3 6.2 2.3 2.3 5.2 2.6 6.5 1 1.3-1.3.7-4.3-1.3-6.2-2.2-2.3-5.2-2.6-6.5-1m-11.4-14.7c-1.6 1-1.6 3.6 0 5.9s4.3 3.3 5.6 2.3c1.6-1.3 1.6-3.9 0-6.2-1.4-2.3-4-3.3-5.6-2"/></svg> </div> <div class=md-source__repository> alopex-db/alopex </div> </a> </div> </nav> <nav class=md-tabs aria-label=Tabs data-md-component=tabs> <div class=md-grid> <ul class=md-tabs__list> <li class=md-tabs__item> <a href=.. class=md-tabs__link> Home </a> </li> <li class=md-tabs__item> <a href=../getting-started/quickstart/ class=md-tabs__link> Getting Started </a> </li> <li class=md-tabs__item> <a href=../concepts/overview/ class=md-tabs__link> Concepts </a> </li> <li class=md-tabs__item> <a href=../guides/sql-vector/ class=md-tabs__link> Guides </a> </li> <li class=md-tabs__item> <a href=../roadmap/ class=md-tabs__link> Roadmap </a> </li> <li class="md-tabs__item md-tabs__item--active"> <a href=./ class=md-tabs__link> Release History </a> </li> <li class=md-tabs__item> <a href=../development/flow/ class=md-tabs__link> Development flow </a> </li> <li class=md-tabs__item> <a href=../contributing/ class=md-tabs__link> Contributing </a> </li> <li class=md-tabs__item> <a href=/#alopex-enterprise class=md-tabs__link> Enterprise package (in design) </a> </li> <li class=md-tabs__item> <a href=/#sponsor-early-access class=md-tabs__link> Sponsor early access </a> </li> </ul> </div> </nav> </header> <div class=md-container data-md-component=container> <main class=md-main data-md-component=main> <div class="md-main__inner md-grid"> <div class="md-sidebar md-sidebar--primary" data-md-component=sidebar data-md-type=navigation> <div class=md-sidebar__scrollwrap> <div class=md-sidebar__inner> <nav class="md-nav md-nav--primary md-nav--lifted" aria-label=Navigation data-md-level=0> <label class=md-nav__title for=__drawer> <a href=.. title="Alopex DB" class="md-nav__button md-logo" aria-label="Alopex DB" data-md-component=logo> <img src=../assets/images/brand/mark-dark-256.png alt=logo> </a> Alopex DB </label> <div class=md-nav__source> <a href=https://github.com/alopex-db/alopex title="Go to repository" class=md-source data-md-component=source> <div class="md-source__icon md-icon"> <svg xmlns=http://www.w3.org/2000/svg viewbox="0 0 512 512"><!-- Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M173.9 397.4c0 2-2.3 3.6-5.2 3.6-3.3.3-5.6-1.3-5.6-3.6 0-2 2.3-3.6 5.2-3.6 3-.3 5.6 1.3 5.6 3.6m-31.1-4.5c-.7 2 1.3 4.3 4.3 4.9 2.6 1 5.6 0 6.2-2s-1.3-4.3-4.3-5.2c-2.6-.7-5.5.3-6.2 2.3m44.2-1.7c-2.9.7-4.9 2.6-4.6 4.9.3 2 2.9 3.3 5.9 2.6 2.9-.7 4.9-2.6 4.6-4.6-.3-1.9-3-3.2-5.9-2.9M252.8 8C114.1 8 8 113.3 8 252c0 110.9 69.8 205.8 169.5 239.2 12.8 2.3 17.3-5.6 17.3-12.1 0-6.2-.3-40.4-.3-61.4 0 0-70 15-84.7-29.8 0 0-11.4-29.1-27.8-36.6 0 0-22.9-15.7 1.6-15.4 0 0 24.9 2 38.6 25.8 21.9 38.6 58.6 27.5 72.9 20.9 2.3-16 8.8-27.1 16-33.7-55.9-6.2-112.3-14.3-112.3-110.5 0-27.5 7.6-41.3 23.6-58.9-2.6-6.5-11.1-33.3 2.6-67.9 20.9-6.5 69 27 69 27 20-5.6 41.5-8.5 62.8-8.5s42.8 2.9 62.8 8.5c0 0 48.1-33.6 69-27 13.7 34.7 5.2 61.4 2.6 67.9 16 17.7 25.8 31.5 25.8 58.9 0 96.5-58.9 104.2-114.8 110.5 9.2 7.9 17 22.9 17 46.4 0 33.7-.3 75.4-.3 83.6 0 6.5 4.6 14.4 17.3 12.1C436.2 457.8 504 362.9 504 252 504 113.3 391.5 8 252.8 8M105.2 352.9c-1.3 1-1 3.3.7 5.2 1.6 1.6 3.9 2.3 5.2 1 1.3-1 1-3.3-.7-5.2-1.6-1.6-3.9-2.3-5.2-1m-10.8-8.1c-.7 1.3.3 2.9 2.3 3.9 1.6 1 3.6.7 4.3-.7.7-1.3-.3-2.9-2.3-3.9-2-.6-3.6-.3-4.3.7m32.4 35.6c-1.6 1.3-1 4.3 1.3 6.2 2.3 2.3 5.2 2.6 6.5 1 1.3-1.3.7-4.3-1.3-6.2-2.2-2.3-5.2-2.6-6.5-1m-11.4-14.7c-1.6 1-1.6 3.6 0 5.9s4.3 3.3 5.6 2.3c1.6-1.3 1.6-3.9 0-6.2-1.4-2.3-4-3.3-5.6-2"/></svg> </div> <div class=md-source__repository> alopex-db/alopex </div> </a> </div> <ul class=md-nav__list data-md-scrollfix> <li class=md-nav__item> <a href=.. class=md-nav__link> <span class=md-ellipsis> Home </span> </a> </li> <li class="md-nav__item md-nav__item--nested"> <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type=checkbox id=__nav_2> <label class=md-nav__link for=__nav_2 id=__nav_2_label tabindex=0> <span class=md-ellipsis> Getting Started </span> <span class="md-nav__icon md-icon"></span> </label> <nav class=md-nav data-md-level=1 aria-labelledby=__nav_2_label aria-expanded=false> <label class=md-nav__title for=__nav_2> <span class="md-nav__icon md-icon"></span> Getting Started </label> <ul class=md-nav__list data-md-scrollfix> <li class=md-nav__item> <a href=../getting-started/quickstart/ class=md-nav__link> <span class=md-ellipsis> Quick Start </span> </a> </li> <li class=md-nav__item> <a href=../getting-started/installation/ class=md-nav__link> <span class=md-ellipsis> Installation </span> </a> </li> <li class=md-nav__item> <a href=../getting-started/skulk/ class=md-nav__link> <span class=md-ellipsis> Skulk Quick Start </span> </a> </li> <li class=md-nav__item> <a href=../getting-started/trail/ class=md-nav__link> <span class=md-ellipsis> Trail Preview </span> </a> </li> </ul> </nav> </li> <li class="md-nav__item md-nav__item--nested"> <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type=checkbox id=__nav_3> <label class=md-nav__link for=__nav_3 id=__nav_3_label tabindex=0> <span class=md-ellipsis> Concepts </span> <span class="md-nav__icon md-icon"></span> </label> <nav class=md-nav data-md-level=1 aria-labelledby=__nav_3_label aria-expanded=false> <label class=md-nav__title for=__nav_3> <span class="md-nav__icon md-icon"></span> Concepts </label> <ul class=md-nav__list data-md-scrollfix> <li class=md-nav__item> <a href=../concepts/overview/ class=md-nav__link> <span class=md-ellipsis> Overview </span> </a> </li> <li class=md-nav__item> <a href=../concepts/modes/ class=md-nav__link> <span class=md-ellipsis> Any Scale </span> </a> </li> <li class=md-nav__item> <a href=../concepts/chirps/ class=md-nav__link> <span class=md-ellipsis> Chirps </span> </a> </li> <li class=md-nav__item> <a href=../concepts/skulk/ class=md-nav__link> <span class=md-ellipsis> Skulk (Time-Series) </span> </a> </li> <li class=md-nav__item> <a href=../concepts/trail/ class=md-nav__link> <span class=md-ellipsis> Trail (Logs & Events) </span> </a> </li> <li class=md-nav__item> <a href=../concepts/otel/ class=md-nav__link> <span class=md-ellipsis> OTel (Observability) </span> </a> </li> <li class=md-nav__item> <a href=../concepts/vector-search/ class=md-nav__link> <span class=md-ellipsis> Vector Search </span> </a> </li> <li class=md-nav__item> <a href=../concepts/architecture/ class=md-nav__link> <span class=md-ellipsis> Architecture </span> </a> </li> </ul> </nav> </li> <li class="md-nav__item md-nav__item--nested"> <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type=checkbox id=__nav_4> <label class=md-nav__link for=__nav_4 id=__nav_4_label tabindex=0> <span class=md-ellipsis> Guides </span> <span class="md-nav__icon md-icon"></span> </label> <nav class=md-nav data-md-level=1 aria-labelledby=__nav_4_label aria-expanded=false> <label class=md-nav__title for=__nav_4> <span class="md-nav__icon md-icon"></span> Guides </label> <ul class=md-nav__list data-md-scrollfix> <li class=md-nav__item> <a href=../guides/sql-vector/ class=md-nav__link> <span class=md-ellipsis> SQL + Vector </span> </a> </li> <li class=md-nav__item> <a href=../guides/python/ class=md-nav__link> <span class=md-ellipsis> Python </span> </a> </li> <li class=md-nav__item> <a href=../guides/dataframe/ class=md-nav__link> <span class=md-ellipsis> DataFrame API </span> </a> </li> <li class=md-nav__item> <a href=../guides/skulk-ingest/ class=md-nav__link> <span class=md-ellipsis> Skulk Ingest </span> </a> </li> </ul> </nav> </li> <li class=md-nav__item> <a href=../roadmap/ class=md-nav__link> <span class=md-ellipsis> Roadmap </span> </a> </li> <li class="md-nav__item md-nav__item--active"> <input class="md-nav__toggle md-toggle" type=checkbox id=__toc> <label class="md-nav__link md-nav__link--active" for=__toc> <span class=md-ellipsis> Release History </span> <span class="md-nav__icon md-icon"></span> </label> <a href=./ class="md-nav__link md-nav__link--active"> <span class=md-ellipsis> Release History </span> </a> <nav class="md-nav md-nav--secondary" aria-label="Table of contents"> <label class=md-nav__title for=__toc> <span class="md-nav__icon md-icon"></span> Table of contents </label> <ul class=md-nav__list data-md-component=toc data-md-scrollfix> <li class=md-nav__item> <a href=#published-release-notes class=md-nav__link> <span class=md-ellipsis> Published release notes </span> </a> <nav class=md-nav aria-label="Published release notes"> <ul class=md-nav__list> <li class=md-nav__item> <a href=#alopex-db class=md-nav__link> <span class=md-ellipsis> Alopex DB </span> </a> </li> <li class=md-nav__item> <a href=#skulk class=md-nav__link> <span class=md-ellipsis> Skulk </span> </a> </li> <li class=md-nav__item> <a href=#chirps class=md-nav__link> <span class=md-ellipsis> Chirps </span> </a> </li> </ul> </nav> </li> <li class=md-nav__item> <a href=#alopex-db-v0811v0817 class=md-nav__link> <span class=md-ellipsis> Alopex DB v0.8.11–v0.8.17 </span> </a> <nav class=md-nav aria-label="Alopex DB v0.8.11–v0.8.17"> <ul class=md-nav__list> <li class=md-nav__item> <a href=#v0817-december-12-2026 class=md-nav__link> <span class=md-ellipsis> v0.8.17 — December 12, 2026 </span> </a> </li> <li class=md-nav__item> <a href=#v0816-october-19-2026 class=md-nav__link> <span class=md-ellipsis> v0.8.16 — October 19, 2026 </span> </a> </li> <li class=md-nav__item> <a href=#v0815-september-24-2026 class=md-nav__link> <span class=md-ellipsis> v0.8.15 — September 24, 2026 </span> </a> </li> <li class=md-nav__item> <a href=#v0814-september-24-2026 class=md-nav__link> <span class=md-ellipsis> v0.8.14 — September 24, 2026 </span> </a> </li> <li class=md-nav__item> <a href=#v0813-september-17-2026 class=md-nav__link> <span class=md-ellipsis> v0.8.13 — September 17, 2026 </span> </a> </li> <li class=md-nav__item> <a href=#v0812-september-12-2026 class=md-nav__link> <span class=md-ellipsis> v0.8.12 — September 12, 2026 </span> </a> </li> <li class=md-nav__item> <a href=#v0811-september-7-2026 class=md-nav__link> <span class=md-ellipsis> v0.8.11 — September 7, 2026 </span> </a> </li> </ul> </nav> </li> <li class=md-nav__item> <a href=#chirps-v070 class=md-nav__link> <span class=md-ellipsis> Chirps v0.7.0 </span> </a> <nav class=md-nav aria-label="Chirps v0.7.0"> <ul class=md-nav__list> <li class=md-nav__item> <a href=#v070-september-29-2026 class=md-nav__link> <span class=md-ellipsis> v0.7.0 — September 29, 2026 </span> </a> </li> </ul> </nav> </li> <li class=md-nav__item> <a href=#historical-highlights class=md-nav__link> <span class=md-ellipsis> Historical highlights </span> </a> <nav class=md-nav aria-label="Historical highlights"> <ul class=md-nav__list> <li class=md-nav__item> <a href=#v0810-types-nested-values-and-full-text-search class=md-nav__link> <span class=md-ellipsis> v0.8.10 — Types, nested values, and full-text search </span> </a> </li> <li class=md-nav__item> <a href=#v089-portable-sql-and-kv-functions class=md-nav__link> <span class=md-ellipsis> v0.8.9 — Portable SQL and KV functions </span> </a> </li> <li class=md-nav__item> <a href=#v088-portable-relational-grammar-and-durability-fixes class=md-nav__link> <span class=md-ellipsis> v0.8.8 — Portable relational grammar and durability fixes </span> </a> </li> <li class=md-nav__item> <a href=#v087-cte-and-window-correctness class=md-nav__link> <span class=md-ellipsis> v0.8.7 — CTE and window correctness </span> </a> </li> <li class=md-nav__item> <a href=#v086-single-node-sql-correctness class=md-nav__link> <span class=md-ellipsis> v0.8.6 — Single-node SQL correctness </span> </a> </li> <li class=md-nav__item> <a href=#v085-public-surface-and-release-hardening class=md-nav__link> <span class=md-ellipsis> v0.8.5 — Public surface and release hardening </span> </a> </li> <li class=md-nav__item> <a href=#v084-parser-contract-040 class=md-nav__link> <span class=md-ellipsis> v0.8.4 — Parser contract 0.4.0 </span> </a> </li> <li class=md-nav__item> <a href=#v083-sql-correctness-and-name-resolution class=md-nav__link> <span class=md-ellipsis> v0.8.3 — SQL correctness and name resolution </span> </a> </li> <li class=md-nav__item> <a href=#v082-sql-correctness class=md-nav__link> <span class=md-ellipsis> v0.8.2 — SQL correctness </span> </a> </li> <li class=md-nav__item> <a href=#v081-parser-contracts class=md-nav__link> <span class=md-ellipsis> v0.8.1 — Parser contracts </span> </a> </li> <li class=md-nav__item> <a href=#v080-cluster-aware-streaming class=md-nav__link> <span class=md-ellipsis> v0.8.0 — Cluster-aware streaming </span> </a> </li> </ul> </nav> </li> <li class=md-nav__item> <a href=#skulk-v040 class=md-nav__link> <span class=md-ellipsis> Skulk v0.4.0 </span> </a> </li> <li class=md-nav__item> <a href=#chirps-v063 class=md-nav__link> <span class=md-ellipsis> Chirps v0.6.3 </span> </a> </li> </ul> </nav> </li> <li class=md-nav__item> <a href=../development/flow/ class=md-nav__link> <span class=md-ellipsis> Development flow </span> </a> </li> <li class=md-nav__item> <a href=../contributing/ class=md-nav__link> <span class=md-ellipsis> Contributing </span> </a> </li> <li class=md-nav__item> <a href=/#alopex-enterprise class=md-nav__link> <span class=md-ellipsis> Enterprise package (in design) </span> </a> </li> <li class=md-nav__item> <a href=/#sponsor-early-access class=md-nav__link> <span class=md-ellipsis> Sponsor early access </span> </a> </li> </ul> </nav> </div> </div> </div> <div class="md-sidebar md-sidebar--secondary" data-md-component=sidebar data-md-type=toc> <div class=md-sidebar__scrollwrap> <div class=md-sidebar__inner> <nav class="md-nav md-nav--secondary" aria-label="Table of contents"> <label class=md-nav__title for=__toc> <span class="md-nav__icon md-icon"></span> Table of contents </label> <ul class=md-nav__list data-md-component=toc data-md-scrollfix> <li class=md-nav__item> <a href=#published-release-notes class=md-nav__link> <span class=md-ellipsis> Published release notes </span> </a> <nav class=md-nav aria-label="Published release notes"> <ul class=md-nav__list> <li class=md-nav__item> <a href=#alopex-db class=md-nav__link> <span class=md-ellipsis> Alopex DB </span> </a> </li> <li class=md-nav__item> <a href=#skulk class=md-nav__link> <span class=md-ellipsis> Skulk </span> </a> </li> <li class=md-nav__item> <a href=#chirps class=md-nav__link> <span class=md-ellipsis> Chirps </span> </a> </li> </ul> </nav> </li> <li class=md-nav__item> <a href=#alopex-db-v0811v0817 class=md-nav__link> <span class=md-ellipsis> Alopex DB v0.8.11–v0.8.17 </span> </a> <nav class=md-nav aria-label="Alopex DB v0.8.11–v0.8.17"> <ul class=md-nav__list> <li class=md-nav__item> <a href=#v0817-december-12-2026 class=md-nav__link> <span class=md-ellipsis> v0.8.17 — December 12, 2026 </span> </a> </li> <li class=md-nav__item> <a href=#v0816-october-19-2026 class=md-nav__link> <span class=md-ellipsis> v0.8.16 — October 19, 2026 </span> </a> </li> <li class=md-nav__item> <a href=#v0815-september-24-2026 class=md-nav__link> <span class=md-ellipsis> v0.8.15 — September 24, 2026 </span> </a> </li> <li class=md-nav__item> <a href=#v0814-september-24-2026 class=md-nav__link> <span class=md-ellipsis> v0.8.14 — September 24, 2026 </span> </a> </li> <li class=md-nav__item> <a href=#v0813-september-17-2026 class=md-nav__link> <span class=md-ellipsis> v0.8.13 — September 17, 2026 </span> </a> </li> <li class=md-nav__item> <a href=#v0812-september-12-2026 class=md-nav__link> <span class=md-ellipsis> v0.8.12 — September 12, 2026 </span> </a> </li> <li class=md-nav__item> <a href=#v0811-september-7-2026 class=md-nav__link> <span class=md-ellipsis> v0.8.11 — September 7, 2026 </span> </a> </li> </ul> </nav> </li> <li class=md-nav__item> <a href=#chirps-v070 class=md-nav__link> <span class=md-ellipsis> Chirps v0.7.0 </span> </a> <nav class=md-nav aria-label="Chirps v0.7.0"> <ul class=md-nav__list> <li class=md-nav__item> <a href=#v070-september-29-2026 class=md-nav__link> <span class=md-ellipsis> v0.7.0 — September 29, 2026 </span> </a> </li> </ul> </nav> </li> <li class=md-nav__item> <a href=#historical-highlights class=md-nav__link> <span class=md-ellipsis> Historical highlights </span> </a> <nav class=md-nav aria-label="Historical highlights"> <ul class=md-nav__list> <li class=md-nav__item> <a href=#v0810-types-nested-values-and-full-text-search class=md-nav__link> <span class=md-ellipsis> v0.8.10 — Types, nested values, and full-text search </span> </a> </li> <li class=md-nav__item> <a href=#v089-portable-sql-and-kv-functions class=md-nav__link> <span class=md-ellipsis> v0.8.9 — Portable SQL and KV functions </span> </a> </li> <li class=md-nav__item> <a href=#v088-portable-relational-grammar-and-durability-fixes class=md-nav__link> <span class=md-ellipsis> v0.8.8 — Portable relational grammar and durability fixes </span> </a> </li> <li class=md-nav__item> <a href=#v087-cte-and-window-correctness class=md-nav__link> <span class=md-ellipsis> v0.8.7 — CTE and window correctness </span> </a> </li> <li class=md-nav__item> <a href=#v086-single-node-sql-correctness class=md-nav__link> <span class=md-ellipsis> v0.8.6 — Single-node SQL correctness </span> </a> </li> <li class=md-nav__item> <a href=#v085-public-surface-and-release-hardening class=md-nav__link> <span class=md-ellipsis> v0.8.5 — Public surface and release hardening </span> </a> </li> <li class=md-nav__item> <a href=#v084-parser-contract-040 class=md-nav__link> <span class=md-ellipsis> v0.8.4 — Parser contract 0.4.0 </span> </a> </li> <li class=md-nav__item> <a href=#v083-sql-correctness-and-name-resolution class=md-nav__link> <span class=md-ellipsis> v0.8.3 — SQL correctness and name resolution </span> </a> </li> <li class=md-nav__item> <a href=#v082-sql-correctness class=md-nav__link> <span class=md-ellipsis> v0.8.2 — SQL correctness </span> </a> </li> <li class=md-nav__item> <a href=#v081-parser-contracts class=md-nav__link> <span class=md-ellipsis> v0.8.1 — Parser contracts </span> </a> </li> <li class=md-nav__item> <a href=#v080-cluster-aware-streaming class=md-nav__link> <span class=md-ellipsis> v0.8.0 — Cluster-aware streaming </span> </a> </li> </ul> </nav> </li> <li class=md-nav__item> <a href=#skulk-v040 class=md-nav__link> <span class=md-ellipsis> Skulk v0.4.0 </span> </a> </li> <li class=md-nav__item> <a href=#chirps-v063 class=md-nav__link> <span class=md-ellipsis> Chirps v0.6.3 </span> </a> </li> </ul> </nav> </div> </div> </div> <div class=md-content data-md-component=content> <article class="md-content__inner md-typeset"> <h1 id=release-history>Release History<a class=headerlink href=#release-history title="Permanent link">&para;</a></h1> <p>The Alopex DB, Skulk, and Chirps repositories use independent version series. Within Alopex DB, public Rust crates and the Python package share a version.</p> <!-- RELEASES:START --> <h2 id=published-release-notes>Published release notes<a class=headerlink href=#published-release-notes title="Permanent link">&para;</a></h2> <p>Release notes are retrieved from GitHub when this site is built.</p> <h3 id=alopex-db>Alopex DB<a class=headerlink href=#alopex-db title="Permanent link">&para;</a></h3> <details><summary><a href=https://github.com/alopex-db/alopex/releases/tag/alopex-py-v0.8.17>alopex-py-v0.8.17</a> — 2026-12-12</summary><pre><code>No release notes provided.</code></pre></details> <details><summary><a href=https://github.com/alopex-db/alopex/releases/tag/v0.8.17>v0.8.17</a> — 2026-12-12</summary><pre><code>## What&#x27;s Changed
+* fix(py): release transaction handles and preserve fork locks by @asopitech in https://github.com/alopex-db/alopex/pull/609
+* release: integrate published v0.8.16 into main by @asopitech in https://github.com/alopex-db/alopex/pull/689
+* docs: clarify v0.8.16 upgrade compatibility direction by @asopitech in https://github.com/alopex-db/alopex/pull/694
+* test: retain upgrade and inherited Python/Rust API compatibility checks by @asopitech in https://github.com/alopex-db/alopex/pull/695
+* test: 互換性を最小ケースへ分割し通常CIから性能試験を除外 by @asopitech in https://github.com/alopex-db/alopex/pull/698
+* fix(api): stabilize config source contracts and add extensible options by @asopitech in https://github.com/alopex-db/alopex/pull/699
+* fix(io): preserve NULL and text across CSV round trips by @asopitech in https://github.com/alopex-db/alopex/pull/700
+* fix(io): export columnar rows through storage-aware scans by @asopitech in https://github.com/alopex-db/alopex/pull/703
+* fix(sql): invalidate HNSW transaction caches before index DDL by @asopitech in https://github.com/alopex-db/alopex/pull/705
+* fix(kv): continue byte-bounded scans with scoped cursors (#678) by @asopitech in https://github.com/alopex-db/alopex/pull/707
+* fix(storage): reclaim WAL capacity before bounded commits (#683) by @asopitech in https://github.com/alopex-db/alopex/pull/709
+* feat(storage): add bounded overflow spool codec (#682) by @asopitech in https://github.com/alopex-db/alopex/pull/711
+* feat(storage): WAL overflow参照とbounded recoveryを接続する by @asopitech in https://github.com/alopex-db/alopex/pull/713
+* feat(storage): overflow用の操作ストリームを追加 by @asopitech in https://github.com/alopex-db/alopex/pull/714
+* feat(storage): container fenceとLSM overflowのcommit・復旧を接続 by @asopitech in https://github.com/alopex-db/alopex/pull/715
+* feat(storage): checkpoint連動spool GCと公開overflow設定を追加 by @asopitech in https://github.com/alopex-db/alopex/pull/716
+* feat(storage): write-set合計予算と復旧時spool回収を追加 by @asopitech in https://github.com/alopex-db/alopex/pull/717
+* fix(storage): WAL容量エラーを統一しWindows復旧テストをCIへ接続 by @asopitech in https://github.com/alopex-db/alopex/pull/718
+* feat(storage): Windows低レベルWALのwrite-through公開を実装 by @asopitech in https://github.com/alopex-db/alopex/pull/719
+* fix(storage): sync and publish Windows LSM files (#682) by @asopitech in https://github.com/alopex-db/alopex/pull/721
+* fix(storage): Windows container fenceの公開と再試行を接続 (#682) by @asopitech in https://github.com/alopex-db/alopex/pull/723
+* fix(storage): Windows ancestor公開とprune復旧を接続 (#682) by @asopitech in https://github.com/alopex-db/alopex/pull/725
+* fix(wal): persist Windows overflow GC reservations by @asopitech in https://github.com/alopex-db/alopex/pull/726
+* fix(wal): recover redundant activation and fence staging by @asopitech in https://github.com/alopex-db/alopex/pull/727
+* test(wal): qualify public failure cancellation and legacy upgrade by @asopitech in https://github.com/alopex-db/alopex/pull/728
+* test(wal): qualify recovery from published legacy live WAL by @asopitech in https://github.com/alopex-db/alopex/pull/729
+* test(wal): qualify public LSM publication failures and exits by @asopitech in https://github.com/alopex-db/alopex/pull/730
+* test(wal): qualify Database and Python publication boundaries by @asopitech in https://github.com/alopex-db/alopex/pull/731
+* test(wal): qualify real OS spool write refusal and recovery by @asopitech in https://github.com/alopex-db/alopex/pull/732
+* test(wal): qualify public recovery of damaged references and spools by @asopitech in https://github.com/alopex-db/alopex/pull/733
+* test(wal): accept real Linux reference short writes via public APIs by @asopitech in https://github.com/alopex-db/alopex/pull/734
+* test(wal): verify sync syscall failures through public APIs by @asopitech in https://github.com/alopex-db/alopex/pull/735
+* test(wal): add bounded manual KV cost comparison by @asopitech in https://github.com/alopex-db/alopex/pull/736
+* perf(storage): inline bounded small overflow commits by @asopitech in https://github.com/alopex-db/alopex/pull/737
+* test(core): run inline LSM lifecycle contracts on Windows by @asopitech in https://github.com/alopex-db/alopex/pull/738
+* fix(security): update Parquet codecs and protobuf Markdown parser (#740) by @asopitech in https://github.com/alopex-db/alopex/pull/741
+* test(ci): qualify Windows persistence and bound compatibility fixtures by @asopitech in https://github.com/alopex-db/alopex/pull/739
+* fix(sql): route sequence DDL through async transactions (#720) by @asopitech in https://github.com/alopex-db/alopex/pull/743
+* fix(sql): preserve async sequence values and write restrictions (#742) by @asopitech in https://github.com/alopex-db/alopex/pull/744
+* fix(server): preserve async ALTER/TRUNCATE/VIEW transaction semantics by @asopitech in https://github.com/alopex-db/alopex/pull/745
+* fix(sql): report actual B-tree paths and isolate EXPLAIN observations by @asopitech in https://github.com/alopex-db/alopex/pull/746
+* perf(sql): isolate primary-key DELETE scan cost (#712) by @asopitech in https://github.com/alopex-db/alopex/pull/773
+* release: compose Windows overflow acceptance and HNSW CI guards by @asopitech in https://github.com/alopex-db/alopex/pull/791
+* test(vector): add bounded manual HNSW transaction cache evidence (#681) by @asopitech in https://github.com/alopex-db/alopex/pull/749
+* ci(core): keep HNSW scale diagnostics out of normal test lanes by @asopitech in https://github.com/alopex-db/alopex/pull/756
+* feat(storage): connect Windows public WAL overflow and bounded API contracts by @asopitech in https://github.com/alopex-db/alopex/pull/771
+* release: compose HNSW fixes with Windows public API contracts by @asopitech in https://github.com/alopex-db/alopex/pull/792
+* fix(core): preserve MemoryKV snapshots across updates and deletes (#748) by @asopitech in https://github.com/alopex-db/alopex/pull/750
+* fix(core): compose performance improvements with snapshot-safe scans by @asopitech in https://github.com/alopex-db/alopex/pull/793
+* perf(sql): avoid table scans for primary-key DELETE (#712) by @asopitech in https://github.com/alopex-db/alopex/pull/774
+* fix(security): patch Markdown and Thrift dependencies for v0.8.17 by @asopitech in https://github.com/alopex-db/alopex/pull/800
+* fix(release): compose runtime contracts and publication evidence by @asopitech in https://github.com/alopex-db/alopex/pull/794
+* fix(sql): enforce parser source contracts and verify bound kNN options by @asopitech in https://github.com/alopex-db/alopex/pull/747
+* fix(embedded): distinguish HNSW capacity eviction and reset warning periods by @asopitech in https://github.com/alopex-db/alopex/pull/754
+* feat(io): support VECTOR Parquet interchange (#693) by @asopitech in https://github.com/alopex-db/alopex/pull/762
+* feat(release): separate required parser targets from Intel support (#686) by @asopitech in https://github.com/alopex-db/alopex/pull/764
+* fix(release): retain report pairs from the producing attempt (#431) by @asopitech in https://github.com/alopex-db/alopex/pull/767
+* perf(transaction): 無操作beginのLSM全件走査コストを切り分け by @asopitech in https://github.com/alopex-db/alopex/pull/769
+* test(wal): measure bounded public Python KV/SQL commit costs by @asopitech in https://github.com/alopex-db/alopex/pull/772
+* fix(release): reject unverified remote tags before v0.8.17 by @asopitech in https://github.com/alopex-db/alopex/pull/795
+* ci(release): bound Core RC builds and reclaim staging outputs by @asopitech in https://github.com/alopex-db/alopex/pull/796
+* test(server): keep load measurements out of ordinary CI by @asopitech in https://github.com/alopex-db/alopex/pull/801
+* ci(release): bound primary Python qualification on the host by @asopitech in https://github.com/alopex-db/alopex/pull/797
+* ci(compat): keep wasm-pack extraction on the install filesystem by @asopitech in https://github.com/alopex-db/alopex/pull/798
+* docs(storage): reconcile Windows overflow acceptance evidence by @asopitech in https://github.com/alopex-db/alopex/pull/799
+* fix(release): pass resolved version to Core latest verification by @asopitech in https://github.com/alopex-db/alopex/pull/802
+* docs(release): v0.8.17の受入12件と残る8件の工程を更新 by @asopitech in https://github.com/alopex-db/alopex/pull/803
+* build(test): add isolated SQL acceptance environment controller by @asopitech in https://github.com/alopex-db/alopex/pull/805
+* docs(release): refresh environment acceptance and remove host identity by @asopitech in https://github.com/alopex-db/alopex/pull/806
+* docs(perf): v0.8.17性能報告の実機情報と作業場所を非公開化 by @asopitech in https://github.com/alopex-db/alopex/pull/807
+* perf(embedded): begin時のHNSW観測snapshotを再利用する by @asopitech in https://github.com/alopex-db/alopex/pull/808
+* test(release): qualify installed RC wheels with VECTOR/Parquet cases by @asopitech in https://github.com/alopex-db/alopex/pull/810
+* test(perf): HNSW区間ごとのkernel RSS最高値を記録する by @asopitech in https://github.com/alopex-db/alopex/pull/809
+* fix(storage): overflow commitのEveryWrite重複WAL同期を省く by @asopitech in https://github.com/alopex-db/alopex/pull/811
+* test(release): include scalar Parquet cases in RC wheel qualification by @asopitech in https://github.com/alopex-db/alopex/pull/813
+* test(hnsw): measure and verify SQL commit/rollback completion by @asopitech in https://github.com/alopex-db/alopex/pull/814
+* ci: verify pinned TLC and cargo-deny assets before use by @asopitech in https://github.com/alopex-db/alopex/pull/816
+* docs(release): reconcile native acceptance evidence by @asopitech in https://github.com/alopex-db/alopex/pull/815
+* perf(wal): submit spool frames with vectored writes by @asopitech in https://github.com/alopex-db/alopex/pull/817
+* perf(hnsw): compact shared nodes and vectorize cosine scoring by @asopitech in https://github.com/alopex-db/alopex/pull/812
+* fix(test-env): 容量計測中のファイル消失時に全対象を再走査する by @asopitech in https://github.com/alopex-db/alopex/pull/818
+* fix(sql): update bundled SQLite test dependency for audit by @asopitech in https://github.com/alopex-db/alopex/pull/822
+* docs(release): record HNSW completion comparison by @asopitech in https://github.com/alopex-db/alopex/pull/821
+* docs(release): document version-scoped report recovery by @asopitech in https://github.com/alopex-db/alopex/pull/823
+* fix(release): keep optional Intel out of primary process contract by @asopitech in https://github.com/alopex-db/alopex/pull/824
+* fix(ci): make the ignored rkyv audit guard fail closed by @asopitech in https://github.com/alopex-db/alopex/pull/825
+* docs(release): correct HNSW TRUNCATE acceptance status by @asopitech in https://github.com/alopex-db/alopex/pull/826
+* perf(dataframe): speed quote-free buffered CSV framing by @asopitech in https://github.com/alopex-db/alopex/pull/828
+* docs(release): record Parquet development evidence by @asopitech in https://github.com/alopex-db/alopex/pull/829
+* ci(test-env): qualify v0.8.17 native host within bounded runner by @asopitech in https://github.com/alopex-db/alopex/pull/830
+* fix(ci): use native Windows identity for storage scans by @asopitech in https://github.com/alopex-db/alopex/pull/833
+* ci(perf): bind four SQL cases to native same-job qualification by @asopitech in https://github.com/alopex-db/alopex/pull/831
+* ci(perf): bind fixed WAL cost to native same-job qualification by @asopitech in https://github.com/alopex-db/alopex/pull/832
+* fix(deps): patch Quinn advisories for v0.8.17 by @asopitech in https://github.com/alopex-db/alopex/pull/842
+* feat(perf): stage same-job SQL timing diagnostic lane by @asopitech in https://github.com/alopex-db/alopex/pull/836
+* feat(perf): add opt-in SQL stage timing diagnostics by @asopitech in https://github.com/alopex-db/alopex/pull/834
+* ci(ops): capture selected S04 Docker CLI wire offline after qualification by @asopitech in https://github.com/alopex-db/alopex/pull/839
+* fix(test-env): reconcile delayed Docker creates safely by @asopitech in https://github.com/alopex-db/alopex/pull/835
+* fix(ops): use boot ID for hosted qualification continuity by @asopitech in https://github.com/alopex-db/alopex/pull/843
+* fix(review): address v0.8.17 candidate issue comments by @asopitech in https://github.com/alopex-db/alopex/pull/848
+* ci(security): audit workflow changes with pinned controller by @asopitech in https://github.com/alopex-db/alopex/pull/849
+* ci(security): restore pinned cargo-deny download by @asopitech in https://github.com/alopex-db/alopex/pull/847
+* fix(release): match parser manifest count to required targets by @asopitech in https://github.com/alopex-db/alopex/pull/853
+* fix(release): preserve v0.8.17 assets on retry (#686) by @asopitech in https://github.com/alopex-db/alopex/pull/854
+* ci(ops): capture signed Ubuntu index proof for tracer builder by @asopitech in https://github.com/alopex-db/alopex/pull/844
+* feat(ops): add private session SQL stages for #712 by @asopitech in https://github.com/alopex-db/alopex/pull/855
+* fix(lsm): fence and reopen large containers on Windows by @asopitech in https://github.com/alopex-db/alopex/pull/846
+* ci(ops): preserve selected socket inventory before S04 connection by @asopitech in https://github.com/alopex-db/alopex/pull/845
+* ci(ops): verify exact Ubuntu base closure offline for #682 by @asopitech in https://github.com/alopex-db/alopex/pull/857
+* ci(ops): add source-bound four-case SQL diagnostic controller for #712 by @asopitech in https://github.com/alopex-db/alopex/pull/859
+* perf(hnsw): isolate empty-index allocation changes on v0.8.17 candidate by @asopitech in https://github.com/alopex-db/alopex/pull/858
+* fix(dataframe): align fuzz Arrow with product dependency by @asopitech in https://github.com/alopex-db/alopex/pull/860
+* fix(deps): update url for RustSec advisory by @asopitech in https://github.com/alopex-db/alopex/pull/863
+* fix(perf): separate public parity evidence from local diagnostics by @asopitech in https://github.com/alopex-db/alopex/pull/862
+* release: review v0.8.17 candidate aggregate by @asopitech in https://github.com/alopex-db/alopex/pull/865
+* fix(hnsw): skip write-set scans without reusable loads by @asopitech in https://github.com/alopex-db/alopex/pull/827
+* fix(ops): 証跡証明書の更新・旧証跡復号・期限監視を運用として整備 by @asopitech in https://github.com/alopex-db/alopex/pull/856
+* ci(parity): prepare hosted capability inspection by @asopitech in https://github.com/alopex-db/alopex/pull/866
+* ci(release): integrate #681 VM admission, workflow contracts, and budget guard by @asopitech in https://github.com/alopex-db/alopex/pull/868
+* fix(embedded): reload SQL catalog in Database::clone_to_memory (#869) by @asopitech in https://github.com/alopex-db/alopex/pull/870
+* perf(hnsw): add precondition-separated #681 hosted paired measurement harness by @asopitech in https://github.com/alopex-db/alopex/pull/872
+* ci(compat): harden #682 Windows overflow pilot and acceptance harness by @asopitech in https://github.com/alopex-db/alopex/pull/873
+* test(core): count real operations in the v0.8.17 nightly stress suites by @asopitech in https://github.com/alopex-db/alopex/pull/875
+* Scope stress job temporary storage and clean up failed checkouts by @asopitech in https://github.com/alopex-db/alopex/pull/877
+* Keep private Stress Tests diagnostics on the runner by @asopitech in https://github.com/alopex-db/alopex/pull/878
+* Include the static parser library in the historical compatibility artifact by @asopitech in https://github.com/alopex-db/alopex/pull/880
+* Run bounded KV and SQL functional scenarios in candidate CI by @asopitech in https://github.com/alopex-db/alopex/pull/879
+* test(sql): verify state and CRUD continuation after errors by @asopitech in https://github.com/alopex-db/alopex/pull/881
+* Integrate WAL recovery and plaintext Windows acceptance into v0.8.17 by @asopitech in https://github.com/alopex-db/alopex/pull/885
+* fix(wal): harden overflow recovery and cleanup (#682) by @asopitech in https://github.com/alopex-db/alopex/pull/883
+* fix: harden WAL and SQL recovery and restrict measurement uploads by @asopitech in https://github.com/alopex-db/alopex/pull/887
+* fix: WAL 回収の永続化と SQL シーケンス・DDL の整合性を修正 (#683, #742) by @asopitech in https://github.com/alopex-db/alopex/pull/886
+* Make Windows and WAL measurement evidence reproducible (#884) by @asopitech in https://github.com/alopex-db/alopex/pull/888
+* Validate Parquet page headers before allocating payloads by @asopitech in https://github.com/alopex-db/alopex/pull/889
+* fix(embedded): preserve snapshot consistency and limits in clone_to_memory (#869) by @asopitech in https://github.com/alopex-db/alopex/pull/894
+* fix(ci): restore Python performance advisory lifecycle by @asopitech in https://github.com/alopex-db/alopex/pull/893
+* fix(sql): bound FTS search windows before materialization by @asopitech in https://github.com/alopex-db/alopex/pull/895
+* Restore catalog usability after standalone DDL rollback by @asopitech in https://github.com/alopex-db/alopex/pull/897
+* Pin the KV snapshot while copying in-memory columnar segments by @asopitech in https://github.com/alopex-db/alopex/pull/898
+* Restore the SQL catalog when reopening a configured disk database by @asopitech in https://github.com/alopex-db/alopex/pull/899
+* fix(ops): sync qualification pins and measurement selector contracts by @asopitech in https://github.com/alopex-db/alopex/pull/905
+* fix(wal): reject retained spool identities at append boundary by @asopitech in https://github.com/alopex-db/alopex/pull/900
+* Support optional Japanese full-text analysis with external Lindera/IPADIC and SQL regression coverage by @asopitech in https://github.com/alopex-db/alopex/pull/896
+
+
+**Full Changelog**: https://github.com/alopex-db/alopex/compare/v0.8.16...v0.8.17</code></pre></details> <details><summary><a href=https://github.com/alopex-db/alopex/releases/tag/alopex-py-v0.8.16>alopex-py-v0.8.16</a> — 2026-10-19</summary><pre><code>Python bindings for Alopex v0.8.16.
+
+<div class="language-sh highlight"><pre><span></span><code><span id=__span-0-1><a id=__codelineno-0-1 name=__codelineno-0-1 href=#__codelineno-0-1></a>pip<span class=w> </span>install<span class=w> </span><span class=nv>alopex</span><span class=o>==</span><span class=m>0</span>.8.16
+</span></code></pre></div>
+
+The four wheels and source distribution are promoted unchanged from qualified candidate `v0.8.16-rc.1`, source `d9ff8783b8d18a63d167204e55902ea6cd90dcd1`.
+
+See the [Core release notes](https://github.com/alopex-db/alopex/releases/tag/v0.8.16) for compatibility details. They distinguish reading existing data from the V3 format used for new segment writes.
+</code></pre></details> <details><summary><a href=https://github.com/alopex-db/alopex/releases/tag/v0.8.16>v0.8.16</a> — 2026-10-19</summary><pre><code>## Alopex v0.8.16
+
+This release improves single-node SQL and hybrid-search behavior, prepared parameter handling, KV scans, vector-index operation, and package/parser delivery.
+
+### Included fixes
+
+- B-tree execution fallback is visible in EXPLAIN and EXPLAIN ANALYZE (#669).
+- Python KV prefix/range scans collect all matches by default, with explicit paging and resource controls (#670).
+- Query-local HNSW `ef_search` and `enable_hnsw` accept typed bound parameters (#671).
+- Explicit transactions reuse HNSW graphs; Python exposes cache limits, statistics and warmup (#672).
+- Nim parser wire contract is 0.28.0. Release parser assets cover Linux x86_64, macOS x86_64/ARM64 and Windows x86_64.
+
+### Compatibility and upgrade
+
+v0.8.16 retains readers for existing V2 columnar and vector segments, including their row-group-specific encoding metadata. New writes use the V3 segment format and require v0.8.16 or later to read. This format change does not itself require exporting and reinserting an existing database when upgrading to v0.8.16.
+
+Defaults not persisted by older versions cannot be reconstructed automatically. Opening an older database rebuilds missing UNIQUE indexes and rejects pre-existing duplicates; see the changelog for migration details.
+
+Parameterized SQL batches containing multiple statements are now rejected; execute each statement separately. Catalog loading rejects invalid default/constraint metadata, and Rust callers should use the fallible `TryFrom` conversions for persisted table metadata. FTS `SELECT *` results include the primary key; select explicit columns when a fixed result shape is required.
+
+See the [candidate changelog](https://github.com/alopex-db/alopex/blob/d9ff8783b8d18a63d167204e55902ea6cd90dcd1/CHANGELOG.md) for the full compatibility and migration notes.
+
+### Known followups
+
+The following are tracked for v0.8.17 and do not block this release:
+
+- Transactional TRUNCATE may retain stale HNSW nodes/statistics (#677).
+- Large KV values may require a smaller explicit page size (#678).
+- EXPLAIN labels for unexecuted B-tree nodes (#679).
+- Bound kNN option contract tests/documentation (#680) and transaction graph-copy/cache behavior (#681).
+- Large atomic-batch WAL capacity (#682), automatic recovery from WAL space pressure (#683), and READ_WRITE begin initialization cost (#684).
+
+### Source and delivery identity
+
+Candidate: `d9ff8783b8d18a63d167204e55902ea6cd90dcd1` on `integration/v0.8.16-candidate`. Stable delivery promotes the qualified RC artifacts without rebuilding their bytes. Registry and asset verification is tracked in #685; parser qualification is tracked in #533.
+
+### Publication verification
+
+- [Core Stable Delivery](https://github.com/alopex-db/alopex/actions/runs/39241817326) and [Python promotion](https://github.com/alopex-db/alopex/actions/runs/39242038432) succeeded at the same source SHA.
+- All seven crates.io archives and all four PyPI wheels plus the sdist match their qualified RC checksums.
+- The [public package installation and API checks](https://github.com/alopex-db/alopex/actions/runs/39242169470/job/118025361580) passed.
+- Automatic report publication failed with HTTP403. The original verification [Markdown](https://github.com/alopex-db/docs/blob/main/reports/release-verification/v0.8.16/run-39242169470-1.md) and [JSON](https://github.com/alopex-db/docs/blob/main/reports/release-verification/v0.8.16/run-39242169470-1.json), together with the [publication-failure evidence](https://github.com/alopex-db/docs/blob/main/reports/release-verification/v0.8.16/run-39242169470-1-publication-failure.md), were retained through operator recovery and checked byte-for-byte at public URLs. The failed Actions attempt remains visible; no released artifact was replaced. Automation followup: #431.
+</code></pre></details> <details><summary><a href=https://github.com/alopex-db/alopex/releases/tag/alopex-py-v0.8.15>alopex-py-v0.8.15</a> — 2026-09-24</summary><pre><code>No release notes provided.</code></pre></details> <details><summary><a href=https://github.com/alopex-db/alopex/releases/tag/v0.8.15>v0.8.15</a> — 2026-09-24</summary><pre><code>## What&#x27;s Changed
+* release: v0.8.14 vector and SQL performance by @asopitech in https://github.com/alopex-db/alopex/pull/456
+* chore(release): prepare v0.8.15 by @asopitech in https://github.com/alopex-db/alopex/pull/458
+
+
+**Full Changelog**: https://github.com/alopex-db/alopex/compare/v0.8.14...v0.8.15</code></pre></details> <details><summary><a href=https://github.com/alopex-db/alopex/releases/tag/alopex-py-v0.8.14>alopex-py-v0.8.14</a> — 2026-09-24</summary><pre><code>No release notes provided.</code></pre></details> <details><summary><a href=https://github.com/alopex-db/alopex/releases/tag/v0.8.14>v0.8.14</a> — 2026-09-24</summary><pre><code>## What&#x27;s Changed
+* fix(ci): verify requested release tag explicitly by @asopitech in https://github.com/alopex-db/alopex/pull/414
+* fix(ci): allow release verification without docs token by @asopitech in https://github.com/alopex-db/alopex/pull/415
+* fix(ci): keep reusable verification condition valid by @asopitech in https://github.com/alopex-db/alopex/pull/416
+* fix(ci): keep verification artifact path available by @asopitech in https://github.com/alopex-db/alopex/pull/417
+* fix(ci): detach public verification from package publish by @asopitech in https://github.com/alopex-db/alopex/pull/418
+* fix(release): build Python wheels from immutable tag by @asopitech in https://github.com/alopex-db/alopex/pull/419
+* fix(release): bind core run to validated release tag by @asopitech in https://github.com/alopex-db/alopex/pull/420
+* fix(ci): verify package metadata instead of module version by @asopitech in https://github.com/alopex-db/alopex/pull/421
+* fix(ci): publish verification failures to canonical docs by @asopitech in https://github.com/alopex-db/alopex/pull/423
+* feat(vector): add atomic batch upsert (#411) by @asopitech in https://github.com/alopex-db/alopex/pull/432
+* fix(deps): update rustls security release by @asopitech in https://github.com/alopex-db/alopex/pull/434
+* feat(sql): expose transactional COPY over server SQL (#412) by @asopitech in https://github.com/alopex-db/alopex/pull/433
+* docs(release): recover unpublished tag rollback policy by @asopitech in https://github.com/alopex-db/alopex/pull/435
+
+
+**Full Changelog**: https://github.com/alopex-db/alopex/compare/v0.8.12...v0.8.14</code></pre></details> <details><summary><a href=https://github.com/alopex-db/alopex/releases/tag/alopex-py-v0.8.13>alopex-py-v0.8.13</a> — 2026-09-17</summary><pre><code>No release notes provided.</code></pre></details> <details><summary><a href=https://github.com/alopex-db/alopex/releases/tag/v0.8.13>v0.8.13</a> — 2026-09-17</summary><pre><code>## What&#x27;s Changed
+* fix(ci): verify requested release tag explicitly by @asopitech in https://github.com/alopex-db/alopex/pull/414
+* fix(ci): allow release verification without docs token by @asopitech in https://github.com/alopex-db/alopex/pull/415
+* fix(ci): keep reusable verification condition valid by @asopitech in https://github.com/alopex-db/alopex/pull/416
+* fix(ci): keep verification artifact path available by @asopitech in https://github.com/alopex-db/alopex/pull/417
+* fix(ci): detach public verification from package publish by @asopitech in https://github.com/alopex-db/alopex/pull/418
+* fix(release): build Python wheels from immutable tag by @asopitech in https://github.com/alopex-db/alopex/pull/419
+* fix(release): bind core run to validated release tag by @asopitech in https://github.com/alopex-db/alopex/pull/420
+* fix(ci): verify package metadata instead of module version by @asopitech in https://github.com/alopex-db/alopex/pull/421
+* fix(ci): publish verification failures to canonical docs by @asopitech in https://github.com/alopex-db/alopex/pull/423
+* feat(vector): add atomic batch upsert (#411) by @asopitech in https://github.com/alopex-db/alopex/pull/432
+* fix(deps): update rustls security release by @asopitech in https://github.com/alopex-db/alopex/pull/434
+* ci: retire prior-version gates and per-push performance lanes by @asopitech in https://github.com/alopex-db/alopex/pull/436
+* ci(release): add missing SQL demo scenarios and enforce them pre-publish by @asopitech in https://github.com/alopex-db/alopex/pull/437
+
+
+**Full Changelog**: https://github.com/alopex-db/alopex/compare/v0.8.12...v0.8.13</code></pre></details> <details><summary><a href=https://github.com/alopex-db/alopex/releases/tag/alopex-py-v0.8.12>alopex-py-v0.8.12</a> — 2026-09-12</summary><pre><code>No release notes provided.</code></pre></details> <details><summary><a href=https://github.com/alopex-db/alopex/releases/tag/main>main</a> — 2026-09-12</summary><pre><code>No release notes provided.</code></pre></details> <details><summary><a href=https://github.com/alopex-db/alopex/releases/tag/v0.8.12>v0.8.12</a> — 2026-09-12</summary><pre><code>## What&#x27;s Changed
+* fix(release): forward Python post-release permissions by @asopitech in https://github.com/alopex-db/alopex/pull/390
+* fix(release): validate public Python search stats by @asopitech in https://github.com/alopex-db/alopex/pull/391
+* fix(release): use independent Python release tags by @asopitech in https://github.com/alopex-db/alopex/pull/393
+* perf(cli): remove unused ratatui test features by @asopitech in https://github.com/alopex-db/alopex/pull/408
+* release: prepare v0.8.12 by @asopitech in https://github.com/alopex-db/alopex/pull/413
+
+
+**Full Changelog**: https://github.com/alopex-db/alopex/compare/v0.8.11...v0.8.12
+
+## What&#x27;s Changed
+* fix(release): forward Python post-release permissions by @asopitech in https://github.com/alopex-db/alopex/pull/390
+* fix(release): validate public Python search stats by @asopitech in https://github.com/alopex-db/alopex/pull/391
+* fix(release): use independent Python release tags by @asopitech in https://github.com/alopex-db/alopex/pull/393
+* perf(cli): remove unused ratatui test features by @asopitech in https://github.com/alopex-db/alopex/pull/408
+* release: prepare v0.8.12 by @asopitech in https://github.com/alopex-db/alopex/pull/413
+
+
+**Full Changelog**: https://github.com/alopex-db/alopex/compare/v0.8.11...v0.8.12
+
+## What&#x27;s Changed
+* fix(release): forward Python post-release permissions by @asopitech in https://github.com/alopex-db/alopex/pull/390
+* fix(release): validate public Python search stats by @asopitech in https://github.com/alopex-db/alopex/pull/391
+* fix(release): use independent Python release tags by @asopitech in https://github.com/alopex-db/alopex/pull/393
+* perf(cli): remove unused ratatui test features by @asopitech in https://github.com/alopex-db/alopex/pull/408
+* release: prepare v0.8.12 by @asopitech in https://github.com/alopex-db/alopex/pull/413
+
+
+**Full Changelog**: https://github.com/alopex-db/alopex/compare/v0.8.11...v0.8.12</code></pre></details> <details><summary><a href=https://github.com/alopex-db/alopex/releases/tag/alopex-py-v0.8.11>alopex-py-v0.8.11</a> — 2026-09-08</summary><pre><code>No release notes provided.</code></pre></details> <details><summary><a href=https://github.com/alopex-db/alopex/releases/tag/v0.8.11>v0.8.11</a> — 2026-09-07</summary><pre><code>## What&#x27;s Changed
+* fix(release): validate parser staging script by @asopitech in https://github.com/alopex-db/alopex/pull/288
+* fix(release): publish missing Python artifacts during repair by @asopitech in https://github.com/alopex-db/alopex/pull/289
+* fix(release): keep public verifier in parity with SQL values by @asopitech in https://github.com/alopex-db/alopex/pull/290
+* fix(release): align v0.8 SQL demo check count by @asopitech in https://github.com/alopex-db/alopex/pull/291
+* fix(ci): always retain release verification reports on failure by @asopitech in https://github.com/alopex-db/alopex/pull/295
+* fix(sql): expose JSON and temporal local-only catalog rows by @asopitech in https://github.com/alopex-db/alopex/pull/293
+* fix(ci): download release report artifact by run id by @asopitech in https://github.com/alopex-db/alopex/pull/296
+* fix(ci): resolve downloaded release report path by @asopitech in https://github.com/alopex-db/alopex/pull/297
+* release: prepare v0.8.11 by @asopitech in https://github.com/alopex-db/alopex/pull/357
+* fix(release): verify intended tag by peeled SHA by @asopitech in https://github.com/alopex-db/alopex/pull/386
+
+
+**Full Changelog**: https://github.com/alopex-db/alopex/compare/v0.8.10...v0.8.11</code></pre></details> <details><summary><a href=https://github.com/alopex-db/alopex/releases/tag/alopex-py-v0.8.10>alopex-py-v0.8.10</a> — 2026-08-31</summary><pre><code>No release notes provided.</code></pre></details> <details><summary><a href=https://github.com/alopex-db/alopex/releases/tag/v0.8.10>v0.8.10</a> — 2026-08-31</summary><pre><code>## What&#x27;s Changed
+* chore(release): v0.8.10 by @asopitech in https://github.com/alopex-db/alopex/pull/287
+
+
+**Full Changelog**: https://github.com/alopex-db/alopex/compare/v0.8.9...v0.8.10</code></pre></details> <details><summary><a href=https://github.com/alopex-db/alopex/releases/tag/alopex-py-v0.8.9>alopex-py-v0.8.9</a> — 2026-08-26</summary><pre><code>No release notes provided.</code></pre></details> <details><summary><a href=https://github.com/alopex-db/alopex/releases/tag/v0.8.9>v0.8.9</a> — 2026-08-26</summary><pre><code>## What&#x27;s Changed
+* fix(release): accept current parser manifest schema by @asopitech in https://github.com/alopex-db/alopex/pull/284
+* release: v0.8.9 portable SQL and KV functions by @asopitech in https://github.com/alopex-db/alopex/pull/286
+
+
+**Full Changelog**: https://github.com/alopex-db/alopex/compare/v0.8.8...v0.8.9</code></pre></details> <details><summary><a href=https://github.com/alopex-db/alopex/releases/tag/alopex-py-v0.8.8>alopex-py-v0.8.8</a> — 2026-08-26</summary><pre><code>No release notes provided.</code></pre></details> <details><summary><a href=https://github.com/alopex-db/alopex/releases/tag/v0.8.8>v0.8.8</a> — 2026-08-26</summary><pre><code>## What&#x27;s Changed
+* fix: support current and MSRV Rust toolchains by @asopitech in https://github.com/alopex-db/alopex/pull/204
+* ci: split build responsibility owners by @asopitech in https://github.com/alopex-db/alopex/pull/203
+* build: reduce duplicate crate versions by @asopitech in https://github.com/alopex-db/alopex/pull/210
+* chore(deps): converge TUI and Bevy versions by @asopitech in https://github.com/alopex-db/alopex/pull/211
+* chore(release): publish v0.8.8 by @asopitech in https://github.com/alopex-db/alopex/pull/283
+
+
+**Full Changelog**: https://github.com/alopex-db/alopex/compare/v0.8.7...v0.8.8</code></pre></details> <details><summary><a href=https://github.com/alopex-db/alopex/releases/tag/alopex-py-v0.8.7>alopex-py-v0.8.7</a> — 2026-08-18</summary><pre><code>No release notes provided.</code></pre></details> <details><summary><a href=https://github.com/alopex-db/alopex/releases/tag/v0.8.7>v0.8.7</a> — 2026-08-18</summary><pre><code>## What&#x27;s Changed
+* fix(release): resume immutable tag before publication by @asopitech in https://github.com/alopex-db/alopex/pull/133
+* fix(release): make publication reproducible across versions by @asopitech in https://github.com/alopex-db/alopex/pull/134
+* fix(release): evaluate repair dispatch after skipped ancestors by @asopitech in https://github.com/alopex-db/alopex/pull/135
+* fix(release): bypass stale docs report cache by @asopitech in https://github.com/alopex-db/alopex/pull/136
+
+
+**Full Changelog**: https://github.com/alopex-db/alopex/compare/v0.8.6...v0.8.7</code></pre></details> <details><summary><a href=https://github.com/alopex-db/alopex/releases/tag/alopex-py-v0.8.6>alopex-py-v0.8.6</a> — 2026-08-17</summary><pre><code>No release notes provided.</code></pre></details> <details><summary><a href=https://github.com/alopex-db/alopex/releases/tag/v0.8.6>v0.8.6</a> — 2026-08-17</summary><pre><code>## What&#x27;s Changed
+* fix(release): repair-forward v0.8.5 registry publication by @asopitech in https://github.com/alopex-db/alopex/pull/102
+* fix(release): make repair idempotent and separate delivery verdict by @asopitech in https://github.com/alopex-db/alopex/pull/104
+* fix(release): bind v0.8.5 Python repair verification by @asopitech in https://github.com/alopex-db/alopex/pull/107
+* fix(release): add safe Python repair dispatch by @asopitech in https://github.com/alopex-db/alopex/pull/109
+* fix(release): retarget v0.8.5 Python parser pins by @asopitech in https://github.com/alopex-db/alopex/pull/111
+* fix(release): checkout exact repair tool SHA by @asopitech in https://github.com/alopex-db/alopex/pull/113
+* fix(release): repair macOS wheel dylib linkage by @asopitech in https://github.com/alopex-db/alopex/pull/115
+* fix(release): wait for PyPI propagation before demos by @asopitech in https://github.com/alopex-db/alopex/pull/117
+* fix(release): execute compatibility demo without skips by @asopitech in https://github.com/alopex-db/alopex/pull/119
+* fix(parity): support safe extraction on Python 3.11 by @asopitech in https://github.com/alopex-db/alopex/pull/121
+* release: prepare v0.8.6 publication by @asopitech in https://github.com/alopex-db/alopex/pull/132
+
+
+**Full Changelog**: https://github.com/alopex-db/alopex/compare/v0.8.5...v0.8.6</code></pre></details> <details><summary><a href=https://github.com/alopex-db/alopex/releases/tag/alopex-py-v0.8.5>alopex-py-v0.8.5</a> — 2026-08-15</summary><pre><code>No release notes provided.</code></pre></details> <details><summary><a href=https://github.com/alopex-db/alopex/releases/tag/v0.8.5>v0.8.5</a> — 2026-08-14</summary><pre><code>## What&#x27;s Changed
+* fix: complete v0.8.5 milestone release path by @asopitech in https://github.com/alopex-db/alopex/pull/92
+* fix(ci): enforce Rust 1.90 clippy gate by @asopitech in https://github.com/alopex-db/alopex/pull/96
+* fix(release): repair v0.8.5 parser asset pipeline by @asopitech in https://github.com/alopex-db/alopex/pull/98
+* fix(release): flatten parser artifacts before assembly by @asopitech in https://github.com/alopex-db/alopex/pull/100
+
+
+**Full Changelog**: https://github.com/alopex-db/alopex/compare/v0.8.4...v0.8.5</code></pre></details> <details><summary><a href=https://github.com/alopex-db/alopex/releases/tag/alopex-py-v0.7.7>alopex-py-v0.7.7</a> — 2026-08-14</summary><pre><code>No release notes provided.</code></pre></details> <details><summary><a href=https://github.com/alopex-db/alopex/releases/tag/v0.7.7>v0.7.7</a> — 2026-08-14</summary><pre><code>**Full Changelog**: https://github.com/alopex-db/alopex/compare/v0.7.6...v0.7.7</code></pre></details> <details><summary><a href=https://github.com/alopex-db/alopex/releases/tag/alopex-py-v0.8.4>alopex-py-v0.8.4</a> — 2026-08-10</summary><pre><code>No release notes provided.</code></pre></details> <details><summary><a href=https://github.com/alopex-db/alopex/releases/tag/v0.8.4>v0.8.4</a> — 2026-08-10</summary><pre><code>## What&#x27;s Changed
+* feat(sql): add PromQL and SQL-TS parser contract by @asopitech in https://github.com/alopex-db/alopex/pull/58
+* chore(release): prepare v0.8.1 by @asopitech in https://github.com/alopex-db/alopex/pull/59
+* [Release] v0.8.2 — SQL correctness fixes (#60-#72) by @asopitech in https://github.com/alopex-db/alopex/pull/75
+* release: v0.8.3 by @asopitech in https://github.com/alopex-db/alopex/pull/77
+* perf(py): add advisory performance history harness by @asopitech in https://github.com/alopex-db/alopex/pull/78
+* fix(ci): import regex module in performance persist job by @asopitech in https://github.com/alopex-db/alopex/pull/79
+* feat(sql): prepare Alopex v0.8.4 parser contract 0.4.0 by @asopitech in https://github.com/alopex-db/alopex/pull/81
+
+
+**Full Changelog**: https://github.com/alopex-db/alopex/compare/v0.8.0...v0.8.4
+
+## What&#x27;s Changed
+* feat(sql): add PromQL and SQL-TS parser contract by @asopitech in https://github.com/alopex-db/alopex/pull/58
+* chore(release): prepare v0.8.1 by @asopitech in https://github.com/alopex-db/alopex/pull/59
+* [Release] v0.8.2 — SQL correctness fixes (#60-#72) by @asopitech in https://github.com/alopex-db/alopex/pull/75
+* release: v0.8.3 by @asopitech in https://github.com/alopex-db/alopex/pull/77
+* perf(py): add advisory performance history harness by @asopitech in https://github.com/alopex-db/alopex/pull/78
+* fix(ci): import regex module in performance persist job by @asopitech in https://github.com/alopex-db/alopex/pull/79
+* feat(sql): prepare Alopex v0.8.4 parser contract 0.4.0 by @asopitech in https://github.com/alopex-db/alopex/pull/81
+
+
+**Full Changelog**: https://github.com/alopex-db/alopex/compare/v0.8.0...v0.8.4</code></pre></details> <details><summary><a href=https://github.com/alopex-db/alopex/releases/tag/v0.8.3>v0.8.3</a> — 2026-08-03</summary><pre><code>## What&#x27;s Changed
+* feat(sql): add PromQL and SQL-TS parser contract by @asopitech in https://github.com/alopex-db/alopex/pull/58
+* chore(release): prepare v0.8.1 by @asopitech in https://github.com/alopex-db/alopex/pull/59
+* [Release] v0.8.2 — SQL correctness fixes (#60-#72) by @asopitech in https://github.com/alopex-db/alopex/pull/75
+* release: v0.8.3 by @asopitech in https://github.com/alopex-db/alopex/pull/77
+
+
+**Full Changelog**: https://github.com/alopex-db/alopex/compare/v0.8.0...v0.8.3</code></pre></details> <details><summary><a href=https://github.com/alopex-db/alopex/releases/tag/alopex-py-v0.8.3>alopex-py-v0.8.3</a> — 2026-08-02</summary><pre><code>No release notes provided.</code></pre></details> <details><summary><a href=https://github.com/alopex-db/alopex/releases/tag/v0.8.2>v0.8.2</a> — 2026-08-01</summary><pre><code>## What&#x27;s Changed
+* feat(sql): add PromQL and SQL-TS parser contract by @asopitech in https://github.com/alopex-db/alopex/pull/58
+* chore(release): prepare v0.8.1 by @asopitech in https://github.com/alopex-db/alopex/pull/59
+* [Release] v0.8.2 — SQL correctness fixes (#60-#72) by @asopitech in https://github.com/alopex-db/alopex/pull/75
+
+
+**Full Changelog**: https://github.com/alopex-db/alopex/compare/v0.8.0...v0.8.2</code></pre></details> <details><summary><a href=https://github.com/alopex-db/alopex/releases/tag/alopex-py-v0.8.2>alopex-py-v0.8.2</a> — 2026-08-01</summary><pre><code>No release notes provided.</code></pre></details> <details><summary><a href=https://github.com/alopex-db/alopex/releases/tag/alopex-py-v0.8.1>alopex-py-v0.8.1</a> — 2026-07-31</summary><pre><code>No release notes provided.</code></pre></details> <details><summary><a href=https://github.com/alopex-db/alopex/releases/tag/v0.8.1>v0.8.1</a> — 2026-07-31</summary><pre><code>## What&#x27;s Changed
+* feat(sql): add PromQL and SQL-TS parser contract by @asopitech in https://github.com/alopex-db/alopex/pull/58
+* chore(release): prepare v0.8.1 by @asopitech in https://github.com/alopex-db/alopex/pull/59
+
+
+**Full Changelog**: https://github.com/alopex-db/alopex/compare/v0.8.0...v0.8.1</code></pre></details> <details><summary><a href=https://github.com/alopex-db/alopex/releases/tag/v0.8.0>v0.8.0</a> — 2026-07-23</summary><pre><code>## What&#x27;s Changed
+* release: v0.7.6 gRPC cluster administration by @asopitech in https://github.com/alopex-db/alopex/pull/57
+
+
+**Full Changelog**: https://github.com/alopex-db/alopex/compare/v0.7.5...v0.8.0</code></pre></details> <details><summary><a href=https://github.com/alopex-db/alopex/releases/tag/alopex-py-v0.8.0>alopex-py-v0.8.0</a> — 2026-07-23</summary><pre><code>No release notes provided.</code></pre></details> <details><summary><a href=https://github.com/alopex-db/alopex/releases/tag/v0.7.6>v0.7.6</a> — 2026-07-18</summary><pre><code>## What&#x27;s Changed
+* release: v0.7.6 gRPC cluster administration by @asopitech in https://github.com/alopex-db/alopex/pull/57
+
+
+**Full Changelog**: https://github.com/alopex-db/alopex/compare/v0.7.5...v0.7.6</code></pre></details> <details><summary><a href=https://github.com/alopex-db/alopex/releases/tag/alopex-py-v0.7.6>alopex-py-v0.7.6</a> — 2026-07-18</summary><pre><code>No release notes provided.</code></pre></details> <details><summary><a href=https://github.com/alopex-db/alopex/releases/tag/v0.7.5>v0.7.5</a> — 2026-07-18</summary><pre><code>## What&#x27;s Changed
+* release: v0.7.4 by @asopitech in https://github.com/alopex-db/alopex/pull/52
+* revert: remove premature v0.7.4 source integration from main by @asopitech in https://github.com/alopex-db/alopex/pull/53
+* release: v0.7.4 by @asopitech in https://github.com/alopex-db/alopex/pull/56
+
+
+**Full Changelog**: https://github.com/alopex-db/alopex/compare/v0.7.2...v0.7.5</code></pre></details> <details><summary><a href=https://github.com/alopex-db/alopex/releases/tag/alopex-py-v0.7.5>alopex-py-v0.7.5</a> — 2026-07-18</summary><pre><code>No release notes provided.</code></pre></details> <details><summary><a href=https://github.com/alopex-db/alopex/releases/tag/alopex-py-v0.7.4>alopex-py-v0.7.4</a> — 2026-07-17</summary><pre><code>No release notes provided.</code></pre></details> <details><summary><a href=https://github.com/alopex-db/alopex/releases/tag/v0.7.4>v0.7.4</a> — 2026-07-17</summary><pre><code>## What&#x27;s Changed
+* release: v0.7.4 by @asopitech in https://github.com/alopex-db/alopex/pull/52
+* revert: remove premature v0.7.4 source integration from main by @asopitech in https://github.com/alopex-db/alopex/pull/53
+* release: v0.7.4 by @asopitech in https://github.com/alopex-db/alopex/pull/56
+
+
+**Full Changelog**: https://github.com/alopex-db/alopex/compare/v0.7.2...v0.7.4</code></pre></details> <details><summary><a href=https://github.com/alopex-db/alopex/releases/tag/v0.7.3>v0.7.3</a> — 2026-07-16</summary><pre><code>**Full Changelog**: https://github.com/alopex-db/alopex/compare/v0.7.2...v0.7.3</code></pre></details> <details><summary><a href=https://github.com/alopex-db/alopex/releases/tag/alopex-py-v0.7.3>alopex-py-v0.7.3</a> — 2026-07-16</summary><pre><code>No release notes provided.</code></pre></details> <details><summary><a href=https://github.com/alopex-db/alopex/releases/tag/v0.7.2>v0.7.2</a> — 2026-07-16</summary><pre><code>## What&#x27;s Changed
+* Release v0.7.1 — bugfix release with mode-parity verification suite by @asopitech in https://github.com/alopex-db/alopex/pull/32
+* hotfix: unify reqwest on 0.13 to fix release CI disk exhaustion by @asopitech in https://github.com/alopex-db/alopex/pull/46
+* fix: v0.7.1 emergency patch (v0.7.2) - rpath propagation + Nim vendoring by @asopitech in https://github.com/alopex-db/alopex/pull/48
+
+
+**Full Changelog**: https://github.com/alopex-db/alopex/compare/v0.7.0...v0.7.2</code></pre></details> <details><summary><a href=https://github.com/alopex-db/alopex/releases/tag/alopex-py-v0.7.2>alopex-py-v0.7.2</a> — 2026-07-15</summary><pre><code>No release notes provided.</code></pre></details> <details><summary><a href=https://github.com/alopex-db/alopex/releases/tag/alopex-py-v0.7.1>alopex-py-v0.7.1</a> — 2026-07-15</summary><pre><code>No release notes provided.</code></pre></details> <details><summary><a href=https://github.com/alopex-db/alopex/releases/tag/v0.7.1>v0.7.1</a> — 2026-07-15</summary><pre><code>## What&#x27;s Changed
+* Release v0.7.1 — bugfix release with mode-parity verification suite by @asopitech in https://github.com/alopex-db/alopex/pull/32
+* hotfix: unify reqwest on 0.13 to fix release CI disk exhaustion by @asopitech in https://github.com/alopex-db/alopex/pull/46
+
+
+**Full Changelog**: https://github.com/alopex-db/alopex/compare/v0.7.0...v0.7.1</code></pre></details> <details><summary><a href=https://github.com/alopex-db/alopex/releases/tag/v0.7.0>v0.7.0</a> — 2026-07-14</summary><pre><code>## What&#x27;s Changed
+* fix: run Python macOS x86 release on Intel runner by @asopitech in https://github.com/alopex-db/alopex/pull/16
+* fix: keep repo root in Python Linux wheel build by @asopitech in https://github.com/alopex-db/alopex/pull/17
+* fix: trust repo in Python Linux wheel container by @asopitech in https://github.com/alopex-db/alopex/pull/18
+* fix: return to repo root before maturin Linux build by @asopitech in https://github.com/alopex-db/alopex/pull/19
+* ci: hold Python Linux ARM wheel for v0.6.0 by @asopitech in https://github.com/alopex-db/alopex/pull/20
+* ci: fix scheduled stress lanes by @asopitech in https://github.com/alopex-db/alopex/pull/21
+* Release v0.7.0 by @asopitech in https://github.com/alopex-db/alopex/pull/22
+* chore(py): bump alopex-py to 0.7.0 by @asopitech in https://github.com/alopex-db/alopex/pull/28
+* ci(py): checkout chirps in release workflow by @asopitech in https://github.com/alopex-db/alopex/pull/29
+* Fix alopex-py release Linux Chirps checkout in container by @asopitech in https://github.com/alopex-db/alopex/pull/30
+* hotfix: publish v0.7.0 to crates.io (workspace version was never bumped) by @asopitech in https://github.com/alopex-db/alopex/pull/43
+* hotfix: fix crates.io publish order in release.yml (dataframe-before-core bug + missing cluster step) by @asopitech in https://github.com/alopex-db/alopex/pull/44
+
+
+**Full Changelog**: https://github.com/alopex-db/alopex/compare/v0.6.0...v0.7.0</code></pre></details> <details><summary><a href=https://github.com/alopex-db/alopex/releases/tag/alopex-py-v0.7.0>alopex-py-v0.7.0</a> — 2026-07-13</summary><pre><code>No release notes provided.</code></pre></details> <details><summary><a href=https://github.com/alopex-db/alopex/releases/tag/alopex-py-v0.6.0>alopex-py-v0.6.0</a> — 2026-07-08</summary><pre><code>No release notes provided.</code></pre></details> <details><summary><a href=https://github.com/alopex-db/alopex/releases/tag/v0.6.0>v0.6.0</a> — 2026-07-07</summary><pre><code>## What&#x27;s Changed
+* Release v0.6.0 by @asopitech in https://github.com/alopex-db/alopex/pull/8
+* feat(sql)!: Replace Rust SQL parser with Nim FFI parser (MessagePack) + JOIN/Subquery by @asopitech in https://github.com/alopex-db/alopex/pull/7
+* chore: bump versions to 0.6.0 by @asopitech in https://github.com/alopex-db/alopex/pull/9
+* ci: run macos x86 release build on intel runner by @asopitech in https://github.com/alopex-db/alopex/pull/10
+* ci: use current Intel macOS runner label by @asopitech in https://github.com/alopex-db/alopex/pull/11
+
+
+**Full Changelog**: https://github.com/alopex-db/alopex/compare/v0.5.0...v0.6.0
+
+## What&#x27;s Changed
+* Release v0.6.0 by @asopitech in https://github.com/alopex-db/alopex/pull/8
+* feat(sql)!: Replace Rust SQL parser with Nim FFI parser (MessagePack) + JOIN/Subquery by @asopitech in https://github.com/alopex-db/alopex/pull/7
+* chore: bump versions to 0.6.0 by @asopitech in https://github.com/alopex-db/alopex/pull/9
+* ci: run macos x86 release build on intel runner by @asopitech in https://github.com/alopex-db/alopex/pull/10
+* ci: use current Intel macOS runner label by @asopitech in https://github.com/alopex-db/alopex/pull/11
+* ci: publish crates in dependency order by @asopitech in https://github.com/alopex-db/alopex/pull/12
+
+
+**Full Changelog**: https://github.com/alopex-db/alopex/compare/v0.5.0...v0.6.0
+
+## What&#x27;s Changed
+* Release v0.6.0 by @asopitech in https://github.com/alopex-db/alopex/pull/8
+* feat(sql)!: Replace Rust SQL parser with Nim FFI parser (MessagePack) + JOIN/Subquery by @asopitech in https://github.com/alopex-db/alopex/pull/7
+* chore: bump versions to 0.6.0 by @asopitech in https://github.com/alopex-db/alopex/pull/9
+* ci: run macos x86 release build on intel runner by @asopitech in https://github.com/alopex-db/alopex/pull/10
+* ci: use current Intel macOS runner label by @asopitech in https://github.com/alopex-db/alopex/pull/11
+* ci: publish crates in dependency order by @asopitech in https://github.com/alopex-db/alopex/pull/12
+* fix: avoid registry dev-dependency cycle for core by @asopitech in https://github.com/alopex-db/alopex/pull/13
+
+
+**Full Changelog**: https://github.com/alopex-db/alopex/compare/v0.5.0...v0.6.0
+
+## What&#x27;s Changed
+* Release v0.6.0 by @asopitech in https://github.com/alopex-db/alopex/pull/8
+* feat(sql)!: Replace Rust SQL parser with Nim FFI parser (MessagePack) + JOIN/Subquery by @asopitech in https://github.com/alopex-db/alopex/pull/7
+* chore: bump versions to 0.6.0 by @asopitech in https://github.com/alopex-db/alopex/pull/9
+* ci: run macos x86 release build on intel runner by @asopitech in https://github.com/alopex-db/alopex/pull/10
+* ci: use current Intel macOS runner label by @asopitech in https://github.com/alopex-db/alopex/pull/11
+* ci: publish crates in dependency order by @asopitech in https://github.com/alopex-db/alopex/pull/12
+* fix: avoid registry dev-dependency cycle for core by @asopitech in https://github.com/alopex-db/alopex/pull/13
+* ci: pass Nim parser library path during publish by @asopitech in https://github.com/alopex-db/alopex/pull/14
+* ci: avoid env context in publish path by @asopitech in https://github.com/alopex-db/alopex/pull/15
+
+
+**Full Changelog**: https://github.com/alopex-db/alopex/compare/v0.5.0...v0.6.0</code></pre></details> <details><summary><a href=https://github.com/alopex-db/alopex/releases/tag/v0.5.0>v0.5.0</a> — 2026-01-28</summary><pre><code>## What&#x27;s Changed
+* Release v0.5.0: bump workspace version by @asopitech in https://github.com/alopex-db/alopex/pull/6
+
+
+**Full Changelog**: https://github.com/alopex-db/alopex/compare/v0.4.2...v0.5.0
+
+## What&#x27;s Changed
+* Release v0.5.0: bump workspace version by @asopitech in https://github.com/alopex-db/alopex/pull/6
+
+
+**Full Changelog**: https://github.com/alopex-db/alopex/compare/v0.4.2...v0.5.0
+
+## What&#x27;s Changed
+* Release v0.5.0: bump workspace version by @asopitech in https://github.com/alopex-db/alopex/pull/6
+
+
+**Full Changelog**: https://github.com/alopex-db/alopex/compare/v0.4.2...v0.5.0
+
+## What&#x27;s Changed
+* Release v0.5.0: bump workspace version by @asopitech in https://github.com/alopex-db/alopex/pull/6
+
+
+**Full Changelog**: https://github.com/alopex-db/alopex/compare/v0.4.2...v0.5.0</code></pre></details> <details><summary><a href=https://github.com/alopex-db/alopex/releases/tag/v0.4.2>v0.4.2</a> — 2026-01-22</summary><pre><code>## What&#x27;s Changed
+* Release alopex-cli v0.4.2 by @asopitech in https://github.com/alopex-db/alopex/pull/5
+
+
+**Full Changelog**: https://github.com/alopex-db/alopex/compare/v0.4.1...v0.4.2</code></pre></details> <details><summary><a href=https://github.com/alopex-db/alopex/releases/tag/v0.4.1>v0.4.1</a> — 2026-01-15</summary><pre><code>**Full Changelog**: https://github.com/alopex-db/alopex/compare/v0.4.0...v0.4.1</code></pre></details> <details><summary><a href=https://github.com/alopex-db/alopex/releases/tag/v0.4.0>v0.4.0</a> — 2026-01-14</summary><pre><code>## What&#x27;s Changed
+* Release v0.4.0 by @asopitech in https://github.com/alopex-db/alopex/pull/4
+
+
+**Full Changelog**: https://github.com/alopex-db/alopex/compare/v0.3.4...v0.4.0</code></pre></details> <details><summary><a href=https://github.com/alopex-db/alopex/releases/tag/v0.3.4>v0.3.4 - CLI Phase 1</a> — 2026-01-05</summary><pre><code>## 🚀 CLI Phase 1 Features
+
+This release brings a comprehensive set of CLI features for interactive and batch usage.
+
+### Profile Management
+- `alopex profile create` - Create named connection profiles
+- `alopex profile list` - List all profiles
+- `alopex profile switch` - Switch between profiles
+- `alopex profile delete` - Delete profiles
+
+### Batch Mode
+- Non-interactive execution for scripting: `alopex --batch`
+- Pipe SQL from stdin: `echo &quot;SELECT * FROM table&quot; | alopex sql`
+
+### KV Transaction Commands
+- `alopex kv txn begin` - Start a transaction
+- `alopex kv txn commit` - Commit changes
+- `alopex kv txn rollback` - Rollback changes
+
+### Columnar Operations
+- `alopex columnar ingest` - Ingest Parquet files
+- `alopex columnar index` - Manage columnar indexes
+
+### Other CLI Improvements
+- SQL stdin streaming support
+- Version checks with update notifications
+- Progress indicators for long operations
+- Shell completions (bash, zsh, fish, powershell)
+
+## 📊 SQL Enhancements
+- Aggregate expression support: `COUNT`, `SUM`, `AVG`, `MIN`, `MAX`
+- Logical plan support for query optimization
+
+## ⚡ Performance Improvements
+- ByteStreamSplit decoder optimization (up to 2x faster)
+- Table metadata caching at embedded layer
+- `search_similar` optimization in alopex-py
+
+## 🐍 Python (alopex-py v0.4.0)
+- Table metadata caching moved to embedded layer for all clients
+- Optimized `scan_table` and `write_table` operations
+- Improved benchmark stability
+
+## 📋 Other
+- Discord notification integration for commits
+- Expanded CLI integration test coverage
+
+---
+Full Changelog: https://github.com/alopex-db/alopex/compare/v0.3.3...v0.3.4
+
+## What&#x27;s Changed
+* alopex-py v0.3.5: optimize search_similar and benchmarks by @asopitech in https://github.com/alopex-db/alopex/pull/1
+* Add catalog docs, tests, and compatibility updates by @asopitech in https://github.com/alopex-db/alopex/pull/2
+* cli: phase 1 release v0.3.4 by @asopitech in https://github.com/alopex-db/alopex/pull/3
+
+## New Contributors
+* @asopitech made their first contribution in https://github.com/alopex-db/alopex/pull/1
+
+**Full Changelog**: https://github.com/alopex-db/alopex/compare/v0.3.1...v0.3.4</code></pre></details> <details><summary><a href=https://github.com/alopex-db/alopex/releases/tag/alopex-py-v0.4.0>alopex-py-v0.4.0</a> — 2026-01-02</summary><pre><code>No release notes provided.</code></pre></details> <details><summary><a href=https://github.com/alopex-db/alopex/releases/tag/alopex-py-v0.3.5>alopex-py-v0.3.5</a> — 2025-12-31</summary><pre><code>No release notes provided.</code></pre></details> <details><summary><a href=https://github.com/alopex-db/alopex/releases/tag/v0.3.3>v0.3.3</a> — 2025-12-27</summary><pre><code>**Full Changelog**: https://github.com/alopex-db/alopex/compare/v0.3.1...v0.3.3</code></pre></details> <details><summary><a href=https://github.com/alopex-db/alopex/releases/tag/alopex-py-v0.3.3>alopex-py-v0.3.3</a> — 2025-12-27</summary><pre><code>No release notes provided.</code></pre></details> <details><summary><a href=https://github.com/alopex-db/alopex/releases/tag/alopex-py-v0.3.2>alopex-py-v0.3.2</a> — 2025-12-27</summary><pre><code>No release notes provided.</code></pre></details> <details><summary><a href=https://github.com/alopex-db/alopex/releases/tag/v0.3.1>v0.3.1</a> — 2025-12-19</summary><pre><code>**Full Changelog**: https://github.com/alopex-db/alopex/compare/v0.3.0...v0.3.1</code></pre></details> <details><summary><a href=https://github.com/alopex-db/alopex/releases/tag/v0.3.0>v0.3.0</a> — 2025-12-17</summary><pre><code>**Full Changelog**: https://github.com/alopex-db/alopex/commits/v0.3.0
+
+**Full Changelog**: https://github.com/alopex-db/alopex/commits/v0.3.0</code></pre></details> <h3 id=skulk>Skulk<a class=headerlink href=#skulk title="Permanent link">&para;</a></h3> <details><summary><a href=https://github.com/alopex-db/alopex-skulk/releases/tag/alopex-skulk-v0.4.0>alopex-skulk-v0.4.0</a> — 2026-07-31</summary><pre><code>## What&#x27;s Changed
+* release: alopex-skulk v0.4.0 by @asopitech in https://github.com/alopex-db/alopex-skulk/pull/4
+
+
+**Full Changelog**: https://github.com/alopex-db/alopex-skulk/compare/alopex-skulk-v0.3.1...alopex-skulk-v0.4.0</code></pre></details> <details><summary><a href=https://github.com/alopex-db/alopex-skulk/releases/tag/alopex-skulk-v0.3.1>alopex-skulk-v0.3.1</a> — 2026-07-29</summary><pre><code>## What&#x27;s Changed
+* perf: v0.3.1 durable ingest throughput fix (~3-4x, format-unchanged) by @asopitech in https://github.com/alopex-db/alopex-skulk/pull/3
+
+
+**Full Changelog**: https://github.com/alopex-db/alopex-skulk/compare/alopex-skulk-v0.3.0...alopex-skulk-v0.3.1</code></pre></details> <details><summary><a href=https://github.com/alopex-db/alopex-skulk/releases/tag/alopex-skulk-v0.3.0>alopex-skulk-v0.3.0</a> — 2026-07-29</summary><pre><code>## What&#x27;s Changed
+* feat!: release Alopex Skulk v0.3.0 by @asopitech in https://github.com/alopex-db/alopex-skulk/pull/2
+
+
+**Full Changelog**: https://github.com/alopex-db/alopex-skulk/compare/alopex-skulk-v0.2.0...alopex-skulk-v0.3.0</code></pre></details> <details><summary><a href=https://github.com/alopex-db/alopex-skulk/releases/tag/alopex-skulk-v0.2.0>alopex-skulk-v0.2.0</a> — 2025-12-23</summary><pre><code>## What&#x27;s Changed
+* Release: Skulk v0.2 Lifecycle Features by @asopitech in https://github.com/alopex-db/alopex-skulk/pull/1
+
+## New Contributors
+* @asopitech made their first contribution in https://github.com/alopex-db/alopex-skulk/pull/1
+
+**Full Changelog**: https://github.com/alopex-db/alopex-skulk/compare/alopex-skulk-v0.1.0...alopex-skulk-v0.2.0</code></pre></details> <details><summary><a href=https://github.com/alopex-db/alopex-skulk/releases/tag/alopex-skulk-v0.1.0>alopex-skulk-v0.1.0</a> — 2025-12-18</summary><pre><code>**Full Changelog**: https://github.com/alopex-db/alopex-skulk/commits/alopex-skulk-v0.1.0</code></pre></details> <h3 id=chirps>Chirps<a class=headerlink href=#chirps title="Permanent link">&para;</a></h3> <details><summary><a href=https://github.com/alopex-db/alopex-chirps/releases/tag/chirps-v0.7.0>chirps v0.7.0</a> — 2026-09-29</summary><pre><code>v0.7 durable recovery and compatibility candidate. Includes the v0.6.3 integration, durable recovery validation, fault and production server-backed E2E evidence, and release verification tooling. Validation: Linux backend unit tests 136 passed; fault durable_send E2E 7 scenarios passed; production durable_send E2E passed; cargo fmt check passed. Related PR: #84.</code></pre></details> <details><summary><a href=https://github.com/alopex-db/alopex-chirps/releases/tag/chirps-v0.6.3>chirps-v0.6.3</a> — 2026-08-11</summary><pre><code>## What&#x27;s Changed
+* release: v0.6.3 — restore conformance with the memory and mTLS specifications by @asopitech in https://github.com/alopex-db/alopex-chirps/pull/72
+
+
+**Full Changelog**: https://github.com/alopex-db/alopex-chirps/compare/chirps-v0.6.2...chirps-v0.6.3</code></pre></details> <details><summary><a href=https://github.com/alopex-db/alopex-chirps/releases/tag/chirps-v0.6.2>chirps-v0.6.2</a> — 2026-08-11</summary><pre><code>## What&#x27;s Changed
+* Release chirps v0.6.1 by @asopitech in https://github.com/alopex-db/alopex-chirps/pull/31
+* docs: align v0.6.1 release contract with merged main by @asopitech in https://github.com/alopex-db/alopex-chirps/pull/32
+* fix(ci): drive release gates from data instead of hardcoded versions by @asopitech in https://github.com/alopex-db/alopex-chirps/pull/37
+* release: v0.6.2 — bound per-connection memory in the production QUIC path by @asopitech in https://github.com/alopex-db/alopex-chirps/pull/39
+
+
+**Full Changelog**: https://github.com/alopex-db/alopex-chirps/compare/chirps-v0.5.2...chirps-v0.6.2</code></pre></details> <details><summary><a href=https://github.com/alopex-db/alopex-chirps/releases/tag/chirps-v0.5.2>chirps-v0.5.2</a> — 2026-08-11</summary><pre><code>## What&#x27;s Changed
+* v0.5.2 release readiness: FileTransfer validation and macOS path fix by @asopitech in https://github.com/alopex-db/alopex-chirps/pull/26
+* v0.5.2: finalize release contract by @asopitech in https://github.com/alopex-db/alopex-chirps/pull/29
+
+
+**Full Changelog**: https://github.com/alopex-db/alopex-chirps/compare/chirps-v0.5.1...chirps-v0.5.2</code></pre></details> <details><summary><a href=https://github.com/alopex-db/alopex-chirps/releases/tag/chirps-v0.6.1>chirps-v0.6.1</a> — 2026-08-09</summary><pre><code>## What&#x27;s Changed
+* Release chirps v0.6.1 by @asopitech in https://github.com/alopex-db/alopex-chirps/pull/31
+* docs: align v0.6.1 release contract with merged main by @asopitech in https://github.com/alopex-db/alopex-chirps/pull/32
+
+
+**Full Changelog**: https://github.com/alopex-db/alopex-chirps/compare/chirps-v0.6.0...chirps-v0.6.1</code></pre></details> <details><summary><a href=https://github.com/alopex-db/alopex-chirps/releases/tag/chirps-v0.6.0>chirps-v0.6.0</a> — 2026-08-09</summary><pre><code>## What&#x27;s Changed
+* v0.5.2 release readiness: FileTransfer validation and macOS path fix by @asopitech in https://github.com/alopex-db/alopex-chirps/pull/26
+* v0.5.2: finalize release contract by @asopitech in https://github.com/alopex-db/alopex-chirps/pull/29
+
+## New Contributors
+* @asopitech made their first contribution in https://github.com/alopex-db/alopex-chirps/pull/26
+
+**Full Changelog**: https://github.com/alopex-db/alopex-chirps/compare/chirps-v0.5.1...chirps-v0.6.0</code></pre></details> <details><summary><a href=https://github.com/alopex-db/alopex-chirps/releases/tag/chirps-v0.5.1>chirps-v0.5.1</a> — 2026-01-01</summary><pre><code>**Full Changelog**: https://github.com/alopex-db/alopex-chirps/compare/chirps-v0.5.0...chirps-v0.5.1
+
+**Full Changelog**: https://github.com/alopex-db/alopex-chirps/compare/chirps-v0.5.0...chirps-v0.5.1
+
+**Full Changelog**: https://github.com/alopex-db/alopex-chirps/compare/chirps-v0.5.0...chirps-v0.5.1</code></pre></details> <details><summary><a href=https://github.com/alopex-db/alopex-chirps/releases/tag/chirps-v0.5.0>chirps-v0.5.0</a> — 2025-12-18</summary><pre><code>**Full Changelog**: https://github.com/alopex-db/alopex-chirps/commits/chirps-v0.5.0
+
+**Full Changelog**: https://github.com/alopex-db/alopex-chirps/commits/chirps-v0.5.0
+
+**Full Changelog**: https://github.com/alopex-db/alopex-chirps/commits/chirps-v0.5.0
+
+**Full Changelog**: https://github.com/alopex-db/alopex-chirps/commits/chirps-v0.5.0</code></pre></details> <!-- RELEASES:END --> <h2 id=alopex-db-v0811v0817>Alopex DB v0.8.11–v0.8.17<a class=headerlink href=#alopex-db-v0811v0817 title="Permanent link">&para;</a></h2> <h3 id=v0817-december-12-2026><a href=https://github.com/alopex-db/alopex/releases/tag/v0.8.17>v0.8.17</a> — December 12, 2026<a class=headerlink href=#v0817-december-12-2026 title="Permanent link">&para;</a></h3> <ul> <li>Improved WAL capacity handling, bounded overflow and recovery, including Windows persistence.</li> <li>Added VECTOR Parquet interchange and optional Japanese full-text analysis; fixed CSV round trips, SQL transaction behavior and scoped KV scan continuation.</li> <li>Improved HNSW cache handling and query performance, and updated security-sensitive dependencies. See the release notes for the complete change list.</li> </ul> <h3 id=v0816-october-19-2026><a href=https://github.com/alopex-db/alopex/releases/tag/v0.8.16>v0.8.16</a> — October 19, 2026<a class=headerlink href=#v0816-october-19-2026 title="Permanent link">&para;</a></h3> <ul> <li>Improved SQL execution visibility, Python KV scans, parameterized HNSW settings and transaction graph reuse.</li> <li>New writes use V3 segments; older V2 segments remain readable. Earlier versions cannot read new V3 writes. Review the release notes for migration details and SQL compatibility changes.</li> </ul> <h3 id=v0815-september-24-2026><a href=https://github.com/alopex-db/alopex/releases/tag/v0.8.15>v0.8.15</a> — September 24, 2026<a class=headerlink href=#v0815-september-24-2026 title="Permanent link">&para;</a></h3> <ul> <li>Release preparation and vector and SQL performance work. See the linked changelog for the exact changes.</li> </ul> <h3 id=v0814-september-24-2026><a href=https://github.com/alopex-db/alopex/releases/tag/v0.8.14>v0.8.14</a> — September 24, 2026<a class=headerlink href=#v0814-september-24-2026 title="Permanent link">&para;</a></h3> <ul> <li>Added transactional COPY over server SQL and included vector batch-upsert and release verification changes.</li> </ul> <h3 id=v0813-september-17-2026><a href=https://github.com/alopex-db/alopex/releases/tag/v0.8.13>v0.8.13</a> — September 17, 2026<a class=headerlink href=#v0813-september-17-2026 title="Permanent link">&para;</a></h3> <ul> <li>Added atomic vector batch upsert, updated rustls and strengthened release verification and Python wheel provenance.</li> </ul> <h3 id=v0812-september-12-2026><a href=https://github.com/alopex-db/alopex/releases/tag/v0.8.12>v0.8.12</a> — September 12, 2026<a class=headerlink href=#v0812-september-12-2026 title="Permanent link">&para;</a></h3> <ul> <li>Improved Python release permissions, package verification and independent Python release tags; removed unused CLI test features.</li> </ul> <h3 id=v0811-september-7-2026><a href=https://github.com/alopex-db/alopex/releases/tag/v0.8.11>v0.8.11</a> — September 7, 2026<a class=headerlink href=#v0811-september-7-2026 title="Permanent link">&para;</a></h3> <ul> <li>Hardened release artifact publication and verification, and exposed JSON and temporal local-only catalog rows.</li> </ul> <h2 id=chirps-v070>Chirps v0.7.0<a class=headerlink href=#chirps-v070 title="Permanent link">&para;</a></h2> <h3 id=v070-september-29-2026><a href=https://github.com/alopex-db/alopex-chirps/releases/tag/chirps-v0.7.0>v0.7.0</a> — September 29, 2026<a class=headerlink href=#v070-september-29-2026 title="Permanent link">&para;</a></h3> <ul> <li>Added durable recovery validation and fault and production server-backed end-to-end evidence, alongside release verification tooling.</li> </ul> <h2 id=historical-highlights>Historical highlights<a class=headerlink href=#historical-highlights title="Permanent link">&para;</a></h2> <p>The following notes are a historical selection; consult the release links above for the latest changes.</p> <h3 id=v0810-types-nested-values-and-full-text-search>v0.8.10 — Types, nested values, and full-text search<a class=headerlink href=#v0810-types-nested-values-and-full-text-search title="Permanent link">&para;</a></h3> <ul> <li>Added exact <code>DECIMAL</code>/<code>NUMERIC</code> with up to 38 digits, stored as a signed 128-bit coefficient and a scale, and carried through Arrow/Parquet <code>Decimal128</code>, Python <code>decimal.Decimal</code>, and decimal CLI output.</li> <li>Added native <code>DATE</code>, <code>TIME</code>, and <code>INTERVAL</code> values with month/day/microsecond components kept separate, plus <code>MAKE_*</code>, <code>AGE</code>, <code>DATE_ADD</code>, <code>DATE_SUB</code>, and timestamp <code>GENERATE_SERIES</code>. The existing <code>TIMESTAMP</code> representation is unchanged.</li> <li>Added a native <code>JSON</code> type (<code>JSONB</code> is a dialect alias) with <code>-&gt;</code>, <code>-&gt;&gt;</code>, <code>#&gt;</code>, <code>#&gt;&gt;</code>, <code>JSONB_SET</code>/<code>JSONB_INSERT</code>, the <code>JSONB_BUILD_*</code> constructors, and <code>JSONB_AGG</code>/<code>JSONB_OBJECT_AGG</code>. The earlier SQLite-compatible JSON-on-<code>TEXT</code> functions remain compatible.</li> <li>Added nested <code>ARRAY</code>/<code>LIST</code>, <code>MAP</code>, and <code>STRUCT</code> values with subscripts, slices, <code>UNNEST … WITH ORDINALITY</code>, the <code>ARRAY_*</code> scalar catalog, and <code>ARRAY_AGG</code>.</li> <li>Added deterministic local full-text search: <code>TO_TSVECTOR</code>, <code>TO_TSQUERY</code>, <code>PLAINTO_TSQUERY</code>, <code>WEBSEARCH_TO_TSQUERY</code>, <code>TS_RANK</code>, <code>TS_HEADLINE</code>, and <code>FTS_SEARCH</code>, with transactional <code>USING FTS</code> indexes that do not change result semantics.</li> <li>The v0.8 type capability gate records every v0.8.10 family as complete. The distributed execution catalog keeps non-portable JSON, temporal, nested, and full-text functions local-only.</li> <li>Updated the Nim parser wire contract to <code>0.19.0</code>.</li> </ul> <h3 id=v089-portable-sql-and-kv-functions>v0.8.9 — Portable SQL and KV functions<a class=headerlink href=#v089-portable-sql-and-kv-functions title="Permanent link">&para;</a></h3> <ul> <li>Added portable UTC timestamp, math, string, regex, statistics, regression, value, bitwise, and boolean aggregate functions.</li> <li>Added bounded byte-glob and byte-regex KV key search across embedded, async, HTTP, and CLI surfaces.</li> <li>Updated the Nim parser wire contract to <code>0.15.0</code>.</li> </ul> <h3 id=v088-portable-relational-grammar-and-durability-fixes>v0.8.8 — Portable relational grammar and durability fixes<a class=headerlink href=#v088-portable-relational-grammar-and-durability-fixes title="Permanent link">&para;</a></h3> <ul> <li>Added portable relational grammar including LATERAL, grouping sets, aggregate filters, <code>DISTINCT ON</code>, standard pagination, and <code>TRY_CAST</code>.</li> <li>Added the Python server client and verified mode parity from published packages.</li> <li>Added single-file convergence and rejected concurrent opens of one data directory.</li> </ul> <h3 id=v087-cte-and-window-correctness>v0.8.7 — CTE and window correctness<a class=headerlink href=#v087-cte-and-window-correctness title="Permanent link">&para;</a></h3> <ul> <li>Added recursive CTEs, CTE column-name lists, <code>LAG</code>/<code>LEAD</code>, explicit window frames, and grouped-window composition.</li> <li>Mapped bounded execution exhaustion to stable public error code <code>ALOPEX-E003</code>.</li> </ul> <h3 id=v086-single-node-sql-correctness>v0.8.6 — Single-node SQL correctness<a class=headerlink href=#v086-single-node-sql-correctness title="Permanent link">&para;</a></h3> <ul> <li>Added projection-alias resolution in <code>ORDER BY</code> and <code>HAVING</code>, with explicit scope errors where aliases are not visible.</li> <li>Added <code>REAL</code>, searched/simple <code>CASE</code>, and <code>UNION</code>/<code>INTERSECT</code>/<code>EXCEPT</code>.</li> <li>Added non-recursive CTEs and basic aggregate/ranking window functions.</li> <li>Rebuilt every native Nim parser asset from the v0.8.6 tag while retaining parser contract <code>0.4.0</code>.</li> </ul> <h3 id=v085-public-surface-and-release-hardening>v0.8.5 — Public surface and release hardening<a class=headerlink href=#v085-public-surface-and-release-hardening title="Permanent link">&para;</a></h3> <ul> <li>Restored release parity for Python vector, HNSW, SQL-stream, and scan APIs.</li> <li>Hardened parser asset assembly, wheel linkage, security gates, and post-publication verification.</li> </ul> <h3 id=v084-parser-contract-040>v0.8.4 — Parser contract 0.4.0<a class=headerlink href=#v084-parser-contract-040 title="Permanent link">&para;</a></h3> <ul> <li>Added <code>CREATE CONTINUOUS AGGREGATE</code> to the parser contract.</li> <li>Shipped target-qualified parser assets and checksum manifests for supported Linux, macOS, and Windows targets.</li> </ul> <h3 id=v083-sql-correctness-and-name-resolution>v0.8.3 — SQL correctness and name resolution<a class=headerlink href=#v083-sql-correctness-and-name-resolution title="Permanent link">&para;</a></h3> <ul> <li>Numeric JOIN keys now match by value across integer and floating-point types.</li> <li><code>USING</code> and <code>NATURAL JOIN</code> keys remain correctly merged across chained joins.</li> <li>Duplicate aliases, quoted/unquoted identifier rules, derived-table scope, and parser diagnostic spans are handled consistently.</li> <li>Wide-schema and deeply nested name resolution were optimized.</li> </ul> <h3 id=v082-sql-correctness>v0.8.2 — SQL correctness<a class=headerlink href=#v082-sql-correctness title="Permanent link">&para;</a></h3> <ul> <li>Fixed <code>TIMESTAMP</code> input, numeric promotion, integer <code>SUM</code>, <code>CAST</code>, <code>IN</code>, <code>BETWEEN</code>, subquery scope, and <code>RIGHT</code>/<code>FULL</code> JOIN merged keys.</li> <li>Added <code>INSERT ... SELECT</code>, qualified wildcards, and statement-stable <code>NOW()</code>.</li> <li><code>SUM(INTEGER)</code> now returns <code>BIGINT</code>; this is a documented result-type change.</li> </ul> <h3 id=v081-parser-contracts>v0.8.1 — Parser contracts<a class=headerlink href=#v081-parser-contracts title="Permanent link">&para;</a></h3> <ul> <li>Added PromQL and SQL-TS contracts to Nim parser ABI 0.2.0.</li> <li>Hardened Windows release coverage for Python, streaming, and server surfaces.</li> </ul> <h3 id=v080-cluster-aware-streaming>v0.8.0 — Cluster-aware streaming<a class=headerlink href=#v080-cluster-aware-streaming title="Permanent link">&para;</a></h3> <ul> <li>Added cluster metadata, lifecycle, routing diagnostics, and authenticated distributed-read contracts.</li> <li>Added multi-statement and streaming SQL over HTTP, gRPC, and CLI.</li> <li>Added bounded CSV/Parquet DataFrame streaming and sync/async Python APIs.</li> <li>Single-node remains the default; remote execution and distributed transactions are not part of the v0.8 supported scope.</li> </ul> <p><a href=https://github.com/alopex-db/alopex/blob/main/CHANGELOG.md>Full Alopex DB changelog</a></p> <h2 id=skulk-v040>Skulk v0.4.0<a class=headerlink href=#skulk-v040 title="Permanent link">&para;</a></h2> <ul> <li><code>QueryEngine</code> executes PromQL instant/range queries, SQL-TS, and pre-built logical plans without requiring an HTTP server; results stream as Arrow <code>RecordBatch</code> values.</li> <li>PromQL covers selectors, ranges, offsets, arithmetic, core range functions, classic histogram quantiles, and grouped aggregates. SQL-TS covers projection, filtering, ordering, aggregates, <code>TIME_BUCKET</code>, <code>RATE</code>, <code>DELTA</code>, <code>DERIVATIVE</code>, <code>FIRST</code>, and <code>LAST</code>.</li> <li><code>StorageReader</code> combines pending and durable latest-write-wins data with time, tag, and field pruning. v0.3 WAL, manifest, and Parquet data remains readable.</li> <li>The default build enables PromQL and SQL-TS through the Nim parser. A <code>--no-default-features</code> pure-Rust embedded profile remains available.</li> <li>HTTP query endpoints are still planned for v0.6; the text frontends implement documented subsets and reject unsupported semantics explicitly.</li> </ul> <p><a href=https://github.com/alopex-db/alopex-skulk/blob/main/CHANGELOG.md>Full Skulk changelog</a></p> <h2 id=chirps-v063>Chirps v0.6.3<a class=headerlink href=#chirps-v063 title="Permanent link">&para;</a></h2> <ul> <li>Restores conformance with the memory and mTLS specifications.</li> <li>Builds on v0.6.2's per-connection memory bounds in the production QUIC path.</li> <li> <p>Retains the v0.6.1 OpenRaft-compatible storage/node APIs, hardened SWIM, resumable file transfer, and observability surface.</p> </li> <li> <p><code>MessageProfile::Durable</code> still awaits the planned Iggy backend.</p> </li> </ul> <p><a href=https://github.com/alopex-db/alopex-chirps/blob/main/CHANGELOG.md>Full Chirps changelog</a></p> </article> </div> <script>var tabs=__md_get("__tabs");if(Array.isArray(tabs))e:for(var set of document.querySelectorAll(".tabbed-set")){var labels=set.querySelector(".tabbed-labels");for(var tab of tabs)for(var label of labels.getElementsByTagName("label"))if(label.innerText.trim()===tab){var input=document.getElementById(label.htmlFor);input.checked=!0;continue e}}</script> <script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script> </div> <button type=button class="md-top md-icon" data-md-component=top hidden> <svg xmlns=http://www.w3.org/2000/svg viewbox="0 0 24 24"><path d="M13 20h-2V8l-5.5 5.5-1.42-1.42L12 4.16l7.92 7.92-1.42 1.42L13 8z"/></svg> Back to top </button> </main> <footer class=md-footer> <nav class="md-footer__inner md-grid" aria-label=Footer> <a href=../roadmap/ class="md-footer__link md-footer__link--prev" aria-label="Previous: Roadmap"> <div class="md-footer__button md-icon"> <svg xmlns=http://www.w3.org/2000/svg viewbox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg> </div> <div class=md-footer__title> <span class=md-footer__direction> Previous </span> <div class=md-ellipsis> Roadmap </div> </div> </a> <a href=../development/flow/ class="md-footer__link md-footer__link--next" aria-label="Next: Development flow"> <div class=md-footer__title> <span class=md-footer__direction> Next </span> <div class=md-ellipsis> Development flow </div> </div> <div class="md-footer__button md-icon"> <svg xmlns=http://www.w3.org/2000/svg viewbox="0 0 24 24"><path d="M4 11v2h12l-5.5 5.5 1.42 1.42L19.84 12l-7.92-7.92L10.5 5.5 16 11z"/></svg> </div> </a> </nav> <div class="md-footer-meta md-typeset"> <div class="md-footer-meta__inner md-grid"> <div class=md-copyright> <div class=md-copyright__highlight> Copyright &copy; 2025 Alopex DB Team &middot; <a href=# id=asopi-consent-settings>Cookie settings</a> </div> </div> <div class=md-social> <a href=https://github.com/alopex-db target=_blank rel=noopener title="Alopex DB on GitHub" class=md-social__link> <svg xmlns=http://www.w3.org/2000/svg viewbox="0 0 512 512"><!-- Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M173.9 397.4c0 2-2.3 3.6-5.2 3.6-3.3.3-5.6-1.3-5.6-3.6 0-2 2.3-3.6 5.2-3.6 3-.3 5.6 1.3 5.6 3.6m-31.1-4.5c-.7 2 1.3 4.3 4.3 4.9 2.6 1 5.6 0 6.2-2s-1.3-4.3-4.3-5.2c-2.6-.7-5.5.3-6.2 2.3m44.2-1.7c-2.9.7-4.9 2.6-4.6 4.9.3 2 2.9 3.3 5.9 2.6 2.9-.7 4.9-2.6 4.6-4.6-.3-1.9-3-3.2-5.9-2.9M252.8 8C114.1 8 8 113.3 8 252c0 110.9 69.8 205.8 169.5 239.2 12.8 2.3 17.3-5.6 17.3-12.1 0-6.2-.3-40.4-.3-61.4 0 0-70 15-84.7-29.8 0 0-11.4-29.1-27.8-36.6 0 0-22.9-15.7 1.6-15.4 0 0 24.9 2 38.6 25.8 21.9 38.6 58.6 27.5 72.9 20.9 2.3-16 8.8-27.1 16-33.7-55.9-6.2-112.3-14.3-112.3-110.5 0-27.5 7.6-41.3 23.6-58.9-2.6-6.5-11.1-33.3 2.6-67.9 20.9-6.5 69 27 69 27 20-5.6 41.5-8.5 62.8-8.5s42.8 2.9 62.8 8.5c0 0 48.1-33.6 69-27 13.7 34.7 5.2 61.4 2.6 67.9 16 17.7 25.8 31.5 25.8 58.9 0 96.5-58.9 104.2-114.8 110.5 9.2 7.9 17 22.9 17 46.4 0 33.7-.3 75.4-.3 83.6 0 6.5 4.6 14.4 17.3 12.1C436.2 457.8 504 362.9 504 252 504 113.3 391.5 8 252.8 8M105.2 352.9c-1.3 1-1 3.3.7 5.2 1.6 1.6 3.9 2.3 5.2 1 1.3-1 1-3.3-.7-5.2-1.6-1.6-3.9-2.3-5.2-1m-10.8-8.1c-.7 1.3.3 2.9 2.3 3.9 1.6 1 3.6.7 4.3-.7.7-1.3-.3-2.9-2.3-3.9-2-.6-3.6-.3-4.3.7m32.4 35.6c-1.6 1.3-1 4.3 1.3 6.2 2.3 2.3 5.2 2.6 6.5 1 1.3-1.3.7-4.3-1.3-6.2-2.2-2.3-5.2-2.6-6.5-1m-11.4-14.7c-1.6 1-1.6 3.6 0 5.9s4.3 3.3 5.6 2.3c1.6-1.3 1.6-3.9 0-6.2-1.4-2.3-4-3.3-5.6-2"/></svg> </a> <a href=https://x.com/asopitech_iot target=_blank rel=noopener title="asopitech on X" class=md-social__link> <svg xmlns=http://www.w3.org/2000/svg viewbox="0 0 448 512"><!-- Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M357.2 48h70.6L273.6 224.2 455 464H313L201.7 318.6 74.5 464H3.8l164.9-188.5L-5.2 48h145.6l100.5 132.9zm-24.8 373.8h39.1L119.1 88h-42z"/></svg> </a> <a href=https://crates.io/crates/alopex-embedded target=_blank rel=noopener title="alopex-embedded on crates.io" class=md-social__link> <svg xmlns=http://www.w3.org/2000/svg viewbox="0 0 24 24"><path d="m23.835 11.703-1.008-.623-.028-.294.866-.807a.348.348 0 0 0-.116-.578l-1.106-.414a9 9 0 0 0-.087-.285l.69-.96a.346.346 0 0 0-.226-.544l-1.166-.19a9 9 0 0 0-.14-.261l.49-1.076a.34.34 0 0 0-.028-.336.35.35 0 0 0-.3-.154l-1.185.041a7 7 0 0 0-.188-.227l.273-1.153a.347.347 0 0 0-.417-.417l-1.153.273-.228-.188.041-1.184a.344.344 0 0 0-.49-.328l-1.076.49-.262-.14-.19-1.167a.348.348 0 0 0-.545-.226l-.96.69a9 9 0 0 0-.285-.086L14.597.453a.348.348 0 0 0-.578-.116l-.807.867a9 9 0 0 0-.294-.028L12.295.168a.346.346 0 0 0-.59 0l-.623 1.008-.294.028L9.98.337a.346.346 0 0 0-.578.116l-.414 1.106-.285.086-.959-.69a.348.348 0 0 0-.545.226l-.19 1.167a9 9 0 0 0-.262.14l-1.076-.49a.346.346 0 0 0-.49.328l.041 1.184a8 8 0 0 0-.228.187l-1.153-.272a.347.347 0 0 0-.417.417l.271 1.153-.186.227-1.184-.042a.346.346 0 0 0-.328.49l.49 1.077a9 9 0 0 0-.14.262l-1.166.19a.348.348 0 0 0-.226.544l.69.958-.087.286-1.106.414a.348.348 0 0 0-.116.578l.866.807a9 9 0 0 0-.028.294l-1.008.623a.344.344 0 0 0 0 .59l1.008.623q.012.147.028.294l-.866.807a.346.346 0 0 0 .116.578l1.106.415q.042.144.087.285l-.69.959a.345.345 0 0 0 .227.544l1.166.19q.069.132.14.262l-.49 1.076a.346.346 0 0 0 .328.49l1.183-.041q.093.115.187.227l-.27 1.154a.346.346 0 0 0 .416.417l1.153-.272q.113.096.228.187l-.041 1.184a.344.344 0 0 0 .49.327l1.076-.49q.13.073.262.14l.19 1.167a.348.348 0 0 0 .545.227l.959-.69a9 9 0 0 0 .285.086l.414 1.107a.345.345 0 0 0 .578.115l.808-.865.294.03.623 1.006a.347.347 0 0 0 .59 0l.623-1.007q.148-.013.294-.03l.807.866a.348.348 0 0 0 .578-.115l.414-1.107a9 9 0 0 0 .285-.087l.959.69a.345.345 0 0 0 .545-.226l.19-1.166.262-.14 1.076.49a.347.347 0 0 0 .49-.328l-.041-1.184a7 7 0 0 0 .227-.187l1.153.272a.347.347 0 0 0 .417-.416l-.272-1.155q.095-.112.187-.227l1.184.041a.344.344 0 0 0 .328-.49l-.49-1.076q.072-.13.141-.262l1.166-.19a.348.348 0 0 0 .226-.544l-.69-.959.087-.285 1.106-.414a.346.346 0 0 0 .116-.579l-.866-.807q.016-.147.028-.294l1.008-.624a.344.344 0 0 0 0-.589zm-6.742 8.355a.714.714 0 0 1 .299-1.396.714.714 0 1 1-.3 1.396zm-.342-2.314a.65.65 0 0 0-.771.5l-.358 1.669a8.7 8.7 0 0 1-3.619.78 8.7 8.7 0 0 1-3.695-.815L7.95 18.21a.65.65 0 0 0-.772-.5l-1.473.317a9 9 0 0 1-.761-.898h7.167c.081 0 .136-.014.136-.088v-2.536c0-.074-.054-.088-.136-.088h-2.096v-1.608h2.268c.206 0 1.106.059 1.393 1.209.09.353.288 1.504.424 1.873.134.413.683 1.238 1.268 1.238h3.572a1 1 0 0 0 .13-.013 9 9 0 0 1-.813.952zm-9.914 2.28a.714.714 0 1 1-.3-1.396.714.714 0 0 1 .3 1.396M4.117 8.997a.714.714 0 1 1-1.303.58.714.714 0 0 1 1.304-.58m-.834 1.981 1.534-.682a.65.65 0 0 0 .33-.858l-.316-.715h1.244v5.602H3.567a8.8 8.8 0 0 1-.284-3.348zm6.734-.543V8.784h2.96c.153 0 1.08.177 1.08.87 0 .574-.712.78-1.296.78zm10.757 1.486q0 .329-.024.651h-.9c-.09 0-.127.059-.127.148v.413c0 .973-.548 1.184-1.03 1.238-.457.052-.964-.191-1.027-.472-.27-1.518-.72-1.843-1.43-2.403.882-.56 1.799-1.386 1.799-2.492 0-1.193-.82-1.945-1.377-2.315-.783-.516-1.65-.62-1.883-.62H5.468a8.77 8.77 0 0 1 4.907-2.77l1.098 1.152a.65.65 0 0 0 .918.02l1.227-1.173a8.78 8.78 0 0 1 6.004 4.276l-.84 1.898a.65.65 0 0 0 .33.859l1.618.718q.042.43.042.872zm-9.3-9.6a.713.713 0 1 1 .984 1.032.714.714 0 0 1-.984-1.031m8.339 6.71a.71.71 0 0 1 .939-.362.714.714 0 1 1-.94.364z"/></svg> </a> <a href=https://pypi.org/project/alopex/ target=_blank rel=noopener title="alopex on PyPI" class=md-social__link> <svg xmlns=http://www.w3.org/2000/svg viewbox="0 0 24 24"><path d="M23.922 13.58v3.912L20.55 18.72l-.078.055.052.037 3.45-1.256.026-.036v-3.997l-.053-.036-.025.092zm-.301-7.962-3.04 1.107v3.912l3.339-1.215V5.509zm.299 7.839V9.544l-3.336 1.215v3.913zm-3.45 1.253V10.8l-3.3 1.2v3.913zm-3.436 5.286v-3.912l-3.313 1.206v3.912zm.136-3.939v3.868l3.314-1.206V14.85zm2.093 1.882c-.367.134-.663-.074-.663-.463s.296-.814.663-.947c.365-.133.662.075.662.464s-.297.814-.662.946m-6.038-8.624.365-.132-3.285-1.197-3.323 1.21.102.037 3.184 1.16zm7.282 1.349V6.751L17.17 7.965v3.913zm-3.449 1.254V8.005l-3.302 1.202v3.912zm-3.415-2.672-3.336 1.215v3.913l3.336-1.215zm-6.736 3.919 3.322 1.209v-3.913L6.907 9.252zm3.433-5.292 3.281 1.193V5.198l-3.28-1.193zm10.167-5.158L17.19 3.922v3.913l3.317-1.207zM16.95 3.903 13.724 2.73l-3.269 1.19 3.225 1.174zm-1.585.703-1.624.592v3.868l3.317-1.207V3.991zm-.391 2.778c-.367.134-.662-.074-.662-.464s.295-.813.662-.946c.366-.133.663.074.663.464s-.297.813-.663.946M10.229 18.41v-3.914l-3.322-1.209V17.2zm3.449-1.228v-3.913l-3.371 1.227v3.913zm.078-.028 3.3-1.2V12.04l-3.3 1.2zm-.078 4.063-3.371 1.227v-3.912h-.078v3.912l-3.322-1.209v-3.913l-.053-.058-.025-.06-3.336-1.21v-3.948l.034.013 3.287 1.196.015-.078-3.261-1.187 3.26-1.187v-.109L3.876 9.62l-.307-.112 3.26-1.188v.877l.079-.055V6.769l3.257 1.185.058-.061L7.084 6.75l-.102-.037 3.24-1.179v-.083L6.854 6.677v.018l-.025.018v1.523L3.44 9.47v.02l-.025.017v4.007l-3.39 1.233v.019L0 14.784v3.995l.025.037 3.4 1.237.008-.006.007.01 3.4 1.238.008-.006.006.01 3.4 1.237.014-.009.012.01 3.45-1.256.026-.037zM3.493 9.563l3.257 1.185-3.257 1.187V9.562zM3.4 19.96.078 18.752v-3.913l2.361.86.96.349zm.015-3.99-3.08-1.12-.182-.066 3.262-1.187zm3.399 5.231-3.321-1.209V16.08l3.321 1.209zM23.791 5.434l-3.21-1.17v2.338zm-3.404-2.791-3.24-1.18-3.27 1.19 3.247 1.182z"/></svg> </a> <a href=https://github.com/sponsors/asopitech target=_blank rel=noopener title="Sponsor the project on GitHub Sponsors" class=md-social__link> <svg xmlns=http://www.w3.org/2000/svg viewbox="0 0 512 512"><!-- Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="m241 87.1 15 20.7 15-20.7C296 52.5 336.2 32 378.9 32 452.4 32 512 91.6 512 165.1v2.6c0 112.2-139.9 242.5-212.9 298.2-12.4 9.4-27.6 14.1-43.1 14.1s-30.8-4.6-43.1-14.1C139.9 410.2 0 279.9 0 167.7v-2.6C0 91.6 59.6 32 133.1 32 175.8 32 216 52.5 241 87.1"/></svg> </a> </div> </div> </div> </footer> </div> <div class=md-dialog data-md-component=dialog> <div class="md-dialog__inner md-typeset"></div> </div> <script id=__config type=application/json>{"annotate": null, "base": "..", "features": ["navigation.tracking", "navigation.tabs", "navigation.tabs.sticky", "navigation.sections", "navigation.expand", "navigation.path", "navigation.top", "navigation.footer", "search.suggest", "search.highlight", "search.share", "content.code.copy", "content.code.annotate", "content.tabs.link", "toc.follow", "announce.dismiss"], "search": "../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script> <script src=../assets/javascripts/bundle.a5f9d56c.min.js></script> </body> </html>
