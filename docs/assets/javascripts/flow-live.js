@@ -1595,7 +1595,8 @@
               ? new Intl.NumberFormat(document.documentElement.lang).format(sessions) + tr(" sessions", " セッション")
               : tr("sessions —", "セッション未観測")), "usage-provider-meta"));
             const measures = el("div", undefined, "usage-provider-measures");
-            measures.append(compactValue(info.workTokens), el("small", providerCostText(info)));
+            measures.append(compactValue(info.workTokens), el("small", info.pricedTurns > 0
+              ? tr("API estimate ", "API換算推定 ") + providerCostText(info) : providerCostText(info)));
             row.append(identity, measures, providerShareBar(provider, info.workTokens, t3.workTokens));
             provGrid.append(row);
           });
@@ -1703,14 +1704,14 @@
       plot.append(axis, chart); box.append(plot);
       if (t3.observedDays < count) box.append(el("small", tr("Hatched = unobserved", "斜線 = 未観測"), "usage-missing-key"));
       const totals = el("div", undefined, "usage-totals");
-      [["Total tokens", "総トークン", t3.totalTokens, tr("Including cached tokens", "キャッシュ分を含む")],
+      [["Total tokens (including cached)", "総トークン（キャッシュ込み）", t3.totalTokens, tr("Selected period", "選択期間")],
        ["Turns", "ターン", t3.pricedTurns + t3.unpricedTurns, tr("In selected period", "選択期間")]].forEach(([en, ja, v, note]) => {
         const row = el("div", undefined, "usage-total-card");
         row.append(el("span", tr(en, ja)), compactValue(v), el("small", note));
         totals.append(row);
       });
       const totalsBlock = el("section", undefined, "usage-totals-block");
-      totalsBlock.append(el("h3", tr("Totals", "合計")), totals);
+      totalsBlock.append(el("h3", tr("Reference", "参考")), totals);
       box.append(totalsBlock);
       const providers = el("div", undefined, "usage-providers");
       Object.entries(t3.providers).sort(([, a], [, b]) => b.workTokens - a.workTokens).forEach(([provider, info]) => {
@@ -1723,7 +1724,8 @@
           ? new Intl.NumberFormat(document.documentElement.lang).format(sessions) + tr(" sessions", " セッション")
           : tr("sessions —", "セッション未観測")), "usage-provider-meta"));
         const measures = el("div", undefined, "usage-provider-measures");
-        measures.append(compactValue(info.workTokens), el("small", providerCostText(info)));
+        measures.append(compactValue(info.workTokens), el("small", info.pricedTurns > 0
+          ? tr("API estimate ", "API換算推定 ") + providerCostText(info) : providerCostText(info)));
         row.append(identity, measures, providerShareBar(provider, info.workTokens, total)); providers.append(row);
       });
       if (providers.children.length) {
@@ -1815,15 +1817,15 @@
     // Dedicated dashboard screen: no back link, eyebrow or page header above the current value.
     // The title stays in the document outline for assistive technology only.
     root.append(el("h1",tr("Development outcomes and usage","開発成果と使用量"),"flow-visually-hidden"));
-    const summary=el("section",undefined,"work-outcome-summary"); summary.append(el("h2",tr("Outcomes in recorded work","記録された仕事の成果")));
+    const summary=el("section",undefined,"work-outcome-summary"); summary.append(el("h2",tr("Work status","仕事の状態")));
     const tiles=el("div",undefined,"work-summary-grid");
     const rejected=scope.rejected;
     const timings=scope.records.filter(r=>core.valid(r.elapsed_seconds));
-    [[tr("Accepted","受入済み"),String(scope.accepted),tr("Merge + CI basis is identified per work","受入根拠は仕事ごとに確認")],
-     [tr("Pending","保留"),String(scope.pending),rejected ? tr("Not accepted: ","受入に至らず: ")+rejected : tr("Awaiting acceptance evidence","受入の証拠を確認中")],
+    [[tr("Accepted","受入済み"),String(scope.accepted),""],
+     [tr("Pending","保留"),String(scope.pending),rejected ? tr("Not accepted: ","受入に至らず: ")+rejected : tr("Checking","確認中")],
      [tr("Recorded work time","記録作業の経過時間"),workDuration(timings.length ? timings.reduce((s,r)=>s+r.elapsed_seconds,0) : null),timings.length+"/"+scope.records.length+tr(" attempts with time","試行に時間の記録")]
     ].forEach(([label,value,note])=>{const tile=el("div",undefined,"work-summary-tile"); tile.append(el("span",label),el("strong",value),el("small",note));tiles.append(tile);});
-    summary.append(tiles,el("p",tr("Observed PRs with work evidence: ","作業記録のあるPR: ")+scope.recorded+" / "+scope.observed+tr(". Outcomes use each work's latest attempt. Unrecorded work is excluded.","。成果は各仕事の最新試行で集計。記録のない仕事は対象外です。"),"work-scope-note"));
+    summary.append(tiles);
     root.append(summary);
     const tableArea=el("section",undefined,"work-burden-section"); tableArea.append(el("h2",tr("Outcomes and effort by work","仕事ごとの成果と負担")));
     const filters=el("div",undefined,"work-filters");
@@ -1831,12 +1833,19 @@
     filter(tr("Work type","種類"),[...new Set(scope.records.map(r=>r.kind))].map(v=>[v,workKindName(v)]),workKind,v=>workKind=v);
     filter(tr("Difficulty","難易度"),[...new Set(scope.records.map(r=>r.difficulty))].map(v=>[v,workDifficultyName(v)]),workDifficulty,v=>workDifficulty=v);
     tableArea.append(filters);
-    const rows=scope.records.filter(r=>(workKind==="all"||r.kind===workKind)&&(workDifficulty==="all"||r.difficulty===workDifficulty))
-      .sort((a,b)=>Date.parse(b.started_at)-Date.parse(a.started_at));
+    const rows=scope.records.filter(r=>(workKind==="all"||r.kind===workKind)&&(workDifficulty==="all"||r.difficulty===workDifficulty));
+    const measurementCount = record => {
+      const measured = allUsage.find(item => item.record === record);
+      return [core.valid(measured?.tokens), core.valid(record.cost), core.valid(record.elapsed_seconds), Array.isArray(record.interventions)]
+        .filter(Boolean).length;
+    };
+    rows.sort((a,b)=>measurementCount(b)-measurementCount(a)||Date.parse(b.started_at)-Date.parse(a.started_at));
     const table=el("table",undefined,"work-burden-table"); const head=el("thead"), hr=el("tr");
     const labels=[tr("Work / agent","仕事 / 担当"),tr("Outcome","成果"),tr("Tokens","トークン"),tr("Cost","費用"),tr("Elapsed","経過時間"),tr("Interventions","介入"),tr("Evidence","根拠")];
-    labels.forEach(t=>{const h=el("th",t);h.scope="col";hr.append(h);});head.append(hr);table.append(head);const tbody=el("tbody");
-    rows.forEach(record=>{
+    labels.forEach(t=>{const h=el("th",t);h.scope="col";hr.append(h);});head.append(hr);table.append(head);
+    const renderRows = (target, records) => {
+      const tbody=el("tbody"); target.append(tbody);
+      records.forEach(record=>{
       const row=el("tr"), measured=allUsage.find(m=>m.record===record); const cells=labels.map(label=>{const td=el("td");td.dataset.label=label;row.append(td);return td;});
       cells[0].append(el("strong",workName(record)),el("small",record.agent_id),el("small",[workKindName(record.kind),workDifficultyName(record.difficulty)].join(" · ")));
       cells[1].append(el("span",workStatus(record.acceptance_result),"work-status work-status-"+record.acceptance_result));
@@ -1846,11 +1855,32 @@
       cells[4].append(el("span",workDuration(record.elapsed_seconds)));
       cells[5].append(el("span",Array.isArray(record.interventions)?String(record.interventions.length):"—"));
       const a=el("a",tr("Details →","詳細 →")); a.href=workHref(record); a.setAttribute("aria-label",tr("Details: ","詳細: ")+workName(record)); cells[6].append(a); tbody.append(row);
-    });table.append(tbody); tableArea.append(table);
+      });
+    };
+    const measuredRows=rows.filter(record=>measurementCount(record)>0);
+    const unmeasuredRows=rows.filter(record=>measurementCount(record)===0);
+    renderRows(table,measuredRows); tableArea.append(table);
+    if(unmeasuredRows.length){
+      const details=el("details",undefined,"work-unmeasured");
+      details.append(el("summary",tr("Unmeasured work · ","未計測の仕事 · ")+unmeasuredRows.length));
+      const secondary=el("table",undefined,"work-burden-table"), secondaryHead=el("thead"), secondaryRow=el("tr");
+      labels.forEach(label=>{const th=el("th",label);th.scope="col";secondaryRow.append(th);});
+      secondaryHead.append(secondaryRow);secondary.append(secondaryHead);renderRows(secondary,unmeasuredRows);
+      details.append(secondary);tableArea.append(details);
+    }
     if(!rows.length) tableArea.append(el("p",tr("No work evidence in this selection.","選択した範囲に作業記録はありません。"),"work-empty"));
-    tableArea.append(el("p",tr("One row per attempt. — = not measured. Details contain exact values, units and evidence. Elapsed time is not active execution time.","1行は1試行。— は未計測。詳細で正確な値・単位・根拠を確認できます。経過時間は実稼働時間とは異なります。"),"work-scope-note"));root.append(tableArea);
+    tableArea.append(el("p",tr("One row per attempt.","1行=1試行。"),"work-scope-note"));root.append(tableArea);
     const usageArea=el("section",undefined,"work-resource-section");
-    usageArea.append(tokenUsageSummary(data,false,false));
+    const usageSummary=tokenUsageSummary(data,false,false);usageArea.append(usageSummary);
+    const currentValue=usageSummary.querySelector(":scope > .usage-current-value"), controls=usageSummary.querySelector(":scope > .usage-controls");
+    const providers=usageSummary.querySelector(":scope > .usage-providers"), plot=usageSummary.querySelector(":scope > .usage-daily-plot");
+    const reference=usageSummary.querySelector(":scope > .usage-totals-block");
+    if(currentValue&&controls){
+      currentValue.after(summary,controls);
+      if(providers)summary.after(providers);
+      if(plot)(providers||controls).after(plot);
+      if(reference)(plot||providers||controls).after(reference);
+    }
     const exactUsage=el("details",undefined,"work-usage-exact"); exactUsage.dataset.liveKey="work-usage-exact";
     exactUsage.append(el("summary",tr("Exact usage and daily values","使用量の正確な値・日別の詳細")));
     const tokenDays=core.usageCalendarDays(data?.daily,usageDays), costs=core.t3CostSummary(activeT3Usage(data),usageDays);
@@ -3417,5 +3447,6 @@
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start);
   else start();
 })();
+
 
 
