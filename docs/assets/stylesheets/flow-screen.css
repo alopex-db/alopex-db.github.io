@@ -77,12 +77,34 @@
 /* Exact values stay one disclosure below the readings. */
 .flow-app #flow-live .work-usage-exact { margin: .6rem 0 0; }
 
-@media (min-width: 1000px) {
-  .flow-app #flow-live .work-outcomes-page { grid-template-columns: minmax(0, 27rem) minmax(0, 1fr); align-items: start; }
-  .flow-app #flow-live .work-outcomes-page > .work-resource-section { grid-column: 1; grid-row: 1 / span 6; position: sticky; top: .6rem; }
-  .flow-app #flow-live .work-outcomes-page > :not(.work-resource-section):not(.flow-visually-hidden) { grid-column: 2; }
-  .flow-app #flow-live .work-outcomes-page > .work-outcome-summary { padding-top: .55rem; }
+/* Keep the token view ordered by decisions across the whole screen. */
+.flow-app #flow-live .work-outcomes-page { grid-template-columns: minmax(0, 1fr); }
+.flow-app #flow-live .work-outcomes-page > .work-resource-section { position: static; grid-column: 1; }
+.flow-app #flow-live .work-resource-section .work-outcome-summary { margin: 0; padding: 0; border: 0; }
+.flow-app #flow-live .work-resource-section .work-outcome-summary > h2 { display: none; }
+.flow-app #flow-live .work-summary-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .45rem; }
+.flow-app #flow-live .work-summary-tile { min-width: 0; padding: .55rem .65rem; }
+.flow-app #flow-live .work-summary-tile > small:empty { display: none; }
+.flow-app #flow-live .work-resource-section .usage-provider-measures { min-width: 8rem; }
+.flow-app #flow-live .work-resource-section .usage-daily-plot { margin-top: .25rem; }
+.flow-app #flow-live .work-resource-section .usage-missing-key { color: color-mix(in srgb, var(--flow-muted) 65%, transparent); font-size: .62rem; }
+.flow-app #flow-live .work-resource-section .token-daily-bars > .usage-missing-day {
+  background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--flow-muted) 10%, transparent) 0 1px, transparent 1px 6px);
 }
+.flow-app #flow-live .work-unmeasured { margin-top: .8rem; }
+.flow-app #flow-live .work-unmeasured > summary { cursor: pointer; color: var(--flow-muted); font-size: .78rem; }
+.flow-app #flow-live .work-unmeasured > .work-burden-table { margin-top: .5rem; }
+@media (max-width: 520px) {
+  .flow-app #flow-live .work-summary-grid { gap: .28rem; }
+  .flow-app #flow-live .work-summary-tile { padding: .42rem; }
+  .flow-app #flow-live .work-resource-section .usage-provider-measures { min-width: 6.6rem; }
+}
+
+/* Every destination keeps its own full share on the fixed five item navigation. */
+.flow-app-nav { box-sizing: border-box; padding-inline: env(safe-area-inset-left) env(safe-area-inset-right); }
+.flow-section-links { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); width: 100%; box-sizing: border-box; }
+.flow-section-links a { box-sizing: border-box; padding-inline: .08rem; overflow-wrap: anywhere; }
+@media (max-width: 420px) { .flow-section-links a { font-size: .58rem; letter-spacing: -.015em; } }
 
 /* Outcome rows reflow by available width instead of by viewport, so the right column stays readable. */
 .flow-app #flow-live .work-burden-section { container-type: inline-size; }
@@ -97,3 +119,4 @@
   .work-burden-table td:first-child { grid-column: 1 / -1; }
   .work-burden-table td:not(:first-child)::before { content: attr(data-label); display: block; font-size: .65rem; color: var(--flow-muted); }
 }
+
