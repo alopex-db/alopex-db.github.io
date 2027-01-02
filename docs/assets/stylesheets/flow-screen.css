@@ -1,0 +1,99 @@
+/* Screen-level layout of the dashboard. Loaded last so it settles the layers in flow-live.css. */
+.flow-app .flow-section-links a[data-flow-view][aria-current="page"] { text-decoration: none; }
+.flow-app #flow-live .flow-live-body { min-width: 0; }
+
+/* ---- Usage and outcomes screen: the current value is the first thing on the screen ---- */
+.flow-app #flow-live .work-outcomes-page { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0 2rem; max-width: none; margin: 0; }
+.flow-app #flow-live .work-outcomes-page > * { min-width: 0; }
+.flow-app #flow-live .work-resource-section { padding: 0 0 1rem; border: 0; }
+.flow-app #flow-live .work-resource-section .token-usage-summary {
+  display: grid; gap: .7rem; padding: 0; border: 0; background: transparent;
+}
+
+/* Value first, with its unit and scope on the same baseline. */
+.flow-app #flow-live .work-resource-section .usage-current-value,
+.flow-app #flow-live .work-resource-section .usage-headline-row {
+  display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 .6rem; margin: 0; padding-top: .15rem;
+}
+.flow-app #flow-live .flow-live-body .work-resource-section .flow-overview-value {
+  font-size: clamp(2.3rem, 11vw, 3.1rem); font-weight: 700; line-height: 1.05; letter-spacing: -.03em;
+}
+.flow-app #flow-live .work-resource-section .usage-value-unit { font-size: .8rem; color: var(--flow-muted); }
+.flow-app #flow-live .work-resource-section .usage-scope-label { display: inline; font-size: .72rem; color: var(--flow-muted); }
+.flow-app #flow-live .work-resource-section .usage-scope-label::before { content: "· "; }
+
+/* Tabs and period: two segmented rows directly under the value. */
+.flow-app #flow-live .work-resource-section .usage-controls {
+  display: grid; grid-template-columns: minmax(0, 1fr); justify-content: stretch; gap: .4rem;
+}
+.flow-app #flow-live .work-resource-section .usage-controls .flow-live-period-switch {
+  display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 2px; margin: 0; padding: 3px;
+  border-radius: 999px; background: var(--flow-panel);
+}
+.flow-app #flow-live .work-resource-section .usage-controls .flow-live-period-switch button {
+  justify-content: center; border: 0; border-radius: 999px; padding: .32rem .4rem; margin: 0;
+  background: transparent; color: var(--flow-muted); font-size: .72rem; min-height: 2rem;
+}
+.flow-app #flow-live .work-resource-section .usage-controls .flow-live-period-switch button[aria-pressed="true"] {
+  background: var(--flow-bg); color: var(--flow-text); font-weight: 650; box-shadow: 0 1px 2px rgb(0 0 0 / .18);
+}
+
+/* Daily chart: tall enough to read, no frame. */
+.flow-app #flow-live .work-resource-section .token-usage-summary .token-daily-bars { height: 7.5rem; }
+
+/* Provider rows: name and share on the left, amount and cost on the right, in a narrow column. */
+.flow-app #flow-live .work-resource-section .usage-providers {
+  padding: .15rem 1rem; border-radius: 1rem; background: var(--flow-panel); gap: 0;
+}
+.flow-app #flow-live .work-resource-section .token-usage-summary .usage-providers > .usage-provider-row {
+  padding: .7rem 0; border-top: 1px solid color-mix(in srgb, var(--flow-border) 60%, transparent); gap: .1rem 1rem;
+}
+.flow-app #flow-live .work-resource-section .usage-providers > .usage-provider-row:first-child { border-top: 0; }
+.flow-app #flow-live .work-resource-section .usage-provider-identity .provider-label { font-size: .92rem; font-weight: 600; }
+.flow-app #flow-live .work-resource-section .usage-provider-meta { font-size: .7rem; }
+.flow-app #flow-live .work-resource-section .usage-provider-measures > .work-number { font-size: .95rem; font-weight: 650; }
+.flow-app #flow-live .work-resource-section .usage-provider-measures > small { font-size: .7rem; }
+
+.flow-app .token-usage-summary .usage-providers > .usage-provider-row > .usage-provider-share {
+  grid-column: 1 / -1; display: block; height: 4px; border-radius: 2px; margin-top: .25rem;
+  background: linear-gradient(to right, var(--usage-color, var(--flow-muted)) var(--share, 0%),
+    color-mix(in srgb, var(--flow-muted) 20%, transparent) var(--share, 0%));
+}
+.flow-app .usage-compact .usage-providers > .usage-provider-row > .usage-provider-share { display: none; }
+
+/* Totals: two columns of label, number, note. */
+.flow-app #flow-live .work-resource-section .usage-totals-block > h3 { margin: .4rem 0 .35rem; font-size: .8rem; font-weight: 550; color: var(--flow-muted); }
+.flow-app #flow-live .work-resource-section .usage-totals {
+  padding: .5rem .8rem; border-radius: 1rem; background: var(--flow-panel); gap: .5rem 1rem;
+}
+.flow-app #flow-live .work-resource-section .token-usage-summary .usage-totals > .usage-total-card { border-top: 0; padding: .25rem 0; }
+.flow-app #flow-live .work-resource-section .usage-total-card > span:first-child { font-size: .72rem; }
+.flow-app #flow-live .work-resource-section .usage-total-card > small { font-size: .66rem; }
+
+/* Limits. */
+.flow-app #flow-live .work-resource-section .usage-limit-grid { grid-template-columns: minmax(0, 1fr); gap: .5rem; }
+.flow-app #flow-live .work-resource-section .usage-limit-card { padding: .7rem .9rem; border: 0; border-radius: 1rem; background: var(--flow-panel); }
+
+/* Exact values stay one disclosure below the readings. */
+.flow-app #flow-live .work-usage-exact { margin: .6rem 0 0; }
+
+@media (min-width: 1000px) {
+  .flow-app #flow-live .work-outcomes-page { grid-template-columns: minmax(0, 27rem) minmax(0, 1fr); align-items: start; }
+  .flow-app #flow-live .work-outcomes-page > .work-resource-section { grid-column: 1; grid-row: 1 / span 6; position: sticky; top: .6rem; }
+  .flow-app #flow-live .work-outcomes-page > :not(.work-resource-section):not(.flow-visually-hidden) { grid-column: 2; }
+  .flow-app #flow-live .work-outcomes-page > .work-outcome-summary { padding-top: .55rem; }
+}
+
+/* Outcome rows reflow by available width instead of by viewport, so the right column stays readable. */
+.flow-app #flow-live .work-burden-section { container-type: inline-size; }
+@container (max-width: 44rem) {
+  .work-summary-grid { gap: .35rem; }
+  .work-summary-tile { padding: .4rem; }
+  .flow-app #flow-live .work-summary-tile strong { font-size: 1.35rem; }
+  .work-burden-table thead { display: none; }
+  .flow-app #flow-live .work-burden-table, .work-burden-table tbody { display: block; }
+  .work-burden-table tr { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); padding: .7rem 0; border-bottom: 1px solid var(--flow-border); }
+  .work-burden-table td { display: block; padding: .3rem; border: 0; }
+  .work-burden-table td:first-child { grid-column: 1 / -1; }
+  .work-burden-table td:not(:first-child)::before { content: attr(data-label); display: block; font-size: .65rem; color: var(--flow-muted); }
+}
