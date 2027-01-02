@@ -137,6 +137,17 @@ jobs:
           npx playwright install chromium
 
       - name: Verify desktop, mobile and static views
+        env:
+          FLOW_TOKEN_SCREENSHOT_DIR: research/flow-token-priority-jan02
         run: node tests/development_flow_browser.cjs
+
+      - name: Save token priority screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: flow-token-priority-screenshots
+          path: research/flow-token-priority-jan02/tokens-*.png
+          if-no-files-found: warn
+
 
 
